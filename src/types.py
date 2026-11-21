@@ -125,6 +125,7 @@ class ToolCallInfo:
     # ★ Subagent metadata: only populated on the parent "Task" tool call.
     # Shape: { taskId, description, taskType, status, lastToolName, summary, outputFile, usage }
     subagent: Optional[dict] = None
+    images: Optional[list[dict[str, str]]] = None
 
     def to_dict(self) -> dict:
         d = {
@@ -136,6 +137,8 @@ class ToolCallInfo:
             d["input"] = self.input
         if self.output is not None:
             d["output"] = self.output
+        if self.images:
+            d['images'] = self.images
         if self.error is not None:
             d["error"] = self.error
         if self.diff_path is not None:

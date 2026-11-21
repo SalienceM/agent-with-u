@@ -30,6 +30,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                     owner_id: str = "local", executor_id: str = "local", text_only: bool = False,
                     isolated_context: bool = False, activity_parent: str | None = None,
                     on_submission: Any = None,
+                    on_user_interaction: Any = None,
                     **unknown: Any) -> dict:
     def emit(kind: str, **data: Any) -> None:
         on_delta(StreamDelta(session_id, message_id, kind, **data))
@@ -61,6 +62,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
     worker: HarnessWorker | None = None
     approvals: set[asyncio.Task] = set()
     seen_approvals: set[str] = set()
+    computer_gateway = None
     try:
         if unknown:
             raise ValueError("Harness 不支持请求中的额外运行选项")
@@ -84,8 +86,17 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             raise ValueError("Harness 工作目录不是目录")
         failure_stage = "preparation"
         from .deepseek_harness_mcp import normalize_servers
-        servers = [] if text_only else normalize_servers(config.mcp_servers, cwd=cwd)
         mode = "read-only" if text_only else execution_access or config.harness_permission_mode or "workspace-write"
+        from .computer_use_gateway import ComputerUseGateway, split_servers
+        mcp_servers, computer_source = split_servers(config.mcp_servers)
+        if computer_source and not text_only:
+            if execution_access or mode == 'read-only' or sandbox_enabled:
+                raise ValueError('Computer Use 仅支持所属执行节点的普通聊天；受限自动调用不可用')
+            computer_gateway = ComputerUseGateway(computer_source, cwd=cwd, session_id=session_id,
+                message_id=message_id, callback=on_user_interaction,
+                cancelled=lambda: backend.is_cancelled(session_id))
+            mcp_servers[computer_source[0]] = await computer_gateway.start()
+        servers = [] if text_only else normalize_servers(mcp_servers, cwd=cwd)
         if sandbox_enabled:
             raise ValueError("Harness 尚无已验证的 AWU OS 沙箱覆盖，不能忽略沙箱请求")
         if isolated_context:
@@ -144,7 +155,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             native = meta["nativeId"]
             native_submitted = bool(meta.get("submitted") or agent_session_id)
             identity = {"sessionId": native, "generation": generation, "configFingerprint": fingerprint}
-            needs_images = bool(checked_images or meta.get("imageInputs"))
+            needs_images = bool(checked_images or meta.get("imageInputs") or computer_gateway)
             failure_stage = "dependencies"
             selected_bridge = bridge_path(require_images=needs_images)
             if needs_images:
@@ -165,6 +176,9 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                     "provider": provider, "model": model})
             atomic_json(patch, rows)
             env = dict(config.env or {})
+            if computer_gateway:
+                from .computer_use_gateway import bypass_loopback_proxy
+                env = bypass_loopback_proxy(env)
             if config.api_key is not None:
                 env["DEEPSEEK_API_KEY"] = config.api_key
             if config.base_url is not None:
@@ -221,7 +235,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             # 提交前持久关联，即便 receipt 丢失也不创建替代线程或重放用户输入。
             previous_meta = dict(meta)
             meta.update(submitted=True, configFingerprint=fingerprint)
-            if checked_images:
+            if checked_images or computer_gateway:
                 meta["imageInputs"] = True
             layout.save_metadata(meta)
             native_submitted = True
@@ -407,6 +421,8 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             task.cancel()
         if approvals:
             await asyncio.gather(*approvals, return_exceptions=True)
+        if computer_gateway:
+            await computer_gateway.close()
         running = getattr(backend, "_harness_workers", {})
         # 注册门拒绝的候选从未启动；不能将它遗留为另一个虚假的活动对象。
         # 实际 owning worker 及其 unknown 标记不在此分支，仍保留原保护。

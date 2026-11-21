@@ -194,6 +194,7 @@ class HarnessProjection:
                 raise ValueError("Harness 工具增量与原生参数不一致")
             tool.update(started=True, name=data["name"], input=data["arguments"])
         elif kind == "tool/result":
+            from .computer_use_media import project_tool_result
             message = data.get("message")
             if not isinstance(message, dict) or not isinstance(message.get("toolCallId"), str):
                 raise ValueError("Harness tool/result 缺少 toolCallId")
@@ -201,7 +202,7 @@ class HarnessProjection:
             if key not in self.tools:
                 raise ValueError("Harness 工具结果没有对应调用")
             self.emit("tool_result", tool_call={"id": self.tool_id(*key),
-                "output": json.dumps(message.get("content", []), ensure_ascii=False),
+                **project_tool_result(message.get("content", [])),
                 "parentToolUseId": self.parent_tools.get(sid),
                 "status": "error" if message.get("isError") else "done"})
 

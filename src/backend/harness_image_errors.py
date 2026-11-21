@@ -158,6 +158,9 @@ def harness_error_details(error: Exception, *, stage: str = "unknown") -> dict:
 
 
 def harness_error_text(error: Exception, *, stage: str = "unknown") -> str:
+    from .computer_use_gateway import ComputerUseError
+    if isinstance(error, ComputerUseError):
+        return str(error)  # 该类型仅由本地适配器的固定诊断构造。
     if (isinstance(error, HarnessDependencyError) and isinstance(error.reason, str)
             and error.reason in DEPENDENCY_REASONS):
         # 只按受控分类重建指引，不透传原始异常正文/路径/环境。

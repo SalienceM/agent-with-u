@@ -1,5 +1,7 @@
 # 原生提问兼容记录
 
+Computer Use 的应用授权另见 [Computer Use 接入](computer-use.md)。它使用独立 CUA MCP 网关的 form elicitation，不是给锁定 Harness SDK 编造通用问答协议；原生 `questions=false` 保持不变。
+
 此表记录 `add-session-collaboration-and-input-workflows` 的协议核对与隔离测试，不代表生产模型验收。
 
 | 通道 | 核对版本与协议 | 当前实现与限制 | 证据 |

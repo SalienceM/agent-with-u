@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { api, getCurrentUserProfile } from '../api';
+import { api, getCurrentUserProfile, getSessionExecKey } from '../api';
 import type { ImageDraftContext } from '../utils/harnessImageSubmission';
 import { handoffParticipants, handoffScope } from '../utils/workbenchHandoffState';
 import { backendCatalog } from '../backendCatalog';
@@ -1093,6 +1093,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 {showDate && <MessageDateDivider timestamp={msg.timestamp} />}
                 {msg.scheduleRef && <div data-schedule-message={msg.id} />}
                 <MessageBubble
+                  execKey={(activeSession?.id === sessionId ? activeSession.execKey : undefined) || getSessionExecKey(sessionId)}
                   message={msg}
                   currentUser={currentUser}
                   fontSize={config.fontSize}

@@ -16,6 +16,7 @@ datas += _hdata; binaries += _hbinary; hiddenimports += _himports
 datas += collect_data_files('certifi')
 datas += collect_data_files('tzdata')
 hiddenimports += ['tzdata', 'zoneinfo']
+hiddenimports += ['uvicorn.loops.asyncio', 'uvicorn.protocols.http.h11_impl', 'uvicorn.lifespan.off']
 hiddenimports += list(SCHEDULE_MODULES)
 tmp_ret = collect_all('pydantic_core')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]

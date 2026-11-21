@@ -33,8 +33,8 @@ def normalize_servers(raw: Any, *, cwd: str) -> list[dict[str, Any]]:
         if incompatible.intersection(source):
             raise ValueError("Harness MCP 包含其他 transport 的字段，不能静默忽略")
         timeout = source.get("toolCallTimeoutMs", 60000)
-        if type(timeout) is not int or not 100 <= timeout <= 120000:
-            raise ValueError("Harness MCP toolCallTimeoutMs 必须在 100–120000 之间")
+        if type(timeout) is not int or not 100 <= timeout <= 600000:
+            raise ValueError("Harness MCP toolCallTimeoutMs 必须在 100–600000 之间")
         config: dict[str, Any] = {"serverName": name, "transport": kind, "toolCallTimeoutMs": timeout,
             "failOnStartupError": True, "maxInstructionBytes": 32768,
             "reconnect": {"enabled": False, "initialDelayMs": 500, "maxDelayMs": 30000, "maxAttempts": 1}}

@@ -515,10 +515,12 @@ function extractImagesFromOutput(output: string): { images: Array<{src: string; 
 }
 
 const ToolOutputImage: React.FC<{
+  execKey?: string;
+  owner?: string;
   src: string;
   alt: string;
   onOpen: (src: string) => void;
-}> = ({ src, alt, onOpen }) => {
+}> = ({ src, alt, onOpen, execKey, owner }) => {
   const isSkillImage = /\/api\/skill-images\//.test(src);
   const [imageState, setImageState] = useState<'loading' | 'ready' | 'error'>(
     isSkillImage ? 'loading' : 'ready',
@@ -535,7 +537,11 @@ const ToolOutputImage: React.FC<{
     let cancelled = false;
     setResolvedSrc('');
     setImageState('loading');
-    loadSkillImageDataUrl(decodeURIComponent(match[1]))
+    if (/^\/api\/skill-images\/cua-/.test(src) && !execKey) {
+      setImageState('error');
+      return;
+    }
+    loadSkillImageDataUrl(decodeURIComponent(match[1]), execKey, owner)
       .then((dataUrl) => {
         if (!cancelled) {
           setResolvedSrc(dataUrl);
@@ -549,7 +555,7 @@ const ToolOutputImage: React.FC<{
         }
       });
     return () => { cancelled = true; };
-  }, [src]);
+  }, [src, execKey, owner]);
 
   if (imageState === 'loading') {
     return <div className="img-lazy-placeholder" style={{ width: 160, height: 90 }}>图片加载中…</div>;
@@ -576,7 +582,9 @@ const ToolOutputImage: React.FC<{
   );
 };
 
-const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(function ToolCallBlock({ tc, allTools }) {
+const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[]; execKey?: string; owner?: string }> = memo(function ToolCallBlock({ tc, allTools, execKey, owner }) {
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const screenshots = (tc.images || []).filter(img => /^\/api\/skill-images\/cua-[0-9a-f]{64}\.(png|jpg|webp)$/.test(img.src)).slice(0, 4);
   // ★ 从 tool output 中提取 markdown 图片，支持 generate-image 等 skill 结果
   const { text: outputText } = tc.output ? extractImagesFromOutput(tc.output) : { text: '' };
 
@@ -589,6 +597,7 @@ const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(fu
 
   // 有图片、是 Task、或有子工具时默认展开
   const [expanded, setExpanded] = useState(isTask || childTools.length > 0);
+  useEffect(() => { if (tc.images?.length) setExpanded(true); }, [tc.images?.length]);
 
   // ★ 流式阶段：tc.output 到达时（从空变为含图片）自动展开
   const color = STATUS_COLOR[tc.status] || '#888';
@@ -701,7 +710,7 @@ const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(fu
             >
               <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
               {childTools.map((child, i) => (
-                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools} />
+                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools} execKey={execKey} owner={owner} />
               ))}
             </div>
           )}
@@ -723,6 +732,10 @@ const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(fu
               )}
             </div>
           )}
+          {screenshots.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+            {screenshots.map(img => <ToolOutputImage key={img.src} src={img.src} alt={img.alt} onOpen={setScreenshotPreview} execKey={execKey} owner={owner} />)}
+          </div>}
+          {screenshotPreview && <ImageLightbox src={screenshotPreview} onClose={() => setScreenshotPreview(null)} />}
           {isRunning && !tc.output && (
             <div style={{ fontSize: 11, color: 'var(--theme-text, #1f2328)', padding: '4px 0' }}>
               Waiting for result...
@@ -766,6 +779,7 @@ const SystemMessage: React.FC<{ message: ChatMessage; renderMarkdown?: boolean }
 //  MessageBubble — 主组件
 // ═══════════════════════════════════════
 interface Props {
+  execKey?: string;
   message: ChatMessage;
   currentUser?: CurrentUserProfile;
   fontSize?: number;
@@ -1116,6 +1130,7 @@ const BubbleActionMenu: React.FC<{
 function MessageBubbleInner({
   message,
   currentUser,
+  execKey,
   fontSize = 14,
   renderMarkdown = true,
   animateIn = false,
@@ -1747,7 +1762,7 @@ function MessageBubbleInner({
             }
             if (block.type === 'tool' && message.toolCalls && block.toolIndex !== undefined) {
               const tc = message.toolCalls[block.toolIndex];
-              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls} /> : null;
+              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls} execKey={execKey} owner={currentUser?.userId} /> : null;
             }
             if (block.type === 'text') {
               const blockText = orderedTextBlockText[i] || '';
@@ -1776,7 +1791,7 @@ function MessageBubbleInner({
                 {message.toolCalls
                   .filter((tc) => !tc.parentToolUseId)
                   .map((tc, i) => (
-                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls} />
+                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls} execKey={execKey} owner={currentUser?.userId} />
                   ))}
               </div>
             )}
@@ -1906,6 +1921,8 @@ function bubblePropsEqual(prev: Props, next: Props): boolean {
     prev.currentUser?.avatarColor === next.currentUser?.avatarColor &&
     prev.currentUser?.displayName === next.currentUser?.displayName &&
     prev.currentUser?.username === next.currentUser?.username &&
+    prev.currentUser?.userId === next.currentUser?.userId &&
+    prev.execKey           === next.execKey           &&
     prev.fontSize          === next.fontSize          &&
     prev.renderMarkdown    === next.renderMarkdown    &&
     prev.animateIn         === next.animateIn         &&

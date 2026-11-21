@@ -148,9 +148,10 @@ const MCP_PLACEHOLDER = `{
 }`;
 
 const McpServersEditor: React.FC<{
+  computerUse?: boolean;
   mcpServers: Record<string, any> | undefined;
   onChange: (v: Record<string, any> | undefined) => void;
-}> = ({ mcpServers, onChange }) => {
+}> = ({ mcpServers, onChange, computerUse = false }) => {
   const [text, setText] = React.useState(() =>
     mcpServers && Object.keys(mcpServers).length > 0
       ? JSON.stringify(mcpServers, null, 2)
@@ -211,6 +212,17 @@ const McpServersEditor: React.FC<{
       <div style={{ fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: 1.6 }}>
         示例：Puppeteer 截图 → <code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>npx -y @modelcontextprotocol/server-puppeteer</code>
       </div>
+      {computerUse && <details style={{ marginTop: 10, fontSize: 12, color: 'var(--theme-text-muted)' }}>
+        <summary style={{ cursor: 'pointer', color: 'var(--theme-text)' }}>Computer Use · 桌面操作配置</summary>
+        <p>控制 Session 所属执行节点的桌面。需要新版 dsh 的独立 cua-mcp profile；Windows 另需配置原生 helperPath。AWU 会检查三个工具是否齐全，并单独询问应用访问授权。</p>
+        <p>在上方 JSON 添加下面的配置，替换为执行节点的实际绝对路径。独立 CUA 安装不替换现有 Harness 后端；保存不会安装或启动桌面组件。</p>
+        <pre style={{ whiteSpace: 'pre-wrap', fontSize: 11 }}>{JSON.stringify({ dsh_cua: {
+          computerUse: true, type: 'stdio', command: 'C:/Program Files/nodejs/node.exe',
+          args: ['C:/Tools/dsh-cua/node_modules/@deepseek-ai/dsh/lib/bin.js', '--profile', 'cua-mcp'],
+          env: { DSH_HOME: 'C:/Tools/dsh-cua-home', DSH_CUA_CONSENT: 'elicit' },
+        } }, null, 2)}</pre>
+        <p>需使用具备图像输入能力的模型。仅普通聊天可用；SSH 接管、自动执行和只读调用不启用。需要关闭时在该项加上 disabled: true。</p>
+      </details>}
     </div>
   );
 };
@@ -2093,6 +2105,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
             {/* ── MCP Servers 配置（claude-agent-sdk / claude-code-official / qwen-code-cli）── */}
             {(formData.type === 'claude-agent-sdk' || formData.type === 'claude-code-official' || formData.type === 'qwen-code-cli' || formData.type === 'codex-office' || formData.type === 'deepseek-harness' || formData.pinned) && (
               <McpServersEditor
+                computerUse={formData.type === 'codex-office' || formData.type === 'deepseek-harness'}
                 mcpServers={formData.mcpServers}
                 onChange={(v) => setFormData((prev) => ({ ...prev, mcpServers: v }))}
               />
