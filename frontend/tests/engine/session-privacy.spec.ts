@@ -1,4 +1,24 @@
 import { test, expect, type Page } from '@playwright/test';
+test('recycle bin retains all trashed kinds and respects private visibility', async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => {
+    const f = (window as any).privacyFixture;
+    Object.assign(f.rows.find((row: any) => row.id === 'b'), { isTrashed: true, trashedAt: 20, pinned: true, isArchived: true });
+    Object.assign(f.rows.find((row: any) => row.id === 'secret'), { isTrashed: true, trashedAt: 10 });
+    Object.assign(f.rows.find((row: any) => row.id === 'child'), { isTrashed: true, relationKind: 'review', pinned: false });
+    f.publish();
+  });
+  const trash = page.locator('section').filter({ has: page.locator('.awu-session-group-toggle').filter({ hasText: '回收站' }) });
+  await expect(trash.getByText('公开 B', { exact: true })).toBeVisible();
+  await expect(trash.getByText('公开子项', { exact: true })).toBeVisible();
+  await expect(trash.getByText('私密标题 X', { exact: true })).toHaveCount(0);
+  await trash.getByText('公开 B', { exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '查看 / 恢复会话' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '转为 LOOP…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await show(page);
+  await expect(trash.getByText('私密标题 X', { exact: true })).toBeVisible();
+});
 async function setup(page: Page, options: any = {}, url = '/') {
   await page.routeWebSocket(/.*/, socket => socket.onMessage(message => {
     const request = JSON.parse(String(message)); socket.send(JSON.stringify({ id: request.id, result: null }));

@@ -2,6 +2,19 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { SessionRoutingCache, mergeSessionRouting } = require('../../.home-test-dist/utils/sessionRouting.js');
 
+test('late metadata cannot undo recycle or restoration revisions', () => {
+  const cache = new SessionRoutingCache();
+  cache.update('a', { isTrashed: false, trashRevision: 0 });
+  const beforeDelete = cache.revision('a');
+  cache.update('a', { isTrashed: true, trashRevision: 1, trashedAt: 123 });
+  cache.loaded('a', { isTrashed: false, trashRevision: 0 }, beforeDelete);
+  assert.equal(cache.get('a').isTrashed, true);
+  cache.update('a', { isTrashed: false, trashRevision: 2, trashedAt: 0 });
+  cache.update('a', { isTrashed: true, trashRevision: 1, trashedAt: 123 });
+  assert.equal(cache.get('a').isTrashed, false);
+  assert.equal(cache.get('a').trashRevision, 2);
+});
+
 test('partial Session updates do not reset manual ownership', () => {
   const current = { id: 'manual', sessionType: 'loop', loopControlMode: 'manual' };
   for (const loopControlMode of [undefined, null, '']) {

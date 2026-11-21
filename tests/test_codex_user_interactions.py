@@ -30,7 +30,7 @@ class QuestionServer(_FakeAppServer):
                 return self.messages.pop(0)
             while len(self.responses) < 3:
                 await asyncio.sleep(.001)
-            return {'method': 'turn/completed', 'params': {'turn': {'id': 'turn-1', 'status': 'completed'}}}
+            return {'method': 'turn/completed', 'params': {'threadId': 'remote-thread-1', 'turn': {'id': 'turn-1', 'status': 'completed'}}}
         finally:
             self.reading = False
 

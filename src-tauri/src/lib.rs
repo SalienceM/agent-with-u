@@ -1024,6 +1024,7 @@ struct SyncScanResult {
 }
 
 mod sync_scan_rules;
+mod local_delete;
 mod directory_transfer_scan;
 
 #[tauri::command]
@@ -1774,6 +1775,12 @@ fn dir_sync_delete_file(dir: String, rel: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn dir_sync_delete_entry(dir: String, rel: String, directory: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || local_delete::delete_entry(Path::new(&dir), &rel, directory))
+        .await.map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -2006,7 +2013,8 @@ pub fn run() {
             dir_sync_write_finish,
             dir_sync_write_abort,
             dir_sync_reveal,
-            dir_sync_delete_file
+            dir_sync_delete_file,
+            dir_sync_delete_entry
         ])
         .run(tauri::generate_context!())
         .expect("error while running AgentWithU");

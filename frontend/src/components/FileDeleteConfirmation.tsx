@@ -6,12 +6,13 @@ interface Props {
   batch?: boolean;
   workingDir: string;
   executor: string;
+  source?: 'remote' | 'local';
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 /** 文件删除始终使用应用内明确确认，不依赖宿主的原生 confirm 行为。 */
-export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workingDir, executor, onCancel, onConfirm }) => {
+export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workingDir, executor, source = 'remote', onCancel, onConfirm }) => {
   const isDirectory = entries.some(entry => entry.isDir);
   const titleId = useId(), descriptionId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -38,16 +39,16 @@ export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workin
             (document.activeElement === cancelRef.current ? confirmRef : cancelRef).current?.focus();
           }
         }}>
-        <h3 id={titleId} style={{ margin: '0 0 14px', fontSize: 16 }}>{batch ? `确认批量删除 ${entries.length} 项` : isDirectory ? '确认删除远端目录' : '确认删除远端文件'}</h3>
+        <h3 id={titleId} style={{ margin: '0 0 14px', fontSize: 16 }}>{batch ? `确认批量删除 ${entries.length} 项` : `确认删除${source === 'local' ? '本地' : '远端'}${isDirectory ? '目录' : '文件'}`}</h3>
         <div style={{ padding: 12, borderRadius: 8, background: 'var(--theme-input-bg, #ffffff08)', overflowWrap: 'anywhere' }}>
           <div style={{ maxHeight: '35dvh', overflowY: 'auto' }}>{entries.map(entry => <div key={entry.rel} style={{ fontSize: 14, padding: '3px 0' }}>
             {batch && <span aria-hidden="true">{entry.isDir ? '📁 ' : '📄 '}</span>}<strong>{entry.rel}</strong>
           </div>)}</div>
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--theme-text-muted, #8b949e)' }}>执行节点：{executor}</div>
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--theme-text-muted, #8b949e)' }}>{source === 'local' ? '删除位置' : '执行节点'}：{executor}</div>
           <div style={{ marginTop: 4, fontSize: 12, color: 'var(--theme-text-muted, #8b949e)' }}>工作目录：{workingDir}</div>
         </div>
         <p id={descriptionId} style={{ margin: '14px 0 18px', fontSize: 13, lineHeight: 1.6, color: 'var(--theme-error, #f85149)' }}>
-          {batch ? `将永久删除以上 ${entries.length} 项${isDirectory ? '，目录包含全部内容（含隐藏文件）' : ''}，不经过回收站。本机副本保留。`
+          {batch ? `将永久删除以上 ${entries.length} 项${isDirectory ? '，目录包含全部内容（含隐藏文件）' : ''}，不经过回收站。${source === 'remote' ? '本机副本保留。' : ''}`
             : isDirectory ? '将永久删除此目录及全部内容（含隐藏文件），不经过回收站。' : '将永久删除此文件，不经过回收站。'}
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

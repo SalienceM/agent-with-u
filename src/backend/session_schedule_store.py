@@ -101,6 +101,23 @@ class SessionScheduleStore:
         for part in (*scope, sid):
             identity(part)
 
+    def pause_session(self, scope: tuple[str, str], sid: str) -> None:
+        """恢复回收站前停用旧定时计划，保留运行历史并取消尚未执行的实例。"""
+        self._scope(scope, sid)
+        with self.connection() as db:
+            rows = db.execute('SELECT body FROM schedules WHERE owner=? AND executor=? AND session=? AND enabled=1', (*scope, sid)).fetchall()
+            for (body,) in rows:
+                row = json.loads(body)
+                row.update(enabled=False, nextDueAt=None, revision=row['revision'] + 1, updatedAt=time.time())
+                self._schedule(db, row)
+            pending = db.execute('SELECT body FROM occurrences WHERE owner=? AND executor=? AND session=? AND state IN (?,?)', (*scope, sid, *PENDING)).fetchall()
+            for (body,) in pending:
+                row = json.loads(body)
+                row.update(state='cancelled', error='会话移入回收站，待执行定时实例已取消')
+                self._occurrence(db, row)
+            if rows or pending:
+                self._bump(db)
+
     def request(self, scope: tuple[str, str], sid: str, rid: str) -> dict:
         self._scope(scope, sid)
         with self.connection() as db:

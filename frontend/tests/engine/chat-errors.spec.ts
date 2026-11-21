@@ -15,8 +15,8 @@ test.beforeEach(async ({ page }) => {
     const { React, createRoot, MessageBubble, processStreamDelta, buildStreamingMessage } = mod;
     mod.clearAllStreamStates();
     const root = createRoot(document.getElementById('root')!);
-    (window as any).errorsFixture = { mod, render(message: any) {
-      root.render(React.createElement(MessageBubble, { message, renderMarkdown: true }));
+    (window as any).errorsFixture = { mod, render(message: any, props = {}) {
+      root.render(React.createElement(MessageBubble, { message, renderMarkdown: true, ...props }));
     }, send(type: string, extra = {}) {
       const { state } = processStreamDelta('fixture', { sessionId: 'fixture', messageId: 'm', type, ...extra });
       const message = buildStreamingMessage(state, { id: 'm', role: 'assistant', content: '', timestamp: 1 });
@@ -67,4 +67,145 @@ test('diagnostics survive stream handoff but cannot leak to another node or new 
     return { restored, other, next };
   });
   expect(result).toEqual({ restored: 'DSH failure', other: '', next: '' });
+});
+
+test('Codex dispatch and children retain their own status through root output and history', async ({ page }) => {
+  const live = await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.send('tool_start', { toolCall: { id: 's', name: 'spawnAgent', subagent: { codexRole: 'action' } } });
+    f.send('subagent_start', { subagent: { parentToolUseId: 'a', codexRole: 'agent', taskId: 'alpha', status: 'running' } });
+    f.send('tool_result', { toolCall: { id: 's', status: 'done', output: 'alpha' } });
+    f.send('text_delta', { text: 'First' });
+    f.send('subagent_start', { subagent: { parentToolUseId: 'b', codexRole: 'agent', taskId: 'beta', status: 'pendingInit' } });
+    f.send('text_delta', { text: ' paragraph' });
+    f.send('tool_start', { toolCall: { id: 'w', name: 'wait', input: 'alpha, beta', subagent: { codexRole: 'action' } } });
+    f.send('tool_start', { toolCall: { id: 'c', name: 'commandExecution' } });
+    f.send('tool_result', { toolCall: { id: 'c', status: 'done' } });
+    return f.send('tool_result', { toolCall: { id: 'unmatched', status: 'done' } });
+  });
+  expect(live.contentBlocks.filter((b: any) => b.type === 'text')).toEqual([{ type: 'text', text: 'First paragraph' }]);
+  await expect(page.locator('summary').filter({ hasText: '派发子代理' })).toContainText('已完成');
+  await expect(page.locator('summary').filter({ hasText: 'alpha' })).toContainText('运行中');
+  await expect(page.locator('summary').filter({ hasText: '等待子代理' })).toContainText('进行中');
+  const saved = await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.send('tool_result', { toolCall: { id: 'w', status: 'interrupted' } });
+    const terminal = { parentToolUseId: 'a', codexRole: 'agent', taskId: 'alpha', status: 'errored' };
+    f.send('subagent_done', { subagent: terminal });
+    f.send('subagent_done', { subagent: terminal });
+    return f.send('done');
+  });
+  expect(saved.toolCalls.map((tc: any) => tc.status)).toEqual(['done', 'errored', 'pendingInit', 'interrupted', 'done']);
+  await expect(page.locator('summary').filter({ hasText: '等待子代理' })).toContainText('已中断');
+  await expect(page.locator('summary').filter({ hasText: 'alpha' })).toContainText('失败');
+  await page.evaluate(message => {
+    const f = (window as any).errorsFixture;
+    f.mod.clearAllStreamStates();
+    f.render({ ...message, contentBlocks: undefined });
+  }, saved);
+  await expect(page.locator('summary').filter({ hasText: 'beta' })).toContainText('最后观测为等待启动');
+});
+
+test('old Codex activity cards show the recorded native outcome', async ({ page }) => {
+  await page.evaluate(() => (window as any).errorsFixture.render({ id: 'old', role: 'assistant', content: '', timestamp: 1,
+    toolCalls: [{ name: '子代理活动', status: 'done',
+      output: JSON.stringify({ agentThreadId: 'alpha', agentPath: '/root/alpha', kind: 'interrupted' }) },
+    { name: '子代理活动', status: 'done', output: JSON.stringify({
+      tool: 'spawnAgent', status: 'completed', receiverThreadIds: ['beta'], agentsStates: { beta: { status: 'running' } },
+    }) }] }));
+  await expect(page.locator('summary').filter({ hasText: '/root/alpha' })).toContainText('已中断');
+  const spawn = page.locator('details').filter({ hasText: '派发子代理' });
+  await expect(spawn.locator('summary')).toContainText('已完成');
+  await spawn.locator('summary').click();
+  await expect(spawn).toContainText('beta · 运行中');
+});
+
+test('child drawer switches target, keeps drafts and distinguishes parent relay from interrupt', async ({ page }) => {
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.writes = [];
+    f.mod.api.codexChildPanel = async (session: string, node: string, msg: string, root: string, child: string, control: any) => {
+      if (control) {
+        f.writes.push({ session, node, msg, root, child, ...control });
+        return { status: 'ok' };
+      }
+      return { status: 'ok', task: 'Review ' + child, timeline: [{ id: 'tool', name: 'commandExecution', detail: 'check ' + child }],
+        result: 'Result ' + child, controlTurn: 'turn-' + child, canInterrupt: true, canSend: child === 'a',
+        relayPath: child === 'b' ? '/root/b' : '' };
+    };
+    f.message = { id: 'm', role: 'assistant', content: 'Main answer', timestamp: 1, streaming: true,
+      toolCalls: ['a', 'b'].map(id => ({ id: 'codex-agent:r:' + id, name: '子代理', status: 'running',
+        subagent: { codexRole: 'agent', taskId: id, agentPath: '/root/' + id } })) };
+    f.props = { sessionId: 'session', executor: 'node' };
+    f.render(f.message, f.props);
+  });
+  await page.getByRole('button', { name: /子代理 · \/root\/b/ }).click();
+  const dialog = page.getByRole('dialog', { name: '本轮子代理' });
+  await expect(dialog).toContainText('Review b');
+  await dialog.locator('summary').filter({ hasText: '执行命令' }).click();
+  await expect(dialog).toContainText('check b');
+  await dialog.getByRole('textbox').fill('draft b');
+  await dialog.getByRole('button', { name: /\/root\/a/ }).click();
+  await expect(dialog).toContainText('Review a');
+  await expect(dialog).not.toContainText('Result b');
+  await expect(dialog.getByRole('textbox')).toHaveValue('');
+  await dialog.getByRole('button', { name: '中断此代理' }).click();
+  await expect(dialog).toContainText('已受理中断');
+  await dialog.getByRole('button', { name: /\/root\/b/ }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('draft b');
+  await dialog.getByRole('button', { name: '请主代理转发' }).click();
+  await expect(dialog).toContainText('主代理已接收转发请求，子代理收件待确认');
+  const writes = await page.evaluate(() => (window as any).errorsFixture.writes);
+  expect(writes.map((w: any) => [w.node, w.root, w.child, w.turn, w.action, w.text])).toEqual([
+    ['node', 'r', 'a', 'turn-a', 'interrupt', ''], ['node', 'r', 'b', 'turn-b', 'relay', 'draft b'],
+  ]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.render({ ...f.message, streaming: false }, f.props);
+  });
+  await page.getByRole('button', { name: '本轮子代理 ›' }).click();
+  await expect(dialog).toContainText('历史记录 · 只读');
+  await expect(dialog.getByRole('button', { name: '中断此代理' })).toHaveCount(0);
+  await expect(page.locator('.message-bubble-wrapper')).not.toContainText('Result b');
+});
+
+test('late child reads, uncertain controls and legacy cards stay scoped', async ({ page }) => {
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.attempts = [];
+    f.mod.api.codexChildPanel = async (...args: any[]) => {
+      if (args[5]) { f.attempts.push(args[5].requestId); throw Error('lost'); }
+      if (args[4] === 'a') return await new Promise(resolve => { f.finish = resolve; });
+      return { status: 'ok', task: 'Task B', canSend: true, controlTurn: 'B' };
+    };
+    f.props = { sessionId: 's', executor: 'node' };
+    f.render({ id: 'm', role: 'assistant', content: 'answer', timestamp: 1, streaming: true,
+      toolCalls: ['a', 'b'].map(id => ({ id: 'codex-agent:turn:' + id, name: '子代理', status: 'running',
+        subagent: { codexRole: 'agent', taskId: id } })) }, f.props);
+  });
+  await page.getByRole('button', { name: /子代理 · a/ }).click();
+  const dialog = page.getByRole('dialog', { name: '本轮子代理' });
+  await dialog.getByRole('button', { name: 'b · 运行中' }).click();
+  await expect(dialog).toContainText('Task B');
+  await page.evaluate(() => (window as any).errorsFixture.finish({ status: 'ok', task: 'wrong target' }));
+  await expect(dialog).not.toContainText('wrong target');
+  await dialog.getByRole('textbox').fill('keep this');
+  await dialog.getByRole('button', { name: '发送消息' }).click();
+  await expect(dialog).toContainText('回执未确认');
+  await expect(dialog.getByRole('textbox')).toHaveValue('keep this');
+  expect(await page.evaluate(() => (window as any).errorsFixture.attempts.length)).toBe(1);
+  await dialog.getByRole('button', { name: '发送消息' }).click();
+  const attempts = await page.evaluate(() => (window as any).errorsFixture.attempts);
+  expect(attempts).toEqual([attempts[0], attempts[0]]);
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.render({ id: 'old', role: 'assistant', content: '', timestamp: 1, toolCalls: [{ name: '子代理活动',
+      status: 'done', output: JSON.stringify({ agentThreadId: 'oldchild', kind: 'completed' }) }] }, f.props);
+  });
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: /子代理 · oldchild/ }).click();
+  await expect(dialog).toContainText('旧记录仅保存了状态卡片');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
 });

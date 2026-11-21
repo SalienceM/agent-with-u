@@ -20,6 +20,8 @@ class ProjectWriteGate:
         return self._project_writes
 
     def _project_check_write(self, session_id: str = '', working_dir: str = '') -> None:
+        if session_id:
+            self._require_session_not_trashed(session_id)
         state = self._project_state()
         persisted = self._collaboration_store().project_gates(self._loop_environment_executor())
         targets = set(state['reservations']) | {row['root'] for row in persisted}

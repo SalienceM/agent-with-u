@@ -116,6 +116,10 @@ def validate_ssh_host(host: str) -> str:
     return host
 
 
+class CodexRequestRejected(RuntimeError):
+    """原生服务明确返回 JSON-RPC error，与发出后丢失回执区分。"""
+
+
 class CodexAppServerProcess:
     """One app-server JSON-RPC connection over local or SSH stdio."""
 
@@ -249,7 +253,7 @@ class CodexAppServerProcess:
                 if "error" in msg:
                     err = msg.get("error") or {}
                     message = err.get("message") if isinstance(err, dict) else str(err)
-                    raise RuntimeError(f"Codex app-server {method} 失败：{message or err}")
+                    raise CodexRequestRejected(f"Codex app-server {method} 失败：{message or err}")
                 return msg.get("result")
             self._queued.append(msg)
 

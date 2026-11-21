@@ -2025,14 +2025,14 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         ordered: asyncio.Queue = asyncio.Queue(maxsize=64)
         concurrent_reads = {"listDirectory", "gitDetect", "gitStatus"}
         observation_methods = {'ping', 'sessionWorkbenchCapabilities', 'loadSessionMeta', 'listSessions',
-            'sessionScheduleList', 'sessionScheduleGet', 'sessionSchedulePreview',
+            'sessionTrashStatus', 'sessionScheduleList', 'sessionScheduleGet', 'sessionSchedulePreview',
             'sessionScheduleRequestStatus', 'sessionScheduleOccurrences', 'sessionScheduleOutput'}
         collaboration_independent = {'syncTransferConfig', 'syncTransferPlan', 'syncTransferStatus', 'projectTransferCapabilities', 'projectTransferExport', 'projectTransferFinish', 'projectTransferStatus', 'projectTransferList', 'projectTransferPlan',
             'sessionCollaborationList', 'sessionCollaborationGet', 'sessionCollaborationRequestStatus',
             'reviewStatus', 'reviewTargets', 'reviewSnapshot', 'reviewSummarize', 'userInteractionList', 'userInteractionRespond',
             'taskWorkspaceInspect', 'taskWorkspacePlan', 'taskWorkspaceStatus', 'projectBufferReply', 'projectBufferState',
             'projectBranchGraph', 'projectBranchStatus', 'projectMergeDiscover', 'projectMergeOperations', 'projectMergeInspect', 'projectMergePreview', 'projectMergeVerify', 'projectMergeStatus', 'projectMergeRepairRead', 'projectMergeRepairPermission', 'taskWorkspaceCleanupPlan', 'projectBufferStatus'}
-        independent_methods = collaboration_independent | {'codexModelCatalog', 'codexSessionModelCatalog',
+        independent_methods = collaboration_independent | {'codexModelCatalog', 'codexSessionModelCatalog', 'codexChildDetail', 'codexChildControl',
             'loopControlGet', 'releaseStatus', 'loadSession', 'loadSessionMessages'}
 
         async def reply(req: dict) -> None:
@@ -2219,7 +2219,24 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         self._authorize_rpc(method, handler, params)
         bound = inspect.signature(handler).bind_partial(*params)
         sid = str(bound.arguments.get('session_id') or bound.arguments.get('sid') or '')
-        if sid and method in {'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit',
+        # 回收站仅保留明确的查阅/生命周期入口，旧客户端也不能从隐藏的操作入口启动任务。
+        if sid and method not in {
+                'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus', 'deleteSession', 'destroySession',
+                'loadSession', 'loadSessionMeta', 'loadSessionMessages', 'getSessionTokenUsage', 'getSessionRunState',
+                'sessionHistory', 'sessionNativeLogLocation', 'sessionRenew', 'sessionRenewStatus', 'sessionArchiveRestore', 'sessionArchiveStatus',
+                'sessionFavoriteGet', 'sessionPrivacyGet', 'loopGetState', 'loopGetRecord', 'kitGetState',
+                'workbenchWindow', 'sessionWorkbenchCapabilities', 'loopControlGet', 'listSessionSkillCommands',
+                'kitGenerationGet', 'seqtaskGet', 'chatExtrasGet', 'chatAsideList', 'loopAsideList',
+                'sessionScheduleList', 'sessionScheduleGet', 'sessionScheduleOccurrences', 'sessionScheduleRequestStatus', 'sessionScheduleOutput',
+                'abortMessage', 'loopStop', 'kitCancel', 'terminalStop', 'languageServiceStop'}:
+            self._require_session_not_trashed(sid)
+        if method in {'branchSession', 'migrateSession'} and params:
+            payload = json.loads(params[0]) if isinstance(params[0], str) else params[0]
+            if isinstance(payload, dict):
+                source_id = payload.get('sourceSessionId') or payload.get('sessionId')
+                if source_id:
+                    self._require_session_not_trashed(source_id)
+        if sid and method in {'codexChildControl', 'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit',
                               'seqtaskSetAuto', 'seqtaskTakeNext', 'clearSessionContext', 'compactSessionContext'}:
             self._require_session_conversation(sid)
         project_path_writes = {'gitStage', 'gitUnstage', 'gitDiscard', 'gitIgnore', 'gitCommit', 'gitBranchCreate',
@@ -2231,7 +2248,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         if sid and method in {
                 'workspaceDocumentSave', 'syncReviewApply', 'syncTransferCommit', 'terminalCreate', 'terminalInput', 'terminalResize', 'terminalStop',
                 'languageServiceStart', 'languageServiceRequest', 'languageServiceStop',
-                'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit',
+                'codexChildControl', 'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit',
                 'seqtaskRemove', 'seqtaskReorder', 'seqtaskSetAuto', 'seqtaskTakeNext', 'seqtaskClear',
                 'abortMessage', 'grantPermission', 'sessionFavoriteSet', 'sessionPrivacySet', 'updateSessionAppearance', 'sessionRenew', 'sessionArchiveRestore',
                 'loopControlRequest', 'loopTakeover', 'loopRelease',
@@ -3761,6 +3778,67 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
             )
         return json.dumps({"status": "ok", **capabilities}, ensure_ascii=False)
 
+    def _codex_child_target(self, session_id: str, message_id: str, root_turn: str,
+                            child: str) -> tuple[Session, ChatMessage, ModelBackend | None]:
+        self._require_session_access(session_id)
+        session = self._active_sessions.get(session_id) or self._session_store.load(session_id)
+        msg = next((m for m in reversed(session.messages) if m.id == message_id and m.role == 'assistant'), None) if session else None
+        if not msg or not root_turn or not child or not any(
+            tc.id == f'codex-agent:{root_turn}:{child}' and (tc.subagent or {}).get('codexRole') == 'agent'
+            and tc.subagent.get('taskId') == child for tc in msg.tool_calls or []
+        ):
+            raise ValueError('未找到该回答下的子代理卡片。')
+        return session, msg, self._backends.get(msg.backend_id or session.backend_id)
+
+    async def _rpc_codexChildDetail(self, session_id: str, message_id: str, root_turn: str, child: str) -> dict:
+        from .codex_child_panel import child_detail, read_assignment
+        from .codex_app_server import CodexAppServerProcess, local_app_server_command
+
+        session, msg, backend = self._codex_child_target(session_id, message_id, root_turn, child)
+        if isinstance(backend, CodexOfficeBackend):
+            handle = backend._active_app_turns.get(session_id)
+            if handle and (handle.message_id, handle.turn_id) == (message_id, root_turn):
+                return await backend.request_child(session_id, message_id, root_turn, child, 'read')
+        root = session.agent_session_id
+        cfg = next((cfg for cfg in self._backend_configs if cfg.id == (msg.backend_id or session.backend_id)), None)
+        if not cfg or cfg.type != BackendType.CODEX_OFFICIAL or not root or root == child:
+            return {'status': 'unavailable', 'message': '没有可读取的 Codex 原生绑定。'}
+        if session.codex_connection_mode == 'ssh':
+            if not session.codex_remote_host:
+                return {'status': 'unavailable', 'message': '无法确定原 SSH 执行节点。'}
+            conn = CodexAppServerProcess(session.codex_remote_host, cfg.get_env('AGENTWITHU_CODEX_REMOTE_COMMAND'))
+        else:
+            conn = CodexAppServerProcess(launch_command=local_app_server_command(resolve_codex_cli(cfg.cli_path)),
+                                         env=CodexOfficeBackend(cfg)._build_env())
+
+        async def read_history() -> dict:
+            await conn.start()
+            evidence = await read_assignment(conn, root, root_turn, child)
+            return {'status': 'ok', **await child_detail(conn, root, root_turn, child, evidence, live=False)}
+
+        try:
+            return await asyncio.wait_for(read_history(), timeout=12)
+        except Exception:
+            return {'status': 'unavailable', 'message': '原生历史不可读，保留卡片最后观测到的状态。'}
+        finally:
+            await conn.close()
+
+    async def _rpc_codexChildControl(self, session_id: str, message_id: str, root_turn: str, child: str,
+                                     action: str, child_turn: str, text: str, request_id: str) -> dict:
+        _, msg, backend = self._codex_child_target(session_id, message_id, root_turn, child)
+        if not msg.streaming or not isinstance(backend, CodexOfficeBackend) or action not in ('interrupt', 'relay', 'send'):
+            return {'status': 'unavailable', 'message': '这条记录仅供查看。'}
+        from contextvars import copy_context
+        context = copy_context()
+
+        def recheck_access() -> None:
+            self._require_session_access(session_id)
+            self._require_session_conversation(session_id)
+            self._window_guard(session_id)
+
+        return await backend.request_child(session_id, message_id, root_turn, child, action, child_turn, text,
+                                           request_id, lambda: context.run(recheck_access))
+
     async def _rpc_steerMessage(
         self,
         session_id: str,
@@ -5115,6 +5193,10 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
 
     def _session_destroy_busy_reason(self, session_id: str) -> str:
         """销毁前只接受完全空闲的 Session，避免任务仍持有目录句柄。"""
+        reviews = getattr(self, '_role_review_runtime_state', {})
+        if any(session_id in pair and key in reviews.get('tasks', {}) and not reviews['tasks'][key].done()
+               for key, pair in reviews.get('sessions', {}).items()):
+            return "Session 的角色评议仍在运行"
         if self._active_chat_turn_tasks(session_id) or self._has_seq_dispatch_reservation(session_id):
             return "Session 仍有对话任务正在运行"
         if self._loop_is_running(session_id):
@@ -5223,6 +5305,9 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         """不可逆销毁：先删除 Session 工作目录及内容，再清理 Session 元数据。"""
         if confirmation != "DESTROY":
             return json.dumps({"status": "error", "message": "销毁确认无效"}, ensure_ascii=False)
+        lock = getattr(self, '_session_renew_locks', {}).get(session_id)
+        if lock and lock.locked():
+            return json.dumps({"status": "error", "message": "会话状态正在提交，暂不能销毁"}, ensure_ascii=False)
         destroying = getattr(self, "_destroying_sessions", None)
         if destroying is None:
             destroying = self._destroying_sessions = set()
@@ -5243,7 +5328,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
             titles = "、".join(str(item.get("title") or item.get("id")) for item in shared[:3])
             return json.dumps({
                 "status": "error",
-                "message": f"该目录还被其它 Session 使用：{titles}。请先删除或迁移这些 Session。",
+                "message": f"该目录还被其它 Session 使用：{titles}（含归档及回收站）。请先迁移这些 Session。",
             }, ensure_ascii=False)
 
         destroying.add(session_id)
@@ -5275,7 +5360,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
                 }, ensure_ascii=False)
 
             try:
-                metadata_deleted = self._rpc_deleteSession(session_id)
+                metadata_deleted = self._permanently_delete_session(session_id)
             except Exception as exc:
                 return json.dumps({
                     "status": "error",
@@ -5296,7 +5381,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         finally:
             destroying.discard(session_id)
 
-    def _rpc_deleteSession(self, sid: str) -> bool:
+    def _permanently_delete_session(self, sid: str) -> bool:
         from .call_trace import clear_traces
         clear_traces(sid)
         owner_id = self._session_owner_id(sid)
@@ -6770,6 +6855,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
         if self._update_work_blocked():
             return False
         try:
+            self._require_session_not_trashed(session_id)
             self._project_check_write(session_id=session_id)
         except ValueError:
             return False
@@ -9380,6 +9466,10 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
                 now = time.time()
                 session_ids = set(await asyncio.to_thread(self._kit_store.list_session_ids)) | set(self._kit_states)
                 for session_id in session_ids:
+                    try:
+                        self._require_session_not_trashed(session_id)
+                    except ValueError:
+                        continue
                     state = self._kit_get(session_id)
                     changed = False
                     for kit in state.kits:
@@ -12187,6 +12277,7 @@ Kit 版本账本（版本属于 Kit，不属于 AI）：
         command_override: Optional[str] = None,
         approval_preview_id: str = "",
     ) -> dict:
+        self._require_session_not_trashed(session_id)
         self._require_update_work_allowed()
         session = self._kit_session(session_id)
         if not session:
@@ -18127,6 +18218,7 @@ except urllib.error.URLError as e:
                         status=delta.tool_call.get("status", "running"),
                         start_time=_time.time(),  # ★ Record start time
                         parent_tool_use_id=delta.tool_call.get("parentToolUseId"),
+                        subagent=delta.tool_call.get("subagent"),
                     )
                     iter_tools.append(tc)
                     if assistant_msg.tool_calls is None:
@@ -18150,7 +18242,19 @@ except urllib.error.URLError as e:
                 elif delta.type in ("subagent_start", "subagent_progress", "subagent_done") and delta.subagent:
                     # ★ 把子 agent 生命周期挂到父级 Task tool_use 的 ToolCallInfo 上
                     parent_id = delta.subagent.get("parentToolUseId")
-                    if parent_id:
+                    if parent_id and delta.subagent.get("codexRole") == "agent":
+                        # Codex 子线程可能第一次出现在 wait 的结果中，独立于任何派发工具。
+                        tc = next((t for t in iter_tools if t.id == parent_id and
+                                   (t.subagent or {}).get("codexRole") == "agent"), None)
+                        if tc is None:
+                            tc = ToolCallInfo(id=parent_id, name="子代理")
+                            iter_tools.append(tc)
+                            if assistant_msg.tool_calls is None:
+                                assistant_msg.tool_calls = []
+                            assistant_msg.tool_calls.append(tc)
+                        tc.subagent = {k: v for k, v in delta.subagent.items() if k != "parentToolUseId"}
+                        tc.status = tc.subagent["status"]
+                    elif parent_id:
                         for tc in iter_tools:
                             if tc.id == parent_id:
                                 existing = tc.subagent or {}

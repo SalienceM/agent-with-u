@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function mount(page: Page) {
+async function mount(page: Page, mode: 'relay' | 'local' | 'copy' = 'relay') {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
@@ -10,12 +10,28 @@ async function mount(page: Page) {
   });
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
-  await page.evaluate(async () => {
+  await page.evaluate(async mode => {
     const { React, createRoot } = await import('/tests/engine/react-harness.ts');
     const { api } = await import('/src/api.ts');
     const { FileTreePanel } = await import('/src/components/FileTreePanel.tsx');
     const f: any = { calls: [], nativeConfirms: 0, reads: [], previews: [], automatic: false, fail: '', finish: null, connection: () => {}, render: () => {} };
     (window as any).deletionFixture = f;
+    if (mode === 'local') (window as any).__TAURI_INTERNALS__ = {};
+    if (mode === 'copy') {
+      const { useManagedLocalDir, ManagedBrowserLocalFs } = await import('/src/utils/dirSync.ts');
+      const fs = await useManagedLocalDir('delete-fixture');
+      for (const path of ['local-a.txt', 'local-b.txt', 'local-c.txt', 'report.txt', 'local-dir/.hidden', 'second.txt/child.txt']) {
+        await fs.writeBlob!(path, new Blob(['local fixture']));
+      }
+      f.localCalls = [];
+      const remove = ManagedBrowserLocalFs.prototype.deleteEntry;
+      ManagedBrowserLocalFs.prototype.deleteEntry = async function(path, directory) {
+        f.localCalls.push([path, directory]);
+        if (path === f.fail) throw new Error('测试：本机删除失败');
+        return remove.call(this, path, directory);
+      };
+      f.localPaths = async () => Object.keys(await fs.scan([], true, { hash: false })).sort();
+    }
     window.confirm = () => { f.nativeConfirms++; return true; };
     api.onSessionConnectionStatus = (_session, callback) => { f.connection = callback; callback(true); return () => {}; };
     api.gitDetect = async () => ({ isRepo: false });
@@ -38,11 +54,12 @@ async function mount(page: Page) {
     };
     const root = createRoot(document.getElementById('root')!);
     f.render = (extra = {}) => root.render(React.createElement(FileTreePanel, {
-      sessionId: 'delete-fixture', workingDir: 'C:/测试项目/workspace', execKey: 'fixture-node', execLabel: '远端测试设备', execMode: 'relay', ...extra,
+      sessionId: 'delete-fixture', workingDir: 'C:/测试项目/workspace', execKey: 'fixture-node', execLabel: '远端测试设备', execMode: mode === 'local' ? 'local' : 'relay', ...extra,
     }));
     f.render();
-  });
+  }, mode);
   await expect(page.locator('.ftp-panel')).toBeVisible();
+  if (mode === 'copy') await expect(page.locator('[data-file-select="local-a.txt"]')).toBeVisible();
 }
 
 async function askFileDeletion(page: Page) {
@@ -248,4 +265,107 @@ test('changing search clears old selection and batches only the chosen results',
   await expect(page.getByRole('checkbox', { name: '选择 second.txt', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).deletionFixture.calls.map((args: any[]) => args[1]))).toEqual(['second.txt']);
   expect(await page.evaluate(() => (window as any).deletionFixture.previews)).toEqual([]);
+});
+
+for (const mode of ['local', 'copy'] as const) {
+  test(`${mode}: local files support marquee, Shift and select-all without opening files`, async ({ page }) => {
+    await mount(page, mode);
+    await page.getByRole('button', { name: '多选文件', exact: true }).click();
+    const names = mode === 'copy' ? ['local-a.txt', 'local-b.txt', 'local-c.txt'] : ['report.txt', 'second.txt', 'third.txt'];
+    const first = page.locator(`[data-file-select="${names[0]}"]`);
+    const last = page.locator(`[data-file-select="${names[1]}"]`);
+    const start = (await first.boundingBox())!, end = (await last.boundingBox())!;
+    await page.mouse.move(start.x + 90, start.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(end.x + 170, end.y + end.height - 4, { steps: 8 });
+    await page.mouse.up();
+    for (const name of names.slice(0, 2)) await expect(page.getByRole('checkbox', { name: `选择 ${name}`, exact: true })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: `选择 ${names[2]}`, exact: true })).not.toBeChecked();
+    await page.getByRole('button', { name: '清空', exact: true }).click();
+    await first.click();
+    await page.locator(`[data-file-select="${names[2]}"]`).click({ modifiers: ['Shift'] });
+    await expect(page.getByRole('toolbar', { name: '文件批量操作' })).toContainText('已选 3 项');
+    await page.getByRole('button', { name: '全选已显示', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: '选择 .git', exact: true })).not.toBeChecked();
+    expect(await page.evaluate(() => ({ calls: (window as any).deletionFixture.calls, previews: (window as any).deletionFixture.previews }))).toEqual({ calls: [], previews: [] });
+  });
+}
+
+test('local Session batch confirmation names the local target and sends the exact selected entries', async ({ page }) => {
+  await mount(page, 'local');
+  await page.getByRole('button', { name: '多选文件', exact: true }).click();
+  for (const name of ['report.txt', '资料目录']) await page.getByRole('checkbox', { name: `选择 ${name}`, exact: true }).check();
+  await page.getByRole('button', { name: '删除选中项', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('本机');
+  await expect(dialog).not.toContainText('本机副本保留');
+  await expect(dialog).not.toContainText('远端测试设备');
+  await page.evaluate(() => { (window as any).deletionFixture.automatic = true; });
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(page.getByRole('toolbar', { name: '文件批量操作' })).toContainText('已选 0 项');
+  expect(await page.evaluate(() => (window as any).deletionFixture.calls)).toEqual([
+    ['C:/测试项目/workspace', 'report.txt', false, 'fixture-node'],
+    ['C:/测试项目/workspace', '资料目录', true, 'fixture-node'],
+  ]);
+});
+
+test('local-copy deletion works offline and preserves the executor and unselected files', async ({ page }) => {
+  await mount(page, 'copy');
+  await page.getByRole('button', { name: '多选文件', exact: true }).click();
+  for (const name of ['local-a.txt', 'report.txt', 'local-dir']) await page.getByRole('checkbox', { name: `选择 ${name}`, exact: true }).check();
+  await page.getByRole('button', { name: '删除本机副本', exact: true }).click();
+  await page.evaluate(() => (window as any).deletionFixture.connection(false));
+  const dialog = page.getByRole('alertdialog', { name: '确认批量删除 3 项' });
+  await expect(dialog).toContainText('本机副本（保留执行端）');
+  await expect(dialog).toContainText('平板离线空间');
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: '选择 local-a.txt', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: '选择 local-dir', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: '选择 report.txt', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).deletionFixture.calls)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).deletionFixture.localPaths())).toEqual(['local-b.txt', 'local-c.txt', 'second.txt/child.txt']);
+  await page.getByRole('checkbox', { name: '选择 local-b.txt', exact: true }).check();
+  await expect(page.getByRole('button', { name: '删除本机副本', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '删除选中项', exact: true })).toBeDisabled();
+});
+
+test('local-copy type conflicts delete the confirmed local directory, never the executor file', async ({ page }) => {
+  await mount(page, 'copy');
+  await page.getByRole('button', { name: '多选文件', exact: true }).click();
+  await page.getByRole('checkbox', { name: '选择 second.txt', exact: true }).check();
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await page.getByRole('button', { name: '删除本机副本', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('目录包含全部内容');
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(page.getByRole('toolbar', { name: '文件批量操作' })).toContainText('已选 0 项');
+  expect(await page.evaluate(() => (window as any).deletionFixture.localCalls)).toEqual([['second.txt', true]]);
+  expect(await page.evaluate(() => (window as any).deletionFixture.calls)).toEqual([]);
+  await expect(page.getByRole('checkbox', { name: '选择 second.txt', exact: true })).toBeVisible();
+});
+
+test('partial local-copy failure retains pending selection and never falls back to the executor', async ({ page }) => {
+  await mount(page, 'copy');
+  await page.getByRole('button', { name: '多选文件', exact: true }).click();
+  for (const name of ['local-a.txt', 'local-b.txt', 'local-c.txt']) await page.getByRole('checkbox', { name: `选择 ${name}`, exact: true }).check();
+  await page.evaluate(() => { (window as any).deletionFixture.fail = 'local-b.txt'; });
+  await page.getByRole('button', { name: '删除本机副本', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(page.locator('.ftp-panel')).toContainText('已删除 1/3 项；未执行 1 项');
+  await expect(page.getByRole('checkbox', { name: '选择 local-b.txt', exact: true })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '选择 local-c.txt', exact: true })).toBeChecked();
+  expect(await page.evaluate(() => (window as any).deletionFixture.localCalls)).toEqual([['local-a.txt', false], ['local-b.txt', false]]);
+  expect(await page.evaluate(() => (window as any).deletionFixture.calls)).toEqual([]);
+});
+
+test('switching Session cancels the frozen local-copy confirmation', async ({ page }) => {
+  await mount(page, 'copy');
+  await page.getByRole('button', { name: '多选文件', exact: true }).click();
+  await page.getByRole('checkbox', { name: '选择 local-a.txt', exact: true }).check();
+  await page.getByRole('button', { name: '删除本机副本', exact: true }).click();
+  await page.evaluate(() => (window as any).deletionFixture.render({ sessionId: 'different-session' }));
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).deletionFixture.localCalls)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).deletionFixture.localPaths())).toContain('local-a.txt');
 });

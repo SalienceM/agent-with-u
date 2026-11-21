@@ -1421,9 +1421,9 @@ class Conn {
 
   /** 发起一次 RPC。home 离线时回落 mock(保持旧行为);其它节点离线则丢弃返回 null。 */
   async request(method: string, params: any[], timeoutMs?: number): Promise<any> {
-    const strictSession = ['sessionFavoriteGet', 'sessionFavoriteSet', 'sessionPrivacyGet', 'sessionPrivacySet', 'deleteSession', 'destroySession', 'projectBufferReply', 'syncTransferCommit',
+    const strictSession = ['codexChildDetail', 'codexChildControl', 'sessionFavoriteGet', 'sessionFavoriteSet', 'sessionPrivacyGet', 'sessionPrivacySet', 'deleteSession', 'destroySession', 'projectBufferReply', 'syncTransferCommit',
       'sessionRenew', 'sessionRenewStatus', 'sessionHistory', 'sessionNativeLogLocation',
-      'sessionArchiveRestore', 'sessionArchiveStatus',
+      'sessionArchiveRestore', 'sessionArchiveStatus', 'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus',
       'harnessImageCapabilities', 'harnessImageSubmit', 'harnessImageQueue', 'harnessImageStatus', 'composerSubmit', 'composerStatus'].includes(method);
     const deadline = Date.now() + (timeoutMs || 10000), requestEpoch = relayIdentityEpoch, socket = this.ws;
     if (strictSession) {
@@ -1544,7 +1544,11 @@ function activeFavoriteScopes(): string[] {
 }
 const unavailableSessionMetadata = new Set<string>();
 function mergeSessionFlags(current: any, incoming: any): any {
-  return mergePrivacyRemote(current, mergeFavoriteRemote(current, incoming));
+  const result = mergePrivacyRemote(current, mergeFavoriteRemote(current, incoming));
+  if ((current?.trashRevision || 0) > (incoming?.trashRevision || 0)) {
+    for (const key of ['isTrashed', 'trashRevision', 'trashedAt']) result[key] = current[key];
+  }
+  return result;
 }
 function projectFavorite(value: any, conn?: Conn): any {
   const connection = conn || pool.get(value?.execKey || sessionExec.get(value?.id) || '');
@@ -1674,14 +1678,26 @@ function observeSessionDeletion(conn: Conn, session: string): boolean {
   void sessionPrivacy.forget(target).catch(error => console.warn('[privacy] deletion cleanup failed', error));
   return true;
 }
-async function requestSessionDeletion(session: string, destroy: boolean, executor?: string): Promise<SessionDeletionResult> {
+function publishTrashSummary(row: any, conn: Conn): void {
+  const cached = sessionListCache.get(conn.key) || [];
+  const summary = projectFavorite({ ...row, execKey: conn.key, execLabel: conn.label, execMode: conn.target.mode }, conn);
+  sessionListCache.set(conn.key, cached.some(item => item.id === row.id)
+    ? cached.map(item => item.id === row.id ? { ...item, ...summary } : item) : [...cached, summary]);
+  sessionRoutingCache.update(row.id, summary);
+  persistSessionListCache();
+  sessionUpdateCallbacks.forEach(callback => callback({ type: 'session_changed', sessionId: row.id, execKey: conn.key, summary }));
+}
+async function requestSessionDeletion(session: string, destroy: boolean, executor?: string, revision = 0): Promise<SessionDeletionResult> {
   const conn = pool.get(executor || sessionExec.get(session) || ''), epoch = relayIdentityEpoch;
   const target = conn ? favoriteTarget(conn, session) : null;
   const current = () => !!conn && epoch === relayIdentityEpoch && pool.get(conn.key) === conn
     && favoriteKey(favoriteTarget(conn, session)) === favoriteKey(target!);
   const result = await deleteSessionOnTarget({ online: () => !!conn?.isOpen, current,
-    request: (method, params, timeout) => conn!.request(method, params, timeout) }, session, destroy);
-  if (result.status === 'succeeded' && current() && observeSessionDeletion(conn!, session)) {
+    request: (method, params, timeout) => conn!.request(method, params, timeout) }, session, destroy, revision, uuid());
+  if (result.status === 'succeeded' && current() && !destroy && result.session) {
+    publishTrashSummary(result.session, conn!);
+  }
+  if (destroy && result.status === 'succeeded' && current() && observeSessionDeletion(conn!, session)) {
     sessionUpdateCallbacks.forEach(callback => callback({ type: 'session_deleted', sessionId: session, execKey: conn!.key }));
   }
   return result;
@@ -2696,6 +2712,16 @@ async function sessionHistoryCall(sessionId: string, execKey: string | undefined
 }
 
 export const api = {
+  async sessionTrashRestore(sessionId: string, revision: number, requestId: string, execKey?: string) {
+    const result = await sessionHistoryCall(sessionId, execKey, 'sessionTrashRestore', [revision, requestId]);
+    if (result.session) publishTrashSummary(result.session, connByKey(result.session.execKey));
+    return result;
+  },
+  async sessionTrashStatus(sessionId: string, execKey?: string) {
+    const result = await sessionHistoryCall(sessionId, execKey, 'sessionTrashStatus');
+    if (result.session) publishTrashSummary(result.session, connByKey(result.session.execKey));
+    return result;
+  },
   sessionArchiveRestore(sessionId: string, expectedRevision: number, requestId: string, execKey?: string) {
     return sessionHistoryCall(sessionId, execKey, 'sessionArchiveRestore', [expectedRevision, requestId]);
   },
@@ -3093,23 +3119,27 @@ export const api = {
     }
   },
 
-  async deleteSession(id: string, execKey?: string): Promise<SessionDeletionResult> {
-    return requestSessionDeletion(id, false, execKey);
+  async deleteSession(id: string, execKey?: string, revision = 0): Promise<SessionDeletionResult> {
+    return requestSessionDeletion(id, false, execKey, revision);
   },
 
   async destroySession(id: string, confirmation: 'DESTROY', execKey?: string): Promise<SessionDeletionResult> {
     if (confirmation !== 'DESTROY') return { status: 'not_submitted', message: '请先确认销毁' };
     return requestSessionDeletion(id, true, execKey);
   },
-  async checkSessionDeletion(id: string, execKey: string): Promise<SessionDeletionResult> {
+  async checkSessionDeletion(id: string, execKey: string, destroy = false): Promise<SessionDeletionResult> {
     const conn = pool.get(execKey), epoch = relayIdentityEpoch;
     if (!conn || !conn.isOpen) return { status: 'unknown', message: '所属节点仍离线，无法核对' };
     const key = favoriteKey(favoriteTarget(conn, id));
     if (confirmedSessionDeletions.has(key)) return { status: 'succeeded', message: '已收到会话删除确认；不代表目录销毁已确认' };
     try {
-      const raw = await callOnStrict(execKey, 'loadSessionMeta', [id], 10000);
+      const raw = await callOnStrict(execKey, destroy ? 'loadSessionMeta' : 'sessionTrashStatus', [id], 10000);
       if (epoch !== relayIdentityEpoch || pool.get(execKey) !== conn) return { status: 'unknown', message: '身份已变化' };
       const result = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!destroy && result?.status === 'ok' && result.session?.id === id && result.session.isTrashed) {
+        publishTrashSummary(result.session, conn);
+        return { status: 'succeeded', message: '????????', session: result.session };
+      }
       return { status: 'unknown', message: result?.id === id ? '当前仍可读取该会话；原请求结果未知，不会自动重新删除' : '未取得明确删除回执，结果仍未知' };
     } catch { return { status: 'unknown', message: '只读核对未成功，不能据此认定已删除' }; }
   },
@@ -3320,6 +3350,22 @@ export const api = {
       // 旧端/中继可能返回原始异常；目录 UI 不回显可能含认证信息的文本。
       throw new Error('无法读取目录，请检查目标节点连接、权限和版本；原草稿未修改。');
     }
+  },
+
+  async codexChildPanel(session: string, executor: string, messageId: string, rootTurn: string, child: string,
+    control?: { action: 'send' | 'relay' | 'interrupt'; turn: string; text: string; requestId: string }
+  ): Promise<import('./utils/codexCollaboration').ChildDetail> {
+    const user = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
+    if (!executor || getSessionExecKey(session) !== executor) throw new Error('子代理执行节点不可用。');
+    const params = [session, messageId, rootTurn, child];
+    if (control) params.push(control.action, control.turn, control.text, control.requestId);
+    const result = await callOnStrict(executor, control ? 'codexChildControl' : 'codexChildDetail', params, 22000);
+    if (!result || epoch !== relayIdentityEpoch || user !== getCurrentUserProfile().userId
+      || executor !== getSessionExecKey(session)) throw new Error('无法核对所属节点回执。');
+    if (control && result.status === 'ok' && (result.requestId !== control.requestId
+      || result.turnId !== control.turn || result.child !== child
+      || result.delivery !== (control.action === 'relay' ? 'parent' : 'child'))) throw new Error('子代理操作回执不匹配。');
+    return result;
   },
 
   async codexRuntimeCatalog(backendId: string, execKey?: string, sessionId?: string): Promise<unknown> {

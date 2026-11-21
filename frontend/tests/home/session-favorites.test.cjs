@@ -159,17 +159,17 @@ test('another window newer choice prevents stale in-flight read from writing', a
 });
 
 test('strict deletion classifies boolean, malformed, denial, preflight and unknown without retry', async () => {
-  for (const [raw, status] of [[true, 'succeeded'], [false, 'failed'], [null, 'unknown'], ['garbled', 'unknown'], ['true', 'succeeded']]) {
+  for (const [raw, status] of [[{ status: 'ok', session: { id: 's', isTrashed: true } }, 'succeeded'], [true, 'unknown'], [false, 'failed'], [null, 'unknown'], ['garbled', 'unknown'], ['true', 'unknown']]) {
     let count = 0;
-    const result = await deleteSessionOnTarget({ online: () => true, current: () => true, request: async (_m, _p, timeout) => { count++; assert.equal(timeout, 10000); return raw; } }, 's');
+    const result = await deleteSessionOnTarget({ online: () => true, current: () => true, request: async (_m, _p, timeout) => { count++; assert.equal(_m, 'sessionTrash'); assert.deepEqual(_p, ['s', 3, 'trash-request']); assert.equal(timeout, 10000); return raw; } }, 's', false, 3, 'trash-request');
     assert.equal(result.status, status); assert.equal(count, 1);
   }
   for (const [error, status] of [[{ serverRejected: true }, 'failed'], [{ notSubmitted: true }, 'not_submitted'], [new Error('timeout'), 'unknown']]) {
-    assert.equal((await deleteSessionOnTarget({ online: () => true, current: () => true, request: async () => { throw error; } }, 's')).status, status);
+    assert.equal((await deleteSessionOnTarget({ online: () => true, current: () => true, request: async () => { throw error; } }, 's', false, 3, 'trash-request')).status, status);
   }
   let writes = 0;
-  assert.equal((await deleteSessionOnTarget({ online: () => false, current: () => true, request: async () => { writes++; } }, 's')).status, 'not_submitted');
+  assert.equal((await deleteSessionOnTarget({ online: () => false, current: () => true, request: async () => { writes++; } }, 's', false, 3, 'trash-request')).status, 'not_submitted');
   assert.equal(writes, 0);
   let current = true;
-  assert.equal((await deleteSessionOnTarget({ online: () => true, current: () => current, request: async () => { current = false; return true; } }, 's')).status, 'unknown');
+  assert.equal((await deleteSessionOnTarget({ online: () => true, current: () => current, request: async () => { current = false; return true; } }, 's', false, 3, 'trash-request')).status, 'unknown');
 });

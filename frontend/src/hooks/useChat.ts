@@ -24,6 +24,10 @@ import {
 } from './useStreamState';
 
 export interface SubagentInfo {
+  codexRole?: 'action' | 'agent';
+  agentPath?: string;
+  model?: string;
+  reasoningEffort?: string;
   taskId?: string;
   description?: string;
   taskType?: string | null;
@@ -44,7 +48,7 @@ export interface ToolCall {
   duration?: number;   // ★ Duration in milliseconds
   diff?: { path: string; old: string; new: string };  // ★ Diff data for Edit tools
   parentToolUseId?: string;  // ★ 父 Task tool_use.id（当此工具由子 agent 触发时）
-  subagent?: SubagentInfo;   // ★ 仅父级 Task tool 才携带：子 agent 的生命周期元数据
+  subagent?: SubagentInfo;   // Task 元数据，或主线程观测到的 Codex 协作操作/子线程
 }
 
 // ★ 有序内容块：按到达顺序记录 thinking / tool / text 的出现
@@ -162,11 +166,11 @@ function normalizeMessage(msg: any): ChatMessage {
     msg.thinkingBlocks?.map((b: any) => b.content).join('\n\n') ||
     undefined;
 
-  // ★ 修复存储中残留的 running 工具状态：非流式消息的工具调用不可能还在运行
+  // 普通历史工具沿用结束显示；Codex 协作记录保留实际收到的最后状态。
   const toolCalls = msg.streaming
     ? msg.toolCalls
     : msg.toolCalls?.map((tc: any) =>
-        tc.status === 'running' ? { ...tc, status: 'done' } : tc
+        tc.status === 'running' && !tc.subagent?.codexRole ? { ...tc, status: 'done' } : tc
       );
 
   // ★ 为历史消息重建 contentBlocks（加载时没有此字段）
@@ -755,6 +759,9 @@ export function useChat(
         case 'tool_input':
         case 'tool_result':
         case 'tool_end':
+        case 'subagent_start':
+        case 'subagent_progress':
+        case 'subagent_done':
           scheduleStreamingUpdate({ waitingForFirstDelta: false });
           break;
 

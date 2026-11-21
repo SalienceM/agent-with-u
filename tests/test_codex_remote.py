@@ -108,10 +108,10 @@ class _FakeAppServer:
         self.requests = []
         self.responses = []
         self.messages = [
-            {"method": "item/agentMessage/delta", "params": {"itemId": "a1", "delta": "远端"}},
-            {"method": "item/agentMessage/delta", "params": {"itemId": "a1", "delta": "成功"}},
-            {"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {"inputTokens": 3, "outputTokens": 2}}}},
-            {"method": "turn/completed", "params": {"turn": {"id": "turn-1", "status": "completed"}}},
+            {"method": "item/agentMessage/delta", "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "itemId": "a1", "delta": "远端"}},
+            {"method": "item/agentMessage/delta", "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "itemId": "a1", "delta": "成功"}},
+            {"method": "thread/tokenUsage/updated", "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "tokenUsage": {"total": {"inputTokens": 3, "outputTokens": 2}}}},
+            {"method": "turn/completed", "params": {"threadId": "remote-thread-1", "turn": {"id": "turn-1", "status": "completed"}}},
         ]
         self.__class__.instances.append(self)
 
@@ -120,7 +120,7 @@ class _FakeAppServer:
 
     async def request(self, method, params, timeout=30):
         self.requests.append((method, params))
-        if method == "thread/start":
+        if method in {"thread/start", "thread/resume"}:
             return {"thread": {"id": "remote-thread-1"}}
         if method == "turn/start":
             return {"turn": {"id": "turn-1"}}
@@ -142,7 +142,7 @@ class _DynamicToolAppServer(_FakeAppServer):
         self.messages = [
             {
                 "method": "item/started",
-                "params": {"item": {
+                "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "item": {
                     "id": "dynamic-1",
                     "type": "dynamicToolCall",
                     "tool": "load_workspace_dependencies",
@@ -165,7 +165,7 @@ class _DynamicToolAppServer(_FakeAppServer):
             },
             {
                 "method": "item/completed",
-                "params": {"item": {
+                "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "item": {
                     "id": "dynamic-1",
                     "type": "dynamicToolCall",
                     "tool": "load_workspace_dependencies",
@@ -177,11 +177,11 @@ class _DynamicToolAppServer(_FakeAppServer):
             },
             {
                 "method": "item/agentMessage/delta",
-                "params": {"itemId": "a1", "delta": "已改用远程节点的 PowerShell。"},
+                "params": {"threadId": "remote-thread-1", "turnId": "turn-1", "itemId": "a1", "delta": "已改用远程节点的 PowerShell。"},
             },
             {
                 "method": "turn/completed",
-                "params": {"turn": {"id": "turn-1", "status": "completed"}},
+                "params": {"threadId": "remote-thread-1", "turn": {"id": "turn-1", "status": "completed"}},
             },
         ]
 
@@ -205,7 +205,7 @@ class _SteerableAppServer(_FakeAppServer):
             self.completed = True
             return {
                 "method": "turn/completed",
-                "params": {"turn": {"id": "turn-1", "status": "completed"}},
+                "params": {"threadId": "remote-thread-1", "turn": {"id": "turn-1", "status": "completed"}},
             }
         await asyncio.Event().wait()
 

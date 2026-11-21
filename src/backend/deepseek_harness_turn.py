@@ -452,6 +452,9 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                    "runtime_failed" if receipt_received else "receipt_unknown" if prompt_attempted
                    else exc.reason if isinstance(exc, ImagePolicyError) else "preflight_rejected")
         details = harness_error_details(exc, stage=failure_stage)
+        if worker and details.get("errorCode") == "stream_backpressure":
+            # 仅保留实际容量等待的数值证据，区分积压与调度延迟；不记录事件正文。
+            failure_context.update(worker.delivery_failure)
         # 即使未开启正文采集也能追查失败；仅记录安全类别与本轮关联，不存原始响应/思考/凭据。
         print("[HarnessTurn] " + json.dumps({"sessionId": session_id, "messageId": message_id,
               **details, **failure_context}, ensure_ascii=False), file=sys.stderr, flush=True)

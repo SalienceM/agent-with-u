@@ -10,7 +10,7 @@ export function canShowSession(meta: any, reveal: boolean): boolean {
   const state = sessionVisibility(meta);
   return state === 'public' || (state === 'private' && reveal);
 }
-export function canNotifySession(meta: any): boolean { return sessionVisibility(meta) === 'public'; }
+export function canNotifySession(meta: any): boolean { return !meta?.isTrashed && sessionVisibility(meta) === 'public'; }
 
 // 仅当前 JS 窗口的临时选择；绝不写 Storage、BroadcastChannel 或远端。
 let revealed = false;

@@ -53,7 +53,7 @@ export const SessionWorkbench: React.FC<Props> = props => {
   const modeInFlight = useRef(false);
   const consumedModeRequest = useRef<number>();
   const local = (() => { try { return localSessionView(window.localStorage, identity); } catch { return undefined; } })();
-  const mode = choice?.key === identity ? choice.mode : local || normalizeSessionViewMode(meta?.viewMode);
+  const mode = meta?.isTrashed ? 'chat' : choice?.key === identity ? choice.mode : local || normalizeSessionViewMode(meta?.viewMode);
   const engine = mode === 'engine';
   const ready = !!sessionId && isSessionMetaReady(meta, sessionId) && !!executor && !!workingDir;
   const windowState = useSessionWindow(currentUser.userId, executor, sessionId || '', workingDir, ready);
@@ -117,7 +117,7 @@ export const SessionWorkbench: React.FC<Props> = props => {
   }) : undefined, [transferScope, ready]);
 
   const selectMode = async (next: SessionViewMode) => {
-    if (!ready || busy || modeInFlight.current || windowState.frozen || next === mode || !sessionId) return;
+    if (meta?.isTrashed || !ready || busy || modeInFlight.current || windowState.frozen || next === mode || !sessionId) return;
     modeInFlight.current = true;
     const captured = scope, seq = ++generation.current;
     const current = () => currentScope.current === captured && generation.current === seq
@@ -201,7 +201,7 @@ export const SessionWorkbench: React.FC<Props> = props => {
         {close => <>
           <div role="menu" aria-label="会话模式">
             {(['chat', 'engine'] as const).map(value => <WorkbenchButton key={value} className="awu-wb-menu-action" icon={value === 'chat' ? 'chat' : 'code'}
-              role="menuitemradio" aria-checked={mode === value} disabled={!ready || busy || windowState.frozen}
+              role="menuitemradio" aria-checked={mode === value} disabled={meta?.isTrashed || !ready || busy || windowState.frozen}
               onClick={() => { close(); void selectMode(value); }}>{value === 'chat' ? 'Chat · 多会话' : 'Engine · 工程工作区'}</WorkbenchButton>)}
           </div>
           <p style={{ margin: '8px', color: 'var(--theme-text-muted)' }}>{engine ? '当前窗口专注此工程。返回 Chat 后可切换其他会话。' : 'Engine 专注单个工程；模式切换保留草稿，不启动命令。'}</p>

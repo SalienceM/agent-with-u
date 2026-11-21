@@ -42,7 +42,113 @@ def fresh_session(source: Session, sid: str, request: str, appearance: dict[str,
 
 
 class SessionHistoryBridge:
+    def _rpc_sessionTrashStatus(self, session_id: str) -> str:
+        self._require_session_access(session_id)
+        meta = self._session_store.get_meta(session_id) or {}
+        lock = getattr(self, "_session_renew_locks", {}).get(session_id)
+        return json.dumps({"status": "pending" if lock and lock.locked() else "ok",
+                           "session": {k: v for k, v in meta.items() if not k.startswith('_')}}, ensure_ascii=False)
+
+    def _publish_trash(self, session_id: str) -> None:
+        active = self._active_sessions.get(session_id)
+        if active:
+            self._session_store.update_meta(active)
+        meta = self._session_store.get_meta(session_id) or {}
+        self._emit_session_updated({"type": "session_changed", "sessionId": session_id,
+                                    "summary": {k: v for k, v in meta.items() if not k.startswith('_')}})
+
+    async def _pause_recycled_automation(self, session_id: str) -> None:
+        # 生命周期提交前持久关闭自动执行；失败不推进回收站状态，排队正文/历史保留。
+        state = self._loop_state(session_id)
+        if state:
+            state.auto = False
+            self._loop_save(state)
+            writer = getattr(self, '_loop_control_writes', {}).get(session_id)
+            if writer:
+                await writer.flush()
+        kits = self._kit_get(session_id)
+        for kit in kits.kits:
+            kit.schedule['mode'] = 'manual'
+            kit.schedule['nextRunAt'] = None
+        self._kit_save(kits, durable=True)
+        service = getattr(self, '_session_prompt_scheduler', None)
+        if service:
+            if not service.ready or service.error:
+                raise ValueError("定时服务尚未就绪，暂不能安全恢复会话")
+            async with service.lock:
+                await service.io.run(service.store.pause_session,
+                                     (self._session_owner_id(session_id), self._loop_environment_executor()), session_id)
+        extras = self._chat_extras_get(session_id)
+        extras.seq_auto = False
+        extras.seq_error = "回收站操作已暂停自动派发，请核对队列后手动开启"
+        self._chat_extras_save(extras)
+
+    async def _change_session_trash(self, session_id: str, expected_revision: int, request_id: str, *, trashed: bool) -> str:
+        self._require_session_access(session_id)
+        self._window_guard(session_id)
+        renewal_id(self._current_owner_id(), session_id, request_id)
+        if type(expected_revision) is not int or not 0 <= expected_revision <= 9007199254740991:
+            raise ValueError("回收站版本无效")
+        locks = self.__dict__.setdefault('_session_renew_locks', {})
+        async with locks.setdefault(session_id, asyncio.Lock()):
+            meta = self._session_store.get_meta(session_id) or {}
+            prior = (meta.get('_trashReceipts') or {}).get(request_id)
+            if prior is not None:
+                if prior != [trashed, expected_revision]:
+                    raise ValueError("requestId 参数不一致")
+                return json.dumps({"status": "ok", "session": {k: v for k, v in meta.items() if not k.startswith('_')}}, ensure_ascii=False)
+            if expected_revision != meta.get('trashRevision', 0):
+                return json.dumps({"status": "conflict", "message": "回收站状态已变化，请核对后重试"}, ensure_ascii=False)
+            busy = self._session_destroy_busy_reason(session_id)
+            if busy or self._has_native_session_activity(session_id) or session_id in getattr(self, '_destroying_sessions', set()):
+                raise ValueError(busy or "执行尚未结束，请先停止任务再操作回收站")
+            kit_state = self._kit_get(session_id)
+            if any(run.status not in {'succeeded', 'failed', 'error', 'cancelled'} for run in kit_state.runs):
+                raise ValueError("Kit 仍有未结束的运行，请先处理或取消")
+            if self._loop_control_reserved(session_id):
+                raise ValueError("控制权正在转交，请稍后再操作回收站")
+            if meta.get('historyArchiveRequired') and not meta.get('historyArchiveCompleted'):
+                raise ValueError("同目录新会话尚未完成，请先核对原请求")
+
+            async def commit() -> dict:
+                if trashed != bool(meta.get('isTrashed')):
+                    await self._pause_recycled_automation(session_id)
+                return await asyncio.to_thread(self._session_store.commit_trash, session_id,
+                                               trashed=trashed, expected_revision=expected_revision, request_id=request_id)
+
+            task = asyncio.create_task(commit())
+            try:
+                result = await asyncio.shield(task)
+            except asyncio.CancelledError:
+                result = await task
+                if result['status'] == 'ok':
+                    self._publish_trash(session_id)
+                raise
+            if result['status'] == 'ok':
+                self._publish_trash(session_id)
+            return json.dumps({**result, "session": json.loads(self._rpc_sessionTrashStatus(session_id))["session"]}, ensure_ascii=False)
+
+    async def _rpc_sessionTrash(self, session_id: str, expected_revision: int, request_id: str) -> str:
+        return await self._change_session_trash(session_id, expected_revision, request_id, trashed=True)
+
+    async def _rpc_sessionTrashRestore(self, session_id: str, expected_revision: int, request_id: str) -> str:
+        return await self._change_session_trash(session_id, expected_revision, request_id, trashed=False)
+
+    async def _rpc_deleteSession(self, sid: str) -> bool:
+        # 兼容旧客户端也只能软删除；新客户端通过带修订/回执的 sessionTrash 提交。
+        revision = (self._session_store.get_meta(sid) or {}).get('trashRevision', 0)
+        return json.loads(await self._rpc_sessionTrash(sid, revision, str(uuid.uuid4())))['status'] == 'ok'
+
+    def _require_session_not_trashed(self, session_id: str) -> None:
+        meta = self._session_store.get_meta(session_id) or {}
+        if meta.get("isTrashed"):
+            raise ValueError("此会话在回收站中，请先恢复会话。")
+        lock = getattr(self, "_session_renew_locks", {}).get(session_id)
+        if lock and lock.locked():
+            raise ValueError("会话状态正在核对，请稍后再试。")
+
     def _require_session_conversation(self, session_id: str) -> None:
+        self._require_session_not_trashed(session_id)
         meta = self._session_store.get_meta(session_id) or {}
         if meta.get("isArchived"):
             raise ValueError("此会话已归档，只能查看历史；恢复归档后才能继续对话。")
@@ -94,6 +200,8 @@ class SessionHistoryBridge:
             raise ValueError("归档版本无效")
         locks = self.__dict__.setdefault("_session_renew_locks", {})
         async with locks.setdefault(session_id, asyncio.Lock()):
+            if (self._session_store.get_meta(session_id) or {}).get("isTrashed"):
+                raise ValueError("请先从回收站恢复会话")
             result = await self._commit_archive_confirmed(session_id, archived=False,
                                                            expected_revision=expected_revision, request_id=request_id)
             if result['status'] == 'ok':
@@ -131,6 +239,8 @@ class SessionHistoryBridge:
             source = self._active_sessions.get(session_id) or self._session_store.load(session_id)
             if not source:
                 raise ValueError("原会话不存在")
+            if (self._session_store.get_meta(session_id) or {}).get("isTrashed"):
+                raise ValueError("请先从回收站恢复会话")
             if (self._session_store.get_meta(session_id) or {}).get("isArchived"):
                 return json.dumps({"status": "error", "message": "此会话已归档，请先恢复归档或切换到新会话。"}, ensure_ascii=False)
             if source.session_type != "normal" or source.relation_kind or source.workspace_id:
@@ -172,7 +282,7 @@ class SessionHistoryBridge:
         current = self._session_store.get_meta(session_id) or {}
         root = current.get("historyRootId") or session_id
         rows = [row for row in self._filter_sessions_for_current_owner(self._session_store.list())
-                if row["id"] == root or row.get("historyRootId") == root]
+                if not row.get("isTrashed") and (row["id"] == root or row.get("historyRootId") == root)]
         # 使用创建/换会话时间，回看和重命名不会改变时间轴顺序。
         rows.sort(key=lambda row: (row.get("createdAt", 0), row["id"]), reverse=True)
         end = offset + limit

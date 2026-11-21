@@ -23,3 +23,62 @@ Claude 当前不支持在卡片呈现 option.preview 的 HTML/Markdown 专用预
 手动测试必须使用独立测试用户目录。上述 fixture 测试不连接模型、不读取生产 Session。Backend 或版本不在已验证矩阵中时，不以本文推断新的 skip/default 能力。
 
 2026-11-06 独立目录 smoke：`python scripts/smoke_collaboration_native.py` 实际启动 Codex 0.166.0 app-server，initialize 成功且 thread/list 为空；Claude 2.1.85、Qwen 0.14.0 的版本命令通过。Harness `--version` 退出 0 但没有版本正文，因此只记录可启动进程，不能视为协议或问答通过。SSH 未指定测试目标，所有生产模型调用均未执行。Codex 对临时目录的 PATH helper 提示不影响本次握手，但本测试不覆盖该 helper 的工具执行。
+
+## Codex 主运行事件隔离（2026-11-20）
+
+`fix-codex-root-turn-event-isolation` 修复了子代理结束提前关闭主连接、子正文混入主回答的问题。
+归属由本次连接的 `thread/start` / `thread/resume` 和 `turn/start` 返回值确定；
+通知按 thread/turn 核对，不能根据模型名、item ID 或到达顺序推断。
+同线程旧轮通知也被排除。Codex app-server 的派发、等待等操作各自显示结果，同一主轮内每个子线程单独更新一张状态卡。例如派发已完成时，子线程仍可显示运行中。主轮结束后，缺少终态的卡片显示最后观测到的状态。旧会话按各条记录保留的原生元信息显示。子代理正文和 prompt 不写入这些卡片。
+
+| 边界 | 当前行为 |
+| --- | --- |
+| 原生问答及命令/文件审批 | 先按原 request ID 独立分派，核对主运行后交给原交互通道；等待不占用 stdout reader，停止后不发送迟到答案或授权 |
+| 非主、身份缺失或未知审批/问答请求 | 对原请求显式拒绝或报告不支持，主运行的审批和问答保留原归属 |
+| 子代理/旧轮终态 | 继续读取主事件，不清理主连接或取消主待答问题 |
+| 主 completed | 仅在无已保留的不可恢复错误时成功；原生 `willRetry=true` 的恢复不触发 AWU 重发 |
+| failed / interrupted / EOF / 协议冲突 | 保留已有主正文及原生绑定，明确失败或中断；`done` 只结束流式展示 |
+| 完成全文 | 无片段时输出一次；相等时去重；当前条目的已知前缀只补后缀；冲突或跨正文/工具位置的补齐明确报错，不猜测替换 |
+| 用量 | 仅接收主线程累计值，存在 turnId 时也核对轮次，继续按原账本做差，不自行汇总子线程 |
+| 新增诊断 | 每次调用汇总有限的方法/原因类别及计数，不记录正文、思考、工具参数或凭据 |
+
+协议证据来自独立临时 `CODEX_HOME` 下的 Codex CLI **0.167.0** schema 生成，
+保存在 `tests/fixtures/codex-0.167.0/`，含源文件 SHA-256 和字段摘录。
+0.166.0 仅对照了既有问答 fixture 的身份字段，未宣称全部通知均已验证。
+0.167.0 的用量通知要求 turnId；仅线程累计的兼容分支不代表该版本会省略此字段。
+
+### 本轮子代理
+
+点击助手回答上的「本轮子代理」或点具体子代理卡片的「查看活动」。面板按原生主轮列出代理，可切换查看分派任务、工具操作和结果。命令可展开查看命令行与输出片段。选中的活动轮次每四秒按需刷新，关闭面板后停止刷新。历史记录只读，早期只有状态的卡片仍可打开。
+
+面板按原执行节点、Session、助手消息、主轮和子线程定位。子轮的父线程及 `rootTurnId` 由原生服务核对。面板最多展示最近八个子轮中的六十条活动。v2 状态事件省略派发正文时，执行节点可按原生调用 ID 和轮次在本机主线程日志末尾八 MiB 内补取任务。SSH 模式只使用远端原生接口，可见内容取决于该接口保留的字段。
+
+| 面板操作 | 回执含义 |
+| --- | --- |
+| 发送消息 | 支持直接输入的活动子轮接受了定向 `turn/steer` |
+| 请主代理转发 | 多代理 v2 拒绝直接输入时，主轮接受了转发给指定路径的请求；子代理是否收件仍待核实 |
+| 中断此代理 | 原生服务接受了该子轮的 `turn/interrupt`，面板随后读取终态 |
+
+回执和草稿按子代理区分。相同操作标识在活动主轮内去重。丢失回执显示「未确认」。原生读写共用活动连接的唯一 reader，子代理正文、工具活动和结果仅在详情面板展示。
+
+回归命令：
+
+```text
+python -m unittest tests.test_codex_event_isolation tests.test_codex_remote tests.test_codex_user_interactions tests.test_codex_office tests.test_codex_environment tests.test_session_switch_streaming tests.test_workbench_stream tests.test_token_usage_bridge tests.test_loop_environment_integration.AdapterGateTests -q
+```
+
+结果：**93 项通过**。新增用例先在旧实现复现子完成截断、缺失后缀和中断结果错误；
+修复后分阶段验证子完成时连接仍开着，再放行主最终正文。真实 Bridge + 临时 SessionStore
+核对落盘正文、错误、历史保持和一次可见终态；交互用例覆盖待答问题/审批期间子完成、引导及停止。
+本机/node/SSH 仅使用 fake transport 参数化验证，未调用生产模型、连接真实 SSH 或恢复生产线程。
+原生 JSON-RPC 的排队读取、原环境预检与未知退出保护也纳入回归。
+
+额外运行完整 `test_loop_environment_integration` 时有两项既有测试桩失败：
+`test_actual_fault_preserves_normal_blocked_or_one_real_failure` 的假 store 缺少 `get_meta`，
+`test_environment_wait_is_not_model_failure_or_attempt` 的假 Bridge 缺少 `_session_store`。
+两项均发生在现有回收站 admission guard，使用 Git HEAD 的修改前 Codex 模块加载运行仍复现相同异常。
+未改动这些无关测试或回收站实现，不将这次扩展检查描述为全绿。
+
+本修复需更新**执行端**代码才会作用于后续调用，单独刷新客户端不够。
+没有数据迁移，也不会自动重试历史轮次；被提前中断而未生成的最终正文无法恢复。
+本次交付不包含发布、安装或生产线程验证。

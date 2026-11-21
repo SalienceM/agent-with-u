@@ -154,7 +154,7 @@ export function processStreamDelta(sessionId: string, delta: any): {
     const now = Date.now();
     let changed = false;
     const updated = state.toolCalls.map((tc) => {
-      if (tc.status === 'running') {
+      if (tc.status === 'running' && !tc.subagent?.codexRole) {
         changed = true;
         return { ...tc, status: 'done', duration: tc.startTime ? now - tc.startTime : undefined };
       }
@@ -206,6 +206,7 @@ export function processStreamDelta(sessionId: string, delta: any): {
         input: delta.toolCall?.input || '',
         status: 'running',
         startTime: Date.now(),
+        ...(delta.toolCall?.subagent ? { subagent: delta.toolCall.subagent } : {}),
         ...(parentToolUseId ? { parentToolUseId } : {}),
       };
       const exists = tc.id && state.toolCalls.some((t) => t.id === tc.id);
@@ -246,6 +247,22 @@ export function processStreamDelta(sessionId: string, delta: any): {
     case 'subagent_done': {
       const sub = delta.subagent || {};
       const parentId = sub.parentToolUseId;
+      if (parentId && sub.codexRole === 'agent') {
+        const { parentToolUseId, ...snapshot } = sub;
+        const index = state.toolCalls.findIndex(tc => tc.id === parentToolUseId && tc.subagent?.codexRole === 'agent');
+        const card: ToolCall = { id: parentToolUseId, name: '子代理', status: snapshot.status, subagent: snapshot };
+        if (index < 0) {
+          // 异步子线程通知不切断主回答中正在流式输出的 Markdown 段落。
+          const blocks = [...state.contentBlocks];
+          const insertAt = blocks.length && blocks[blocks.length - 1].type === 'text' ? blocks.length - 1 : blocks.length;
+          blocks.splice(insertAt, 0, { type: 'tool', toolIndex: state.toolCalls.length });
+          state.contentBlocks = blocks;
+          state.toolCalls = [...state.toolCalls, card];
+        } else {
+          state.toolCalls = state.toolCalls.map((tc, i) => i === index ? card : tc);
+        }
+        break;
+      }
       if (parentId) {
         state.toolCalls = state.toolCalls.map((tc) => {
           if (tc.id !== parentId) return tc;
@@ -286,7 +303,7 @@ export function processStreamDelta(sessionId: string, delta: any): {
       // Fallback: 更新最后一个 running 工具
       if (!matched) {
         const lastRunningIdx = state.toolCalls.reduceRight(
-          (found, tc, i) => (found === -1 && tc.status === 'running' ? i : found),
+          (found, tc, i) => (found === -1 && tc.status === 'running' && !tc.subagent?.codexRole ? i : found),
           -1
         );
         if (lastRunningIdx >= 0) {
@@ -306,7 +323,7 @@ export function processStreamDelta(sessionId: string, delta: any): {
       if (state.messageId === mid && typeof delta.error === 'string' && delta.error) state.error = delta.error;
       const now = Date.now();
       state.toolCalls = state.toolCalls.map((tc) => {
-        if (tc.status === 'running' && tc.startTime) {
+        if (tc.status === 'running' && tc.startTime && !tc.subagent?.codexRole) {
           return {
             ...tc,
             status: 'done',

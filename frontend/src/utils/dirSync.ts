@@ -17,7 +17,7 @@ import { api, isTauri } from '../api';
 import { sha256BlobHex } from './sha256';
 import { uuid } from './uuid';
 import { yieldToUi } from './cooperativeWork';
-import { isIgnored } from './dirSyncPolicy';
+import { isIgnored, isGitMetadataPath } from './dirSyncPolicy';
 import { hasScanRules, scanAllows, type SyncScanRules } from './syncScanRules';
 
 export interface ScanOptions { hash?: boolean; signal?: AbortSignal; rules?: SyncScanRules }
@@ -135,6 +135,8 @@ export interface LocalFs {
   /** 桌面端在资源管理器中定位；浏览器安全模型不允许时抛出明确错误。 */
   reveal(rel: string): Promise<void>;
   deleteFile(rel: string): Promise<void>;
+  /** 显式删除本机条目（含目录）；不参与同步删除，也不回退到执行端。 */
+  deleteEntry?(rel: string, directory: boolean): Promise<void>;
 }
 
 export interface LocalEntry {
@@ -164,6 +166,12 @@ function levelFromManifest(m: Manifest, rel: string): LocalEntry[] {
 async function tauriInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<T>(cmd, args);
+}
+
+function validateLocalDeletePath(rel: string): void {
+  if (documentRelativePath(rel) !== rel || /[\u0000-\u001f\u007f]/.test(rel)
+    || rel.split('/').some(part => /[ .]$/.test(part))) throw new Error('非法删除路径');
+  if (isGitMetadataPath(rel)) throw new Error('不能删除 Git 元数据');
 }
 
 /** Tauri 桌面端：副本目录是本机一个真实路径。 */
@@ -238,6 +246,11 @@ export class TauriLocalFs implements LocalFs {
   }
   deleteFile(rel: string): Promise<void> {
     return tauriInvoke<void>('dir_sync_delete_file', { dir: this.dir, rel });
+  }
+  async deleteEntry(rel: string, directory: boolean): Promise<void> {
+    validateLocalDeletePath(rel);
+    await tauriInvoke<void>('dir_sync_delete_entry', { dir: this.dir, rel, directory });
+    this._scanCache = null;
   }
 }
 
@@ -384,6 +397,17 @@ export class BrowserLocalFs implements LocalFs {
     let dir = this.handle;
     for (const p of parts) dir = await dir.getDirectoryHandle(p);
     await dir.removeEntry(name);
+  }
+  async deleteEntry(rel: string, directory: boolean): Promise<void> {
+    validateLocalDeletePath(rel);
+    const parts = rel.split('/'), name = parts.pop()!;
+    let parent = this.handle;
+    for (const part of parts) parent = await parent.getDirectoryHandle(part);
+    // 核对类型，目录必须显式确认；缺失/类型变化不能伪装成删除成功。
+    if (directory) await parent.getDirectoryHandle(name);
+    else await parent.getFileHandle(name);
+    await parent.removeEntry(name, { recursive: directory });
+    this.scanCache.clear();
   }
 }
 
@@ -800,6 +824,32 @@ export class ManagedBrowserLocalFs implements LocalFs {
 
   async deleteFile(rel: string): Promise<void> {
     await idbStoreDeleteMany(IDB_FILE_STORE, [managedKey(this.workspace, rel)]);
+  }
+  async deleteEntry(rel: string, directory: boolean): Promise<void> {
+    validateLocalDeletePath(rel);
+    const db = await idbOpen();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_FILE_STORE, 'readwrite'), store = tx.objectStore(IDB_FILE_STORE);
+      const key = managedKey(this.workspace, rel), request = store.getKey(key);
+      let failure: Error | undefined;
+      const changed = () => { failure = new Error('本机条目已不存在或类型已变化，请刷新后重试'); tx.abort(); };
+      request.onsuccess = () => {
+        if (directory ? request.result !== undefined : request.result === undefined) { changed(); return; }
+        // 只遍历目标前缀的键，不把整个离线空间的文件 Blob 读进内存。
+        const descendants = store.openKeyCursor(IDBKeyRange.bound(key + '/', key + '0', false, true));
+        let found = false;
+        descendants.onsuccess = () => {
+          const cursor = descendants.result;
+          if (cursor) {
+            if (!directory) { changed(); return; }
+            found = true; store.delete(cursor.primaryKey); cursor.continue();
+          } else if (directory && !found) changed();
+          else if (!directory) store.delete(key);
+        };
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = tx.onerror = () => { db.close(); reject(failure || tx.error || new Error('本机删除已中止')); };
+    });
   }
 }
 

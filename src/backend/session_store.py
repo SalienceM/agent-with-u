@@ -251,6 +251,13 @@ class SessionStore:
                 session.is_archived = bool(current.get("isArchived"))
                 session.archive_revision = current["archiveRevision"]
                 session.archived_at = current.get("archivedAt", 0)
+            if current.get("trashRevision", 0) > 0:
+                for key in ("isTrashed", "trashRevision", "trashedAt", "_trashReceipts"):
+                    if key in current:
+                        meta[key] = copy.deepcopy(current[key])
+                session.is_trashed = bool(current.get("isTrashed"))
+                session.trash_revision = current["trashRevision"]
+                session.trashed_at = current.get("trashedAt", 0)
             # 新会话落盘与来源归档是两个阶段；已确认的收尾不能被旧正文保存回滚。
             if current.get("historyArchiveCompleted"):
                 meta["historyArchiveCompleted"] = True
@@ -291,6 +298,34 @@ class SessionStore:
                     self._index[sid].update(fields)
                 if renewal_id in self._index:
                     self._index[renewal_id]["historyArchiveCompleted"] = True
+                self._index_dirty = self._index != snapshot
+            return {"status": "ok"}
+
+    def commit_trash(self, sid: str, *, trashed: bool, expected_revision: int, request_id: str) -> dict:
+        """回收只改索引，保留正文和全部 sidecar；旧请求不能再次删除已恢复的会话。"""
+        with self._index_write_lock:
+            with self._lock:
+                current = copy.deepcopy(self._index.get(sid))
+                if current is None:
+                    raise ValueError("会话不存在")
+                signature = [trashed, expected_revision]
+                receipts = current.get("_trashReceipts", {})
+                if request_id in receipts:
+                    if receipts[request_id] != signature:
+                        raise ValueError("requestId 参数不一致")
+                    return {"status": "ok", "replayed": True}
+                if expected_revision != current.get("trashRevision", 0):
+                    return {"status": "conflict", "message": "回收站状态已变化，请核对后重试"}
+                receipts[request_id] = signature
+                fields = {"isTrashed": trashed, "trashRevision": expected_revision + 1,
+                          "trashedAt": time.time() if trashed else 0,
+                          "_trashReceipts": dict(list(receipts.items())[-64:])}
+                snapshot = copy.deepcopy(self._index)
+                snapshot[sid].update(fields)
+            entries = sorted(snapshot.values(), key=lambda x: x.get("updatedAt", 0), reverse=True)
+            self._atomic_write_text(self._index_path, json.dumps(entries, ensure_ascii=False, indent=2))
+            with self._lock:
+                self._index[sid].update(fields)
                 self._index_dirty = self._index != snapshot
             return {"status": "ok"}
 
@@ -490,6 +525,9 @@ class SessionStore:
                 is_private=bool(meta.get("isPrivate", data.get("isPrivate", False))),
                 privacy_revision=int(meta.get("privacyRevision", data.get("privacyRevision", 0)) or 0),
                 is_archived=bool(meta.get("isArchived", data.get("isArchived", False))),
+                is_trashed=bool(meta.get("isTrashed", data.get("isTrashed", False))),
+                trash_revision=int(meta.get("trashRevision", data.get("trashRevision", 0)) or 0),
+                trashed_at=float(meta.get("trashedAt", data.get("trashedAt", 0)) or 0),
                 archive_revision=int(meta.get("archiveRevision", data.get("archiveRevision", 0)) or 0),
                 archived_at=float(meta.get("archivedAt", data.get("archivedAt", 0)) or 0),
                 sidebar_color=str(meta.get("sidebarColor", data.get("sidebarColor", "")) or ""),

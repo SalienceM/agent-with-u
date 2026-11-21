@@ -21,6 +21,7 @@ HANDOFF_RPC = {
     "listConnectedClients", "getNodeInfo", "getNodeCapabilities", "nodeUpdateStatus",
     "loadSession", "loadSessionMeta", "loadSessionMessages", "getSessionTokenUsage", "getStatus",
     "sessionFavoriteGet", "sessionPrivacyGet", "getDefaultAbilities", "kitGenerationGet", "getConfig",
+    "sessionTrashStatus",
     "kitGetState", "kitCapabilityList", "kitCancel", "kitResume", "kitCapabilityRespond",
     "kitUpdateReconcile", "kitDesktopReady", "kitInstallHandoffFailed",
     "loopGetState", "loopGetRecord", "loopStop", "abortMessage", "getSessionRunState",

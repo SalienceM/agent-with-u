@@ -21,6 +21,10 @@ async def answer_codex_question(conn: Any, request_id: Any, params: dict, *, ses
         if callback is None:
             raise ValueError('当前调用没有用户问答通道；请在普通下一轮回复。')
         decision = await callback(request)
+        if cancelled():
+            # 已停止或所属连接已被替换；迟到答案不能再次写入原生运行。
+            await request.delivered(False)
+            return
         if decision.get('kind') == 'answers':
             await conn.respond(request_id, result={'answers': {key: {'answers': value}
                 for key, value in decision['answers'].items()}})

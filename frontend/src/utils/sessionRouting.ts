@@ -2,6 +2,9 @@ import { isSessionViewMode, normalizeSessionViewMode } from './sessionWorkbench'
 
 export function mergeSessionRouting(current: any, incoming: any): any {
   const merged = { ...current, ...incoming };
+  if ((current?.trashRevision || 0) > (incoming?.trashRevision || 0)) {
+    for (const key of ['isTrashed', 'trashRevision', 'trashedAt']) merged[key] = current[key];
+  }
   merged.viewMode = isSessionViewMode(incoming?.viewMode)
     ? incoming.viewMode : normalizeSessionViewMode(current?.viewMode);
   if (typeof current?.controlRevision === 'number'

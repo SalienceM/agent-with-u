@@ -13,6 +13,7 @@ export function useVisibleSessionCandidates<T extends { id: string; execKey?: st
   useEffect(() => api.onSessionUpdated(() => setRevision(value => value + 1)), []);
   return useMemo(() => items.filter(row => {
     const cached = api.peekSessionMeta(row.id);
-    return canShowSession(cached && (!row.execKey || row.execKey === cached.execKey) ? cached : row, reveal);
+    const meta = cached && (!row.execKey || row.execKey === cached.execKey) ? cached : row;
+    return !meta.isTrashed && canShowSession(meta, reveal);
   }), [items, reveal, revision]);
 }

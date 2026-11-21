@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from src.backend.session_collaboration_bridge import SessionCollaborationBridge
 from src.backend.session_collaboration_store import CollaborationStore, CollaborationScope, CollaborationError
 from src.backend.session_store import SessionStore
+from src.backend.session_history import SessionHistoryBridge
 from src.backend.role_reviews import parse_report
 from src.backend.role_review_output import ReviewOutput, quote_text
 from src.backend.sync_review_bridge import SyncReviewBridge
@@ -16,7 +17,7 @@ from src.backend.base import StreamDelta
 from src.types import Session, ChatMessage, ModelBackendConfig, BackendType
 
 
-class ReviewBridge(SessionCollaborationBridge, SyncReviewBridge):
+class ReviewBridge(SessionCollaborationBridge, SyncReviewBridge, SessionHistoryBridge):
     def _current_owner_id(self): return 'tester'
     def _loop_environment_executor(self): return 'test-node'
     def _require_session_access(self, sid):
@@ -30,6 +31,22 @@ class ReviewBridge(SessionCollaborationBridge, SyncReviewBridge):
 
 
 class ReviewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recycle_blocks_source_and_reused_child_and_tracks_active_reviews(self):
+        from src.backend.bridge_ws import BridgeWS
+        self.submit(roles=self.roles[:1])
+        pair = next(iter(self.bridge._review_runtime()['sessions'].values()))
+        for sid in pair:
+            self.assertIn('角色评议', BridgeWS._session_destroy_busy_reason(self.bridge, sid))
+        await self.wait()
+        count = len(self.calls)
+        child = pair[1]
+        self.bridge._session_store.commit_trash(child, trashed=True, expected_revision=0, request_id='trash-child')
+        self.submit(request='next-review', roles=self.roles[:1])
+        await self.wait()
+        self.assertEqual(len(self.calls), count)
+        self.bridge._session_store.commit_trash(self.source.id, trashed=True, expected_revision=0, request_id='trash-source')
+        with self.assertRaises(ValueError): self.submit(request='trashed-source', roles=self.roles[:1])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.env = patch.dict('os.environ', {'AGENT_WITH_U_DATA_ROOT': self.temp.name}); self.env.start()

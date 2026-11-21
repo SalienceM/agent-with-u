@@ -216,6 +216,7 @@ class RoleReviews:
             return self._rpc_reviewStatus(session_id, request_id)
 
     def _review_submit(self, session_id: str, request_id: str, intent_json: str) -> str:
+        self._require_session_not_trashed(session_id)
         self._window_guard(session_id)
         self._require_agent_execution_enabled()
         self._require_update_work_allowed()
@@ -254,6 +255,7 @@ class RoleReviews:
             jobs = []
             for role, config, runtime in frozen:
                 child, context = self._review_child(source, role, config, runtime, request_id, intent.get('newContext', False))
+                self._require_session_not_trashed(child.id)
                 report_id = 'report-' + fingerprint([request_id, role['id']])
                 report = store.write(scope, 'report', report_id, {'sourceSessionId': session_id, 'sessionId': child.id,
                     'batchId': request_id, 'roleId': role['id'], 'roleName': role['name'], 'name': role['name'], 'roleVersion': role['revision'],
@@ -266,6 +268,7 @@ class RoleReviews:
             for report, child, context, config, runtime in jobs:
                 task = asyncio.create_task(self._run_review(scope, source, child, context, report, snapshot, batch['question'], config, runtime))
                 state['tasks'][report['id']] = task
+                state.setdefault('sessions', {})[report['id']] = (source.id, child.id)
                 task.add_done_callback(lambda done, key=report['id']: self._review_task_done(scope, key, done))
         except Exception as error:
             for item in jobs:
@@ -280,6 +283,7 @@ class RoleReviews:
 
     def _review_task_done(self, scope: Any, key: str, task: asyncio.Task) -> None:
         self._review_runtime()['tasks'].pop(key, None)
+        self._review_runtime().get('sessions', {}).pop(key, None)
         if not task.cancelled():
             task.exception()
         else:

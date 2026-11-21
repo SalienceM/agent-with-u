@@ -234,6 +234,15 @@ API access control; old clients may ignore it. See `docs/session-navigation-priv
 
 ### Same-directory conversation history
 
+Ordinary Session deletion is now a durable recycle-bin transition. `sessionTrash` /
+`sessionTrashRestore` use independent index CAS metadata (`isTrashed`, `trashRevision`,
+`trashedAt`) and request receipts; `sessionTrashStatus` is read-only. Keep transcript,
+native binding and sidecars; publish `session_changed`, never `session_deleted` for
+soft deletion. Restore preserves archive/privacy/favorite state and does not resume
+automation. All executor admissions and schedulers must respect trash/lifecycle guards.
+Only explicit `destroySession` calls permanent record cleanup. See
+`docs/session-recycle-bin.md`; test with temporary stores, never production Sessions.
+
 `session_history.py` implements `sessionRenew` / read-only status/history/log-location RPCs.
 The composer “新会话 · 同目录” and `/new` create a fresh Session and replace this window's
 tab only after confirmed persistence; they never call the destructive legacy clear RPC.
@@ -336,6 +345,21 @@ priority `SeqTask`, then aborts the current query and resumes with that task aft
 authoritative chat-turn registry becomes idle. Plain **排到下一轮** remains available
 for every Backend. `ChatMessage.delivery_mode` (`steer` / `redirect`) records the
 visible provenance; the two stronger semantics must never be presented as equivalent.
+
+Codex app-server notifications are scoped to the current connection's confirmed root
+thread and turn (`codex_turn_events.py`). Foreign/old text, thinking, tools, errors,
+usage and terminal events cannot complete or contaminate the root answer. Requests
+are dispatched separately: root questions and command/file approvals retain their
+native IDs; foreign/unverifiable requests receive explicit rejection, never root
+authorization. One stdout reader owns steering; pending answers/approvals stop on
+cancellation. Only a valid root terminal succeeds; failure/interruption/EOF/protocol
+errors retain partial text and explicit unsuccessful results. `done` only ends display.
+Completed item text may append a verified missing suffix at its current content
+boundary; conflicts or late suffixes crossing text/tools fail visibly. Child activity
+metadata uses the existing tool channel without child answers/prompts. Diagnostics
+are bounded shape/count summaries. Schema evidence is from isolated Codex 0.167.0;
+tests use fake transports and temporary stores, never production thread resume.
+See `docs/native-user-interactions.md` for validation and compatibility limits.
 
 DSH rc.3 now provides native text steering through the trusted `awu/steer` bridge,
 calling the active root Agent's `steer()`; SDK `session/prompt` is followup, never steer.
@@ -2122,6 +2146,16 @@ Hover actions: 👁 preview/edit, ⬇ download-to-local, ⬆ upload-local-change
 recurse; a successful transfer `bumpBaseline`s + re-scans). File icon itself is ☁️ for
 cloud, 📄 once local.
 
+**File multi-selection covers both sides.** Checkbox, Shift, marquee and select-all
+include local Session files and local-copy-only entries. With a copy bound, batch
+deletion has separate executor/local-copy actions; the confirmation freezes the side,
+root, entry types and binding. Local-copy deletion works while the executor is offline
+and never falls back to an executor RPC. Preserve the other side, stop on first failure,
+retain failed/unattempted selection and never retry automatically. `LocalFs.deleteEntry`
+handles explicit local file/directory deletion; Tauri uses `local_delete.rs`, browser
+handles enforce entry types, and managed copies delete within one IndexedDB transaction.
+Tests use temporary directories and isolated browser storage, never real workspaces.
+
 **Lazy browsing (nothing heavy / no transfer until you click).** Folders load
 their direct children only on expand — remote via `api.listDirectory(rel,
 workingDir, execKey)`, local via `LocalFs.listDir(rel)` (browser: native one-level
@@ -2492,6 +2526,13 @@ cache entry on task completion only after confirmed exit, comparing object ident
 also retires already settled legacy entries; running/unknown records and replacement workers
 remain protected. Projection diagnostics log bounded protocol shape and allowlisted local sites,
 never exception strings/frame contents. Tool argument fragments use the shared `inputDelta` field.
+Worker delivery uses a 128-item thread-safe queue and loop wakeups, never a per-event
+loop scheduling acknowledgement. A busy loop with free capacity is not backpressure.
+Only actual capacity waits time out; stop interrupts them and no late put coroutine survives.
+Drain accepted events before terminal success, preserve owned-exit guards, and yield while
+draining. Capacity-failure diagnostics contain only pending count, capacity and wait budget.
+Regression coverage includes a 2.2-second loop stall, bounded backlog recovery/cancellation,
+and a real rc.3 tool/final-response turn using an isolated home and loopback model.
 DSH rc.3 compaction re-emits historical surface messages with a new seq and `surfaceOp` replace.
 Validate backward ranges and source references, then exclude replacements from chat output/tool
 completion and usage accounting. They may arrive before the first model request and reference

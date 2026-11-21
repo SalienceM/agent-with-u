@@ -23,8 +23,9 @@ export const windowMutations = new Set(['sendMessage', 'executeCommand', 'worksp
   'taskWorkspaceCleanupPlan', 'projectMergePreview', 'projectMergePrepare', 'projectMergeVerify', 'projectMergeApply', 'projectMergeCancel',
   'projectMergeStart',
   'sessionFavoriteSet', 'sessionPrivacySet', 'updateSessionAppearance', 'sessionRenew',
+  'sessionTrash', 'sessionTrashRestore', 'deleteSession', 'sessionArchiveRestore',
   'terminalCreate', 'terminalInput', 'terminalResize', 'terminalStop', 'languageServiceStart', 'languageServiceRequest', 'languageServiceStop',
-  'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit', 'seqtaskRemove', 'seqtaskReorder',
+  'codexChildControl', 'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit', 'seqtaskRemove', 'seqtaskReorder',
   'seqtaskSetAuto', 'seqtaskTakeNext', 'seqtaskClear', 'abortMessage', 'grantPermission', 'loopControlRequest', 'loopTakeover', 'loopRelease']);
 
 /** 只存无授权效力的客户端/窗口标识。认证仍由原 WebSocket/Relay 路径完成。 */

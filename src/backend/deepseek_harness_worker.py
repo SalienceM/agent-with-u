@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
+import queue
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -25,7 +26,10 @@ class HarnessWorker:
         self.reservation = HarnessReservation(layout)
         self.owner = SyncOwner(generation=generation, receipt=layout.runs / generation / "exit.json")
         self.stop_requested = threading.Event()
-        self.events: asyncio.Queue[Any] = asyncio.Queue(maxsize=128)
+        # 入队必须在线程内完成；主 loop 暂忙不等于队列满，不能等待每帧的调度回执。
+        self.events: queue.Queue[Any] = queue.Queue(maxsize=128)
+        self._events_ready = asyncio.Event()
+        self.delivery_failure: dict[str, int] = {}
         self.task: asyncio.Task[Any] | None = None
         self.client: Any = None
         from .deepseek_harness_steering import HarnessSteering
@@ -48,14 +52,21 @@ class HarnessWorker:
             _ACTIVE[self.key] = self
 
         def publish(event: Any) -> None:
-            if self.stop_requested.is_set():
-                raise RuntimeError("Harness 运行已停止")
-            future = asyncio.run_coroutine_threadsafe(self.events.put(event), loop)
-            try:
-                future.result(timeout=2)
-            except concurrent.futures.TimeoutError as exc:
-                future.cancel()
-                raise RuntimeError("Harness 异步消费背压超出限额") from exc
+            deadline = time.monotonic() + 2
+            while True:
+                if self.stop_requested.is_set():
+                    raise RuntimeError("Harness 运行已停止")
+                try:
+                    self.events.put(event, timeout=.05)
+                    break
+                except queue.Full:
+                    if time.monotonic() >= deadline:
+                        self.delivery_failure = {"pendingEvents": self.events.qsize(),
+                                                 "eventCapacity": self.events.maxsize,
+                                                 "capacityWaitMs": 2000}
+                        raise RuntimeError("Harness 异步消费背压超出限额") from None
+            # 只唤醒消费者，不等主 loop 执行回调；取消也不会遗留迟到的 put 协程。
+            loop.call_soon_threadsafe(self._events_ready.set)
 
         def run() -> Any:
             try:
@@ -102,21 +113,25 @@ class HarnessWorker:
     async def consume(self, on_event: Callable[[Any], Any]) -> Any:
         if self.task is None:
             raise RuntimeError("Harness worker 尚未启动")
-        next_event: asyncio.Task[Any] | None = None
+        wake: asyncio.Task[Any] | None = None
         try:
             while not self.task.done() or not self.events.empty():
-                next_event = asyncio.create_task(self.events.get())
-                await asyncio.wait({next_event, self.task}, return_when=asyncio.FIRST_COMPLETED)
-                if next_event.done():
-                    result = on_event(next_event.result())
-                    if asyncio.iscoroutine(result):
-                        await result
-                    next_event = None
-                elif self.task.done():
-                    next_event.cancel()
-                    await asyncio.gather(next_event, return_exceptions=True)
-                    next_event = None
-                    break
+                # 先清信号再读队列：并发 publish 在这两步之间发生也不会丢失唤醒。
+                self._events_ready.clear()
+                try:
+                    event = self.events.get_nowait()
+                except queue.Empty:
+                    wake = asyncio.create_task(self._events_ready.wait())
+                    await asyncio.wait({wake, self.task}, return_when=asyncio.FIRST_COMPLETED)
+                    wake.cancel()
+                    await asyncio.gather(wake, return_exceptions=True)
+                    wake = None
+                    continue
+                result = on_event(event)
+                if asyncio.iscoroutine(result):
+                    await result
+                # 连续有数据时仍让出 loop，避免消费自己饿死停止、审批与其他 Session。
+                await asyncio.sleep(0)
             result = await asyncio.shield(self.task)
             if not self.confirmed:
                 raise RuntimeError("Harness 进程树退出未确认，活动保护保留")
@@ -125,9 +140,9 @@ class HarnessWorker:
             self.request_stop()
             raise
         finally:
-            if next_event:
-                next_event.cancel()
-                await asyncio.gather(next_event, return_exceptions=True)
+            if wake:
+                wake.cancel()
+                await asyncio.gather(wake, return_exceptions=True)
 
     def request_stop(self) -> None:
         self.stop_requested.set()

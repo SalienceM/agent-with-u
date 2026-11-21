@@ -223,7 +223,7 @@ export const App: React.FC = () => {
     || (activeSessionMeta?.id === id ? activeSessionMeta : null);
   const visibleNavigation = projectSessionNavigation(workbench, paneSessions, sessionMeta, revealPrivate, suppressedSessions);
   const visiblePanes = visibleNavigation.panes;
-  const visibleSessions = sessions.filter(row => canShowSession(row, revealPrivate));
+  const visibleSessions = sessions.filter(row => !row.isTrashed && canShowSession(row, revealPrivate));
   const activeSessionId = visiblePanes[focusedPaneIdx] ?? null;
   const activeSession = activeSessionId ? sessionMeta(activeSessionId) : null;
   useEffect(() => {

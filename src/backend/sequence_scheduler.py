@@ -147,7 +147,7 @@ class SequenceScheduler:
                 # 归档不丢弃排队内容，也不能把它领取成新的对话。
                 meta = self.bridge._session_store.get_meta(sid) or {}
                 lock = getattr(self.bridge, '_session_renew_locks', {}).get(sid)
-                if meta.get('isArchived') or lock and lock.locked():
+                if meta.get('isArchived') or meta.get('isTrashed') or lock and lock.locked():
                     return
                 if not ex.seq_auto or getattr(self.bridge, "_chat_turn_tasks", {}).get(sid):
                     return

@@ -122,8 +122,7 @@ class ToolCallInfo:
     # ★ Subagent linkage: set when this tool is invoked inside a Task subagent.
     # 平铺存储 + parent_tool_use_id 反向引用，前端渲染时自行建树。
     parent_tool_use_id: Optional[str] = None
-    # ★ Subagent metadata: only populated on the parent "Task" tool call.
-    # Shape: { taskId, description, taskType, status, lastToolName, summary, outputFile, usage }
+    # Task 生命周期元数据，或主线程观测到的 Codex 操作/子线程（codexRole）。
     subagent: Optional[dict] = None
 
     def to_dict(self) -> dict:
@@ -310,6 +309,9 @@ class Session:
     is_archived: bool = False
     archive_revision: int = 0
     archived_at: float = 0
+    is_trashed: bool = False
+    trash_revision: int = 0
+    trashed_at: float = 0
     sidebar_color: str = ""
     # ★ 自动 AI commit + push：对话/Loop 结束时自动 stage-all → AI 生成 message → commit → push
     auto_commit: bool = False
@@ -390,6 +392,9 @@ class Session:
             "isPrivate": self.is_private,
             "privacyRevision": self.privacy_revision,
             "isArchived": self.is_archived,
+            "isTrashed": self.is_trashed,
+            "trashRevision": self.trash_revision,
+            "trashedAt": self.trashed_at,
             "archiveRevision": self.archive_revision,
             "archivedAt": self.archived_at,
             "sidebarColor": self.sidebar_color,
@@ -435,6 +440,9 @@ class Session:
             "isPrivate": self.is_private,
             "privacyRevision": self.privacy_revision,
             "isArchived": self.is_archived,
+            "isTrashed": self.is_trashed,
+            "trashRevision": self.trash_revision,
+            "trashedAt": self.trashed_at,
             "archiveRevision": self.archive_revision,
             "archivedAt": self.archived_at,
             "sidebarColor": self.sidebar_color,

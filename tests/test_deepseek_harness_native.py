@@ -17,6 +17,54 @@ from unittest.mock import patch
 @unittest.skipUnless(os.environ.get("AWU_TEST_NATIVE_DSH") == "1", "Native Harness check is opt-in")
 class HarnessNativeInitializationTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("AWU_TEST_DSH_BRIDGE"), "Build the AWU bridge explicitly first")
+    def test_busy_loop_preserves_native_tool_result_and_final_response(self) -> None:
+        from src.backend.deepseek_harness import DeepSeekHarnessBackend
+        from src.backend.deepseek_harness_sdk import create_client
+        from src.types import BackendType, ModelBackendConfig
+        from tests.fixtures.deepseek_harness_http import LocalModel
+
+        with tempfile.TemporaryDirectory(prefix="awu-harness-delivery-") as temporary:
+            root = Path(temporary)
+            target = root / "fixture.txt"
+            target.write_text("isolated delivery fixture", encoding="utf-8")
+            requests, deltas = [], []
+            paused = False
+
+            def on_delta(delta):
+                nonlocal paused
+                deltas.append(delta)
+                if delta.type == "tool_result" and not paused:
+                    paused = True
+                    time.sleep(2.2)  # 复现主 loop 短暂同步占用，不阻塞 SDK reader。
+
+            def observed_client(**kwargs):
+                client = create_client(**kwargs)
+                request = client.request
+                def observed_request(method, params=None, **options):
+                    requests.append(method)
+                    return request(method, params, **options)
+                client.request = observed_request
+                return client
+
+            with LocalModel([("read", {"file_path": str(target)}), "delivery complete"]) as model, \
+                    patch.dict(os.environ, {"AGENT_WITH_U_DATA_ROOT": str(root / "data")}), \
+                    patch("src.backend.deepseek_harness_turn.create_client", observed_client):
+                backend = DeepSeekHarnessBackend(ModelBackendConfig(id="delivery-fixture", label="test",
+                    type=BackendType.DEEPSEEK_HARNESS, model="smoke-model", api_key="fixture-key", base_url=model.url,
+                    allowed_tools=["read"]))
+                result = asyncio.run(backend.send_message([], "Read the isolated fixture", None,
+                    "test-session", "message", on_delta, working_dir=str(root)))
+                self.assertTrue(result.get("success"), [d.to_dict() for d in deltas])
+                self.assertFalse(backend.has_unconfirmed_activity("test-session"))
+                self.assertEqual(len(model.posts), 2)
+            self.assertTrue(paused)
+            self.assertEqual(requests.count("session/prompt"), 1)
+            self.assertEqual([d.type for d in deltas].count("done"), 1)
+            self.assertEqual([d.type for d in deltas].count("tool_result"), 1)
+            self.assertEqual("".join(d.text or "" for d in deltas if d.type == "text_delta"), "delivery complete")
+            self.assertNotIn("error", [d.type for d in deltas])
+
+    @unittest.skipUnless(os.environ.get("AWU_TEST_DSH_BRIDGE"), "Build the AWU bridge explicitly first")
     def test_native_steer_changes_next_step_without_new_prompt_or_process(self) -> None:
         from src.backend.deepseek_harness import DeepSeekHarnessBackend
         from src.backend.deepseek_harness_events import HarnessProjection

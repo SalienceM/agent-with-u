@@ -34,6 +34,7 @@ import { TokenUsageMonitor } from './TokenUsageMonitor';
 import { uuid } from '../utils/uuid';
 import { inputHistoryKey, normalizeInputHistory } from '../utils/inputHistory';
 import { useSessionRenewal } from '../hooks/useSessionRenewal';
+import { TrashedSessionNotice } from './TrashedSessionNotice';
 import { ArchivedSessionNotice } from './ArchivedSessionNotice';
 
 function mergeAuthoritativeSeqTasks(authoritative: SeqTaskT[], current: SeqTaskT[]): SeqTaskT[] {
@@ -924,7 +925,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       </div>
     </div>;
   }
-  if (automatedLoop) {
+  if (automatedLoop && !activeSession?.isTrashed) {
     return (
       <div
         className="awu-chat-pane"
@@ -994,7 +995,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     >
       <TokenUsageMonitor sessionId={sessionId} placement="floating" />
       {activeSession?.relationKind === 'integration' && <MergeSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
-      {sessionId && !activeSession?.isArchived && activeSession?.sessionType !== 'loop' && activeSession?.relationKind !== 'review' &&
+      {sessionId && !activeSession?.isTrashed && !activeSession?.isArchived && activeSession?.sessionType !== 'loop' && activeSession?.relationKind !== 'review' &&
         <SessionSchedules key={historyKey} session={sessionId} executor={activeSession?.execKey || 'local'} owner={currentUser.userId} onStop={chat.abort}
           onLocate={messageId => {
             const target = scrollContainerRef.current?.querySelector<HTMLElement>(`[data-schedule-message="${CSS.escape(messageId)}"]`);
@@ -1113,13 +1114,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                   animateIn={isSameSession && hiddenCount + idx >= prevCount}
                   sessionId={sessionId}
                   canBranch={activeSession?.sessionType !== 'loop'}
+                  executor={activeSession?.execKey}
                   ttsVoice={config.ttsVoice}
                   ttsRate={config.ttsRate}
                   workingDir={activeSession?.workingDir}
                   onFocusFile={handleFocusLinkedFile}
-                  onRedoMessage={activeSession?.isArchived ? undefined : handleRedoMessage}
-                  onInsertCommand={activeSession?.isArchived ? undefined : handleInsertCommand}
-                  onReviewAnswer={!activeSession?.isArchived && activeSession?.relationKind !== 'review' ? handleReviewAnswer : undefined}
+                  onRedoMessage={(activeSession?.isTrashed || activeSession?.isArchived) ? undefined : handleRedoMessage}
+                  onInsertCommand={(activeSession?.isTrashed || activeSession?.isArchived) ? undefined : handleInsertCommand}
+                  onReviewAnswer={!activeSession?.isTrashed && !activeSession?.isArchived && activeSession?.relationKind !== 'review' ? handleReviewAnswer : undefined}
                 />
               </React.Fragment>
             );
@@ -1236,7 +1238,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           <button onClick={() => setSeqQueueError('')} style={seqQueueErrorCloseStyle}>✕</button>
         </div>
       )}
-      {sessionId && !activeSession?.isArchived && (!!seqStateError || seqTasks.some((t) => ['pending', 'steering', 'running', 'error'].includes(t.status))) && (
+      {sessionId && !activeSession?.isTrashed && !activeSession?.isArchived && (!!seqStateError || seqTasks.some((t) => ['pending', 'steering', 'running', 'error'].includes(t.status))) && (
         <SeqTaskPanel
           sessionId={sessionId}
           tasks={seqTasks}
@@ -1255,7 +1257,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       )}
 
       {/* ---- 输入栏 ---- */}
-      {activeSession?.isArchived ? <ArchivedSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} renewal={renewal} /> : activeSession?.relationKind === 'review' ? <div>
+      {activeSession?.isTrashed ? <TrashedSessionNotice key={historyKey} session={activeSession} /> : activeSession?.isArchived ? <ArchivedSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} renewal={renewal} /> : activeSession?.relationKind === 'review' ? <div>
         {sessionId && <UserInteractionsPanel key={sessionId} sessionId={sessionId} runtimeKey={`${activeBackendId}:${skipPermissions}`} compact />}
         {chat.messages.length > 0 && <RoleSessionNotice onReturn={activeSession.parentSessionId && onOpenSession ? () => onOpenSession(activeSession.parentSessionId) : undefined} />}
       </div> : <ChatInput

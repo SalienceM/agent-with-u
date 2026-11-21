@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Callable, Awaitable
+from typing import Any, Optional, Callable, Awaitable
 from urllib.parse import urlsplit
 
 from ..types import ModelBackendConfig, ChatMessage, ImageAttachment
@@ -20,10 +21,16 @@ from .base import ModelBackend, StreamDelta, PermissionRequest, _exc_msg, cli_av
 from .codex_app_server import (
     CODEX_JSONL_STREAM_LIMIT,
     CodexAppServerProcess,
+    CodexRequestRejected,
     local_app_server_command,
 )
 from .loop_execution_environment import ExecutionIdentity, path_identity, EnvironmentPause
 from .codex_reasoning import normalize_reasoning_effort
+from .codex_child_panel import Assignment, child_detail
+from .codex_turn_events import (
+    NOTIFICATIONS, REQUESTS, CodexProtocolError, RootEventScope, RootTextProjection,
+    CodexCollaboration, require_id, require_text,
+)
 
 
 _PROXY_ENV_KEYS = (
@@ -40,11 +47,25 @@ class _SteerRequest:
 
 
 @dataclass
+class _ChildRequest:
+    child: str
+    action: str
+    expected_turn: str
+    text: str
+    request_id: str
+    future: asyncio.Future
+    admit: Callable[[], None] | None = None
+
+
+@dataclass
 class _ActiveAppTurn:
     conn: CodexAppServerProcess
     thread_id: str
     turn_id: str
     control_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
+    message_id: str = ''
+    assignments: dict[str, Assignment] = field(default_factory=dict)
+    child_requests: dict[str, tuple[tuple, asyncio.Future]] = field(default_factory=dict)
 
 
 def normalize_codex_reasoning_effort(value: object) -> str:
@@ -268,7 +289,83 @@ class CodexOfficeBackend(ModelBackend):
                 future.cancel()
             return {"status": "error", "message": "引导请求等待 Codex 响应超时"}
 
-    async def _drain_steer_requests(self, handle: _ActiveAppTurn) -> None:
+    async def request_child(self, session_id: str, message_id: str, root_turn: str, child: str,
+                            action: str, expected_turn: str = '', text: str = '', request_id: str = '',
+                            admit: Callable[[], None] | None = None) -> dict:
+        handle = self._active_app_turns.get(session_id)
+        if (not handle or handle.message_id != message_id or handle.turn_id != root_turn
+                or child == handle.thread_id or child not in handle.assignments or self.is_cancelled(session_id)):
+            return {'status': 'unavailable', 'message': '所选子代理已不属于当前活动主轮。'}
+        if action not in ('read', 'send', 'relay', 'interrupt'):
+            return {'status': 'error', 'message': '未知操作。'}
+        future = asyncio.get_running_loop().create_future()
+        if action != 'read':
+            if (not request_id or len(request_id) > 128 or not expected_turn or len(text) > 12000
+                    or (action in ('send', 'relay') and not text.strip())):
+                return {'status': 'error', 'message': '子代理操作参数无效。'}
+            signature = (child, expected_turn, action, hashlib.sha256(text.encode()).digest())
+            prior = handle.child_requests.get(request_id)
+            if prior:
+                if prior[0] != signature:
+                    return {'status': 'error', 'message': '操作回执标识已用于其他请求。'}
+                return await asyncio.shield(prior[1])
+            if len(handle.child_requests) >= 256:
+                return {'status': 'error', 'message': '本轮子代理操作已达上限。'}
+        if handle.control_queue.qsize() >= 64:
+            return {'status': 'unavailable', 'message': '当前子代理操作繁忙。'}
+        if action != 'read':
+            handle.child_requests[request_id] = (signature, future)
+        request = _ChildRequest(child, action, expected_turn, text, request_id, future, admit)
+        handle.control_queue.put_nowait(request)
+        try:
+            return await asyncio.wait_for(asyncio.shield(future), timeout=18)
+        except asyncio.TimeoutError:
+            if not future.done():
+                future.set_result({'status': 'unknown', 'message': '等待子代理回执超时。'})
+            return future.result()
+
+    async def _handle_child_request(self, session_id: str, handle: _ActiveAppTurn, req: _ChildRequest) -> dict:
+        detail = await asyncio.wait_for(child_detail(handle.conn, handle.thread_id, handle.turn_id, req.child,
+                                                    handle.assignments[req.child], live=True), timeout=5)
+        if req.action == 'read':
+            return {'status': 'ok', **detail}
+        allowed = {'send': detail['canSend'], 'relay': detail.get('relayPath'), 'interrupt': detail['canInterrupt']}[req.action]
+        if not allowed or detail['controlTurn'] != req.expected_turn:
+            return {'status': 'unavailable', 'message': '子轮已变化、已结束或当前操作不可用。'}
+        recent = await asyncio.wait_for(handle.conn.request('thread/turns/list', {
+            'threadId': handle.thread_id, 'sortDirection': 'desc', 'itemsView': 'notLoaded', 'limit': 1}), 3)
+        root = next(iter(recent.get('data') or []), {})
+        if (root.get('id') != handle.turn_id or root.get('status') != 'inProgress' or self.is_cancelled(session_id)
+                or req.future.done() or self._active_app_turns.get(session_id) is not handle):
+            return {'status': 'unavailable', 'message': '原主轮已停止或发生变化。'}
+        if req.admit:
+            req.admit()
+        try:
+            if req.action in ('send', 'relay'):
+                target, expected, content = req.child, req.expected_turn, req.text
+                if req.action == 'relay':
+                    target, expected = handle.thread_id, handle.turn_id
+                    content = ('用户在子代理面板请求你使用 collaboration.send_message 转发下面这条消息。'
+                               '请只转发给指定的现有子代理；若该子轮已结束，请告知用户。\n'
+                               + json.dumps({'target': detail['relayPath'], 'message': req.text}, ensure_ascii=False))
+                reply = await asyncio.wait_for(handle.conn.request('turn/steer', {
+                    'threadId': target, 'expectedTurnId': expected,
+                    'clientUserMessageId': req.request_id, 'input': self._app_server_input(content, None)}), 5)
+                if not isinstance(reply, dict) or reply.get('turnId') != expected:
+                    raise ValueError('turn mismatch')
+            else:
+                reply = await asyncio.wait_for(handle.conn.request('turn/interrupt', {
+                    'threadId': req.child, 'turnId': req.expected_turn}), 5)
+                if not isinstance(reply, dict):
+                    raise ValueError('invalid receipt')
+        except CodexRequestRejected:
+            return {'status': 'rejected', 'message': 'Codex 拒绝了这次子代理操作。'}
+        except Exception:
+            return {'status': 'unknown', 'message': '未能核对原生回执；请先刷新活动记录。'}
+        return {'status': 'ok', 'child': req.child, 'turnId': req.expected_turn, 'requestId': req.request_id,
+                'delivery': 'parent' if req.action == 'relay' else 'child'}
+
+    async def _drain_steer_requests(self, handle: _ActiveAppTurn, session_id: str = '') -> None:
         while True:
             try:
                 request = handle.control_queue.get_nowait()
@@ -276,6 +373,19 @@ class CodexOfficeBackend(ModelBackend):
                 return
             if request.future.done():
                 continue
+            if isinstance(request, _ChildRequest):
+                try:
+                    result = await self._handle_child_request(session_id, handle, request)
+                except asyncio.CancelledError:
+                    if not request.future.done():
+                        request.future.set_result({'status': 'unknown', 'message': '连接已停止，无法核对操作回执。'})
+                    raise
+                except Exception:
+                    result = {'status': 'unavailable', 'message': '无法核对子轮状态。'}
+                if not request.future.done():
+                    request.future.set_result(result)
+                # 每次最多处理一个详情请求，让待处理的终态/停止事件先被消费。
+                return
             user_input = self._app_server_input(request.content, request.images)
             if not user_input:
                 request.future.set_result({"status": "error", "message": "引导内容为空"})
@@ -717,9 +827,16 @@ class CodexOfficeBackend(ModelBackend):
     ) -> dict:
         """Run one turn through a local executor or SSH Codex app-server."""
         self.clear_cancelled(session_id)
+        failure = ''
+        stop_reason = 'error'
 
         def emit(delta_type: str, **kwargs):
-            if not self.is_cancelled(session_id):
+            nonlocal failure
+            if delta_type == 'error':
+                if failure:
+                    return
+                failure = kwargs.get('error') or 'Codex 运行失败'
+            if delta_type in {'done', 'error'} or not self.is_cancelled(session_id):
                 on_delta(StreamDelta(session_id, message_id, delta_type, **kwargs))
 
         model = (model_override or "").strip() or self.config.model or self.get_env("OPENAI_MODEL") or ""
@@ -751,11 +868,14 @@ class CodexOfficeBackend(ModelBackend):
         thread_id = agent_session_id
         turn_id = ""
         final_usage: Optional[dict] = None
-        streamed_agent_items: set[str] = set()
+        text_projection = RootTextProjection()
+        collaboration = CodexCollaboration()
+        scope: RootEventScope | None = None
         started_tools: set[str] = set()
         model_requested = False
         environment_pause = None
         interaction_tasks: set[asyncio.Task] = set()
+        method = ''
 
         try:
             print(
@@ -785,9 +905,10 @@ class CodexOfficeBackend(ModelBackend):
             else:
                 bootstrap = await conn.request("thread/start", thread_params, timeout=45)
             thread = bootstrap.get("thread", {}) if isinstance(bootstrap, dict) else {}
-            thread_id = str(thread.get("id") or thread_id or "")
-            if not thread_id:
-                raise RuntimeError("远端 Codex 未返回 thread id")
+            returned_thread_id = require_id(thread.get('id'))
+            if agent_session_id and returned_thread_id != agent_session_id:
+                raise CodexProtocolError('resumed_thread_mismatch')
+            thread_id = returned_thread_id
 
             if environment_gate:
                 hint = await environment_gate(conn, bootstrap)
@@ -810,19 +931,48 @@ class CodexOfficeBackend(ModelBackend):
             started = await conn.request("turn/start", turn_params, timeout=45)
             emit("diagnostic", diagnostic={"phase": "turn_accepted"})
             turn = started.get("turn", {}) if isinstance(started, dict) else {}
-            turn_id = str(turn.get("id") or "")
-            if not turn_id:
-                raise RuntimeError("Codex app-server 未返回 turn id")
+            turn_id = require_id(turn.get('id'))
+            scope = RootEventScope(thread_id, turn_id)
             if session_id in self._active_app_turns:
                 raise RuntimeError("同一 Session 已有一个 Codex app-server turn 在运行")
-            active_turn = _ActiveAppTurn(conn=conn, thread_id=thread_id, turn_id=turn_id)
+            active_turn = _ActiveAppTurn(conn=conn, thread_id=thread_id, turn_id=turn_id, message_id=message_id)
             self._active_app_turns[session_id] = active_turn
+
+            def interaction_cancelled() -> bool:
+                return (self.is_cancelled(session_id)
+                        or self._active_app_turns.get(session_id) is not active_turn)
+
+            async def answer_approval(request_id: Any, params: dict, method: str) -> None:
+                item_id = require_id(params.get('itemId'))
+                tool_input = params.get('command') or params.get('reason') or json.dumps(params, ensure_ascii=False)
+                tool_name = '文件修改' if 'fileChange' in method else '远端命令'
+                granted = False
+                if on_permission_request and not interaction_cancelled():
+                    granted = await on_permission_request(PermissionRequest(
+                        session_id, message_id, item_id, tool_name, str(tool_input),
+                        native_request_id=str(request_id),
+                    ))
+                # 等待期间可能已停止或被其他连接取代，绝不投递迟到授权。
+                if interaction_cancelled():
+                    return
+                await conn.respond(request_id, result={'decision': 'accept' if granted else 'decline'})
+
+            def track_interaction(task: asyncio.Task) -> None:
+                def finished(done: asyncio.Task) -> None:
+                    if not done.cancelled() and done.exception():
+                        emit('error', error='Codex 原生交互响应通道已失效；未重发响应。')
+                        self.abort(session_id)
+                task.add_done_callback(finished)
+                interaction_tasks.add(task)
 
             while True:
                 # turn/steer 必须由本协程串行发起和读取响应，不能让 Bridge RPC
                 # 直接读取同一个 stdout，否则 JSON-RPC response/event 会串线。
-                await self._drain_steer_requests(active_turn)
+                await self._drain_steer_requests(active_turn, session_id)
                 if self.is_cancelled(session_id):
+                    stop_reason = 'interrupted'
+                    if not failure:
+                        emit('error', error='Codex 运行已停止，回复可能不完整。')
                     if turn_id:
                         try:
                             await conn.request("turn/interrupt", {
@@ -841,6 +991,24 @@ class CodexOfficeBackend(ModelBackend):
 
                 # app-server can ask the client to approve commands or patches.
                 if "id" in msg and method:
+                    if method not in REQUESTS:
+                        scope.note(method, 'unsupported_request')
+                        await conn.respond(msg['id'], error={
+                            'code': -32601, 'message': 'AgentWithU 尚未实现此原生交互请求',
+                        })
+                        continue
+                    try:
+                        owned = scope.owns(method, params)
+                        if owned:
+                            require_id(params.get('callId' if method == 'item/tool/call' else 'itemId'))
+                    except CodexProtocolError:
+                        scope.note(method, 'invalid_request_identity')
+                        owned = False
+                    if not owned:
+                        await conn.respond(msg['id'], error={
+                            'code': -32602, 'message': '原生交互不属于当前主运行或缺少可验证身份',
+                        })
+                        continue
                     if method == "item/tool/requestUserInput":
                         from .codex_user_interactions import answer_codex_question
                         # 用户等待不阻塞唯一 reader，也不阻塞同轮其他问题和 turn/steer。
@@ -850,14 +1018,9 @@ class CodexOfficeBackend(ModelBackend):
                             continue
                         task = asyncio.create_task(answer_codex_question(conn, msg['id'], params,
                             session_id=session_id, message_id=message_id, thread_id=thread_id, turn_id=turn_id,
-                            callback=on_user_interaction, cancelled=lambda: self.is_cancelled(session_id), emit=emit,
+                            callback=on_user_interaction, cancelled=interaction_cancelled, emit=emit,
                             abort=lambda: self.abort(session_id)))
-                        def interaction_finished(done):
-                            if not done.cancelled() and done.exception():
-                                emit('error', error='Codex 原生问题响应通道已失效；未重发答案。')
-                                self.abort(session_id)
-                        task.add_done_callback(interaction_finished)
-                        interaction_tasks.add(task)
+                        track_interaction(task)
                         continue
                     if method == "item/tool/call":
                         tool_label, response = _unavailable_dynamic_tool_response(params)
@@ -871,46 +1034,46 @@ class CodexOfficeBackend(ModelBackend):
                             flush=True,
                         )
                         continue
-                    if "requestApproval" not in method:
-                        await conn.respond(msg.get("id"), error={
-                            "code": -32601,
-                            "message": f"AgentWithU 尚未实现远端请求：{method}",
-                        })
-                        emit("error", error=f"远端 Codex 请求了暂不支持的交互：{method}")
+                    interaction_tasks = {task for task in interaction_tasks if not task.done()}
+                    if len(interaction_tasks) >= 10:
+                        await conn.respond(msg['id'], error={'code': -32000, 'message': '同时待答交互已达上限'})
                         continue
-                    item_id = str(params.get("itemId") or params.get("item_id") or "")
-                    tool_input = params.get("command") or params.get("reason") or json.dumps(params, ensure_ascii=False)
-                    tool_name = "文件修改" if "fileChange" in method else "远端命令"
-                    granted = False
-                    if on_permission_request:
-                        granted = await on_permission_request(PermissionRequest(
-                            session_id, message_id, item_id, tool_name, str(tool_input),
-                            native_request_id=str(msg['id']),
-                        ))
-                    await conn.respond(msg.get("id"), result={
-                        "decision": "accept" if granted else "decline",
-                    })
+                    track_interaction(asyncio.create_task(answer_approval(msg['id'], params, method)))
                     continue
 
+                source_child = params.get('threadId')
+                if isinstance(source_child, str) and source_child != thread_id and source_child in active_turn.assignments:
+                    active_turn.assignments[source_child].observe_child(method, params, turn_id)
+                if method not in NOTIFICATIONS:
+                    scope.note(method, 'ignored_extension')
+                    continue
+                if not scope.owns(method, params):
+                    continue
                 if method == "item/agentMessage/delta":
-                    text = str(params.get("delta") or "")
+                    text = text_projection.delta(require_id(params.get('itemId')), params.get('delta'))
                     if text:
-                        streamed_agent_items.add(str(params.get("itemId") or ""))
                         emit("text_delta", text=text)
                 elif method in {"item/reasoning/summaryTextDelta", "item/reasoning/textDelta"}:
-                    text = str(params.get("delta") or "")
+                    require_id(params.get('itemId'))
+                    text = require_text(params.get('delta'))
                     if text:
                         emit("thinking", text=text)
                 elif method in {"item/started", "item/completed"}:
                     item = params.get("item") if isinstance(params.get("item"), dict) else {}
                     item_type = str(item.get("type") or "")
-                    item_id = str(item.get("id") or "")
+                    item_id = require_id(item.get('id'))
+                    if not item_type:
+                        raise CodexProtocolError('missing_item_type')
                     completed = method == "item/completed"
                     if item_type == "agentMessage":
-                        text = str(item.get("text") or "")
-                        if completed and text and item_id not in streamed_agent_items:
-                            emit("text_delta", text=text)
+                        if completed:
+                            text = text_projection.complete(item_id, item.get('text'))
+                            if text:
+                                emit('text_delta', text=text)
+                        else:
+                            text_projection.start(item_id)
                     elif item_type == "commandExecution":
+                        text_projection.tool_boundary()
                         normalized = {
                             "id": item_id,
                             "command": item.get("command") or "",
@@ -931,6 +1094,7 @@ class CodexOfficeBackend(ModelBackend):
                             if environment_observer:
                                 environment_observer('commandExecution', item)
                     elif item_type in {"mcpToolCall", "dynamicToolCall", "fileChange", "webSearch"}:
+                        text_projection.tool_boundary()
                         name = item.get("tool") or item.get("query") or item_type
                         if item_id not in started_tools:
                             emit("tool_start", tool_call={
@@ -945,6 +1109,18 @@ class CodexOfficeBackend(ModelBackend):
                                 "output": json.dumps(item.get("result") or item.get("changes") or "", ensure_ascii=False),
                                 "status": "error" if str(item.get("status") or "").lower() == "failed" else "done",
                             })
+                    elif item_type in {'collabAgentToolCall', 'subAgentActivity'}:
+                        events = collaboration.observe(item, completed, turn_id)
+                        for child in collaboration.children:
+                            evidence = active_turn.assignments.setdefault(child, Assignment())
+                            evidence.observe(item, child)
+                        for event, data in events:
+                            if event == 'tool_start':
+                                text_projection.tool_boundary()
+                            if event.startswith('subagent_'):
+                                emit(event, subagent=data)
+                            else:
+                                emit(event, tool_call=data)
                 elif method == "thread/tokenUsage/updated":
                     token_usage = params.get("tokenUsage", {})
                     usage = token_usage.get("total", {})
@@ -973,18 +1149,29 @@ class CodexOfficeBackend(ModelBackend):
                             final_usage["contextWindow"] = context_window
                 elif method == "error":
                     error = params.get("error") or {}
-                    if environment_observer and not params.get('willRetry'):
+                    if not isinstance(params.get('willRetry'), bool):
+                        raise CodexProtocolError('missing_retry_status')
+                    if environment_observer and not params['willRetry']:
                         environment_observer('nativeError', error)
                     text = error.get("message") if isinstance(error, dict) else str(error)
                     if not params.get("willRetry"):
                         emit("error", error=text or "远端 Codex 执行失败")
                 elif method == "turn/completed":
                     completed_turn = params.get("turn") if isinstance(params.get("turn"), dict) else {}
-                    status = str(completed_turn.get("status") or "completed").lower()
+                    status = completed_turn.get('status')
+                    if not isinstance(status, str) or status not in {'completed', 'failed', 'interrupted'}:
+                        raise CodexProtocolError('invalid_terminal_status')
+                    stop_reason = 'end_turn' if status == 'completed' else 'error' if status == 'failed' else 'interrupted'
                     if status == "failed":
                         err = completed_turn.get("error") or {}
                         emit("error", error=(err.get("message") if isinstance(err, dict) else str(err)) or "远端 Codex turn 失败")
+                    elif status == 'interrupted':
+                        emit('error', error='Codex 主运行已中断，回复可能不完整。')
                     break
+        except asyncio.CancelledError:
+            stop_reason = 'interrupted'
+            emit('error', error='Codex 调用已取消，回复可能不完整。')
+            raise
         except EnvironmentPause as exc:
             environment_pause = exc
             raise
@@ -996,7 +1183,12 @@ class CodexOfficeBackend(ModelBackend):
                     coverage='native_policy', probePath='command/exec', quiesced=False)
                 environment_pause = EnvironmentPause(check)
                 raise environment_pause from None
-            emit("error", error=_exc_msg(exc))
+            if isinstance(exc, CodexProtocolError):
+                if scope:
+                    scope.note(method, str(exc))
+                emit('error', error=f'Codex 协议异常（{exc}），回复可能不完整。')
+            else:
+                emit("error", error=_exc_msg(exc))
         finally:
             for task in interaction_tasks:
                 if not task.done():
@@ -1018,8 +1210,14 @@ class CodexOfficeBackend(ModelBackend):
                     environment_observer('cleanup', {'quiesced': quiesced, 'connection': conn})
             if model_requested:
                 emit("done", **({"usage": final_usage} if final_usage else {}))
+            if scope and scope.counts:
+                print('[CodexOffice][event-isolation] ' + json.dumps(scope.summary(), ensure_ascii=False),
+                      file=sys.stderr, flush=True)
             self.clear_cancelled(session_id)
-        return {"agentSessionId": thread_id}
+        if failure and stop_reason == 'end_turn':
+            stop_reason = 'error'
+        return {'agentSessionId': thread_id, 'success': stop_reason == 'end_turn' and not failure,
+                'stopReason': stop_reason, **({'error': failure} if failure else {})}
 
     async def send_message(
         self,

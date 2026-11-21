@@ -145,6 +145,77 @@ class WorkerLifetimeTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(asyncio.shield(worker.task), timeout=4)
         self.assertEqual(worker.events.qsize(), 128)
         self.assertIsNone(active_worker(self.layout))
+        self.assertEqual(worker.delivery_failure, {"pendingEvents": 128, "eventCapacity": 128,
+                                                    "capacityWaitMs": 2000})
+
+    async def test_full_queue_recovers_in_order_when_consumer_resumes(self) -> None:
+        worker = HarnessWorker(self.layout, uuid.uuid4().hex)
+        full = threading.Event()
+        received = []
+
+        def work(_worker, publish):
+            for index in range(400):
+                if worker.events.full():
+                    full.set()
+                publish(index)
+            return "done"
+
+        async def consume(event):
+            received.append(event)
+            if event == 0:
+                await asyncio.sleep(.15)
+
+        worker.start(work)
+        self.assertEqual(await worker.consume(consume), "done")
+        self.assertTrue(full.is_set(), "fixture must exercise real capacity pressure")
+        self.assertEqual(received, list(range(400)))
+        self.assertEqual(worker.delivery_failure, {})
+
+    async def test_stop_interrupts_capacity_wait_without_late_publication(self) -> None:
+        worker = HarnessWorker(self.layout, uuid.uuid4().hex)
+        full = threading.Event()
+
+        def work(_worker, publish):
+            for index in range(1000):
+                if worker.events.full():
+                    full.set()
+                publish(index)
+
+        worker.start(work)
+        while not full.is_set():
+            await asyncio.sleep(.001)
+        worker.request_stop()
+        with self.assertRaisesRegex(RuntimeError, "停止"):
+            await asyncio.wait_for(asyncio.shield(worker.task), timeout=.5)
+        self.assertEqual(worker.events.qsize(), 128)
+        self.assertEqual(worker.delivery_failure, {})
+        self.assertTrue(worker.confirmed)
+        self.assertIsNone(active_worker(self.layout))
+
+    async def test_busy_event_loop_is_not_mistaken_for_a_full_queue(self) -> None:
+        worker = HarnessWorker(self.layout, uuid.uuid4().hex)
+        entered, publish_now = threading.Event(), threading.Event()
+        received = []
+
+        def work(_worker, publish):
+            entered.set()
+            self.assertTrue(publish_now.wait(5))
+            publish("buffered while loop is busy")
+            return "done"
+
+        worker.start(work)
+        try:
+            while not entered.is_set():
+                await asyncio.sleep(.001)
+            publish_now.set()
+            # 模拟同步 RPC/大消息序列化短暂占用主 loop；队列仍有 127 个空位。
+            time.sleep(2.2)
+            self.assertEqual(await worker.consume(received.append), "done")
+            self.assertEqual(received, ["buffered while loop is busy"])
+            self.assertTrue(worker.confirmed)
+        finally:
+            publish_now.set()
+            await asyncio.gather(worker.task, return_exceptions=True)
 
 
 @unittest.skipUnless(HAS_SDK, "Install locked SDK/runtime in isolated test environment")

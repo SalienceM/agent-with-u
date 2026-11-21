@@ -47,6 +47,9 @@ interface Session extends SessionViewMetadata {
   loopExecutionMode?: 'loop' | 'aimein';
   pinned?: boolean;
   isArchived?: boolean;
+  isTrashed?: boolean;
+  trashRevision?: number;
+  trashedAt?: number;
   archivedAt?: number;
   isPrivate?: boolean; privacyKnown?: boolean; privacyStatus?: FavoritePhase; privacyMessage?: string;
   favoriteStatus?: FavoritePhase;
@@ -428,14 +431,14 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     const target = sessionToDelete, epoch = managementEpoch.current;
     deletionBusy.current = true; setDeleting(true); setDeleteResult(null);
     try {
-      const result = await api.deleteSession(target.id, target.execKey);
+      const result = await api.deleteSession(target.id, target.execKey, target.trashRevision || 0);
       if (epoch !== managementEpoch.current) return;
-      if (result.status === 'succeeded') completeDeletion(target.id, target.execKey);
+      if (result.status === 'succeeded') { setSessionToDelete(null); scheduleRefresh(0); }
       else setDeleteResult(result);
     } finally {
       if (epoch === managementEpoch.current) { deletionBusy.current = false; setDeleting(false); }
     }
-  }, [sessionToDelete, deleteResult, completeDeletion]);
+  }, [sessionToDelete, deleteResult, scheduleRefresh]);
 
   const confirmDestroy = useCallback(async () => {
     if (!sessionToDestroy || destroyConfirmValue !== '销毁' || deletionBusy.current || destroyResult?.status === 'unknown') return;
@@ -466,15 +469,15 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     deletionBusy.current = true;
     destroy ? setDestroying(true) : setDeleting(true);
     try {
-      const result = await api.checkSessionDeletion(target.id, target.execKey || '');
+      const result = await api.checkSessionDeletion(target.id, target.execKey || '', destroy);
       if (epoch !== managementEpoch.current) return;
       if (destroy) { setDestroyError(result.message); setDestroyResult({ ...result, status: 'unknown' }); }
-      else if (result.status === 'succeeded') completeDeletion(target.id, target.execKey);
+      else if (result.status === 'succeeded') { setSessionToDelete(null); scheduleRefresh(0); }
       else setDeleteResult(result);
     } finally {
       if (epoch === managementEpoch.current) { deletionBusy.current = false; setDeleting(false); setDestroying(false); }
     }
-  }, [completeDeletion]);
+  }, [scheduleRefresh]);
 
   useEffect(() => onCurrentUserChanged((_profile, changed) => {
     if (!changed) return;
@@ -678,7 +681,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           session.execLabel,
           session.sessionType,
         ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedSearch)))
-      : projectTaskSessions(shownSessions, false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId);
+      : [...shownSessions.filter(row => row.isTrashed), ...projectTaskSessions(shownSessions.filter(row => !row.isTrashed), false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId)];
     if (normalizedSearch) {
       const seen = new Set(filtered.map(row => `${row.execKey || 'local'}:${row.id}`));
       for (let i = 0; i < filtered.length; i++) {
@@ -707,11 +710,13 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       isDefault: boolean;
       sessions: Session[];
     }>();
-    const archivedSessions = visibleSessions.filter(row => row.isArchived).sort((a, b) => (b.archivedAt || b.updatedAt) - (a.archivedAt || a.updatedAt));
+    const trashedSessions = visibleSessions.filter(row => row.isTrashed).sort((a, b) => (b.trashedAt || b.updatedAt) - (a.trashedAt || a.updatedAt));
+    if (trashedSessions.length) map.set('__trash__', { key: '__trash__', label: '回收站', isLocal: false, isDefault: false, sessions: trashedSessions });
+    const archivedSessions = visibleSessions.filter(row => row.isArchived && !row.isTrashed).sort((a, b) => (b.archivedAt || b.updatedAt) - (a.archivedAt || a.updatedAt));
     if (archivedSessions.length) map.set('__archived__', { key: '__archived__', label: '归档', isLocal: false, isDefault: false, sessions: archivedSessions });
-    const privateSessions = visibleSessions.filter(row => row.isPrivate && !row.isArchived);
+    const privateSessions = visibleSessions.filter(row => row.isPrivate && !row.isArchived && !row.isTrashed);
     if (privateSessions.length) map.set('__private__', { key: '__private__', label: '私密', isLocal: false, isDefault: false, sessions: privateSessions });
-    const families = taskSessionTree(visibleSessions.filter(row => !row.isPrivate && !row.isArchived), new Set(), true).filter(row => row.depth === 0);
+    const families = taskSessionTree(visibleSessions.filter(row => !row.isPrivate && !row.isArchived && !row.isTrashed), new Set(), true).filter(row => row.depth === 0);
     const isFavorite = (row: typeof families[number]) => row.item.pinned || row.children.some(child => child.pinned);
     const pinnedSessions = families.filter(isFavorite).flatMap(row => [row.item, ...row.children]);
     if (pinnedSessions.length) {
@@ -742,6 +747,8 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     // 物理本机在前，其次是默认远端节点，再按节点名排序。
     const arr = Array.from(map.values());
     arr.sort((a, b) => {
+      if (a.key === '__trash__') return 1;
+      if (b.key === '__trash__') return -1;
       if (a.key === '__archived__') return 1;
       if (b.key === '__archived__') return -1;
       if (a.key === '__pinned__') return -1;
@@ -1008,6 +1015,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           // 多组时显示组头；单组（仅本机）不显示
           const isPrivateGroup = group.key === '__private__';
           const isArchivedGroup = group.key === '__archived__';
+          const isTrashGroup = group.key === '__trash__';
           const isPinnedGroup = group.key === '__pinned__';
           const showGroupHeader = true;
           // 只有标题可见时才允许折叠，避免分组数量变化后留下一个无法展开的隐藏组。
@@ -1015,12 +1023,12 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           const groupTone = isPinnedGroup
             ? { accent: '#d9ad45', iconBackground: 'rgba(217,173,69,.13)' }
             : { accent: 'var(--theme-accent, #7aa2f7)', iconBackground: 'var(--theme-accent-bg, rgba(122,162,247,.13))' };
-          const groupLabel = isArchivedGroup ? '归档' : isPrivateGroup ? '私密' : isPinnedGroup
+          const groupLabel = isTrashGroup ? '回收站' : isArchivedGroup ? '归档' : isPrivateGroup ? '私密' : isPinnedGroup
             ? '收藏'
             : group.isLocal
               ? (isTauri() ? '本机' : '当前 Web 节点')
               : group.label;
-          const groupDescription = isArchivedGroup ? '历史会话 · 只读' : isPrivateGroup ? '仅开启时显示' : isPinnedGroup
+          const groupDescription = isTrashGroup ? '聊天和目录保留 · 可恢复' : isArchivedGroup ? '历史会话 · 只读' : isPrivateGroup ? '仅开启时显示' : isPinnedGroup
             ? '置顶会话'
             : group.isLocal
               ? '此设备执行'
@@ -1084,7 +1092,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               )}
               {!isCollapsed && (
                 <div style={showGroupHeader ? groupSessionsStyle : undefined}>
-                {taskSessionTree(group.sessions, collapsedSessionFamilies, !!normalizedSearch).map(({ item: s, depth, children }) => {
+                {(isTrashGroup ? group.sessions.map(item => ({ item, depth: 0, children: [] as Session[] })) : taskSessionTree(group.sessions, collapsedSessionFamilies, !!normalizedSearch)).map(({ item: s, depth, children }) => {
                 const isRunning = streamingSessions.has(s.id);
                 const isCompleted = !isRunning && completedSessions.has(s.id);
                 const isActive = s.id === activeSessionId;
@@ -1254,6 +1262,11 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           <div className="awu-session-context-title" title={sessionContextMenu.session.title}>
             {sessionContextMenu.session.title}
           </div>
+          {sessionContextMenu.session.isTrashed && <button type="button" role="menuitem" className="awu-session-context-item"
+            onClick={() => { onSelectSession(sessionContextMenu.session.id); setSessionContextMenu(null); }}>
+            <span className="awu-session-context-icon">↩</span><span>查看 / 恢复会话</span>
+          </button>}
+          {!sessionContextMenu.session.isTrashed && <>
           {!sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && !sessionContextMenu.session.workspaceId && sessionContextMenu.session.codexConnectionMode !== 'ssh' && <button type="button" role="menuitem" className="awu-session-context-item"
             onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'create' }); setSessionContextMenu(null); }}><span className="awu-session-context-icon">⑂</span><span>新建分支副本</span></button>}
           {contextHasBranches && !sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && sessionContextMenu.session.workingDir && <button type="button" role="menuitem" className="awu-session-context-item"
@@ -1394,8 +1407,8 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
             type="button"
             className="awu-session-context-item"
             role="menuitem"
-            disabled={streamingSessions.has(sessionContextMenu.session.id)}
-            title={streamingSessions.has(sessionContextMenu.session.id) ? '会话运行中，暂时无法删除' : '仅删除会话记录，保留工作目录'}
+            disabled={sessionContextMenu.session.isTrashed || streamingSessions.has(sessionContextMenu.session.id)}
+            title={streamingSessions.has(sessionContextMenu.session.id) ? '会话运行中，暂时无法删除' : '移入回收站，保留聊天和工作目录，可随时恢复'}
             onClick={(event) => {
               const target = sessionContextMenu.session;
               setSessionContextMenu(null);
@@ -1403,8 +1416,9 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
             }}
           >
             <span className="awu-session-context-icon">×</span>
-            <span>删除会话（保留目录）</span>
+            <span>{sessionContextMenu.session.isTrashed ? '已在回收站 · 打开会话可恢复' : '移入回收站'}</span>
           </button>
+          </>}
           <button
             type="button"
             className="awu-session-context-item awu-session-context-item-danger"
@@ -1706,21 +1720,21 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       {/* 删除确认对话框 */}
       {sessionToDelete && allowed(sessionToDelete) && (
         <div style={overlayStyle}>
-          <div role="dialog" aria-label="确认删除会话" style={{ ...confirmPanelStyle, animation: 'dialogSlideIn 0.28s cubic-bezier(0.22,0.61,0.36,1)' }} onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-label="移入回收站" style={{ ...confirmPanelStyle, animation: 'dialogSlideIn 0.28s cubic-bezier(0.22,0.61,0.36,1)' }} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: '0 0 12px 0', fontSize: 16, fontWeight: 600, color: 'var(--theme-text, #1f2328)' }}>
-              确认删除会话
+              移入回收站
             </h3>
             <p style={{ fontSize: 13, color: 'var(--theme-text-muted, #656d76)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
-              确定要删除会话 <strong style={{ color: 'var(--theme-error, #cf222e)' }}>{sessionToDelete.title}</strong> 吗？
+              将会话 <strong>{sessionToDelete.title}</strong> 移入回收站？
             </p>
             <p style={{ fontSize: 12, color: 'var(--theme-text-muted, #656d76)', margin: '0 0 16px 0' }}>
-              仅删除会话记录及其 {sessionToDelete.messageCount} 条消息，工作目录和文件会保留。
+              保留 {sessionToDelete.messageCount} 条消息、原生会话和工作目录，可在侧栏回收站恢复。回收站中停止执行，恢复后自动任务保持暂停。
             </p>
             {deleteResult && <p role="alert" data-deletion-status={deleteResult.status} style={{ fontSize: 12, color: 'var(--theme-error, #cf222e)', overflowWrap: 'anywhere' }}>{deleteResult.message}</p>}
             <div style={{ display: 'flex', gap: 8 }}>
               {deleteResult?.status === 'unknown'
                 ? <button onClick={() => void checkDeletion(sessionToDelete)} disabled={deleting} style={cancelBtnStyle}>只读核对</button>
-                : <button onClick={() => void confirmDelete()} disabled={deleting} style={confirmBtnStyle}>{deleting ? '正在删除…' : '删除'}</button>}
+                : <button onClick={() => void confirmDelete()} disabled={deleting} style={confirmBtnStyle}>{deleting ? '正在移动…' : '移入回收站'}</button>}
               <button onClick={() => setSessionToDelete(null)} disabled={deleting} style={cancelBtnStyle}>
                 取消
               </button>

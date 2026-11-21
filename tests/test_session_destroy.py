@@ -28,7 +28,7 @@ def _bridge(session: Session, listed=None) -> BridgeWS:
     bridge._session_store = Mock()
     bridge._session_store.load.return_value = session
     bridge._session_store.list.return_value = listed if listed is not None else [session.meta_dict()]
-    bridge._rpc_deleteSession = Mock(return_value=True)
+    bridge._permanently_delete_session = Mock(return_value=True)
     bridge._chat_turn_tasks = {}
     bridge._seq_dispatch_reservations = {}
     bridge._loop_tasks = {}
@@ -44,7 +44,7 @@ def _bridge(session: Session, listed=None) -> BridgeWS:
 
 
 class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
-    def test_ordinary_delete_preserves_workspace_and_emits_once(self) -> None:
+    def test_permanent_record_cleanup_preserves_workspace_and_emits_once(self) -> None:
         from src.backend.session_store import SessionStore
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp) / "project"
@@ -68,7 +68,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
                 bridge._emit_session_updated = Mock()
                 try:
                     with patch("src.backend.call_trace.clear_traces"):
-                        self.assertTrue(BridgeWS._rpc_deleteSession(bridge, session.id))
+                        self.assertTrue(BridgeWS._permanently_delete_session(bridge, session.id))
                     self.assertEqual("keep", artifact.read_text(encoding="utf-8"))
                     self.assertIsNone(store.get_meta(session.id))
                     bridge._emit_session_updated.assert_called_once_with(
@@ -92,7 +92,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("ok", result["status"])
             self.assertTrue(result["directoryDeleted"])
             self.assertFalse(workspace.exists())
-            bridge._rpc_deleteSession.assert_called_once_with(session.id)
+            bridge._permanently_delete_session.assert_called_once_with(session.id)
 
     async def test_destroy_requires_confirmation_and_refuses_busy_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -110,7 +110,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("error", busy["status"])
             self.assertIn("运行", busy["message"])
             self.assertTrue(workspace.exists())
-            bridge._rpc_deleteSession.assert_not_called()
+            bridge._permanently_delete_session.assert_not_called()
 
     async def test_destroy_refuses_shared_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -125,7 +125,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("error", result["status"])
             self.assertIn("其它 Session", result["message"])
             self.assertTrue(workspace.exists())
-            bridge._rpc_deleteSession.assert_not_called()
+            bridge._permanently_delete_session.assert_not_called()
 
     async def test_destroy_refuses_protected_and_ssh_paths(self) -> None:
         protected = _session(Path.home())
@@ -155,7 +155,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("error", result["status"])
             self.assertIn("Session 已保留", result["message"])
             self.assertTrue(workspace.exists())
-            bridge._rpc_deleteSession.assert_not_called()
+            bridge._permanently_delete_session.assert_not_called()
 
 
 if __name__ == "__main__":

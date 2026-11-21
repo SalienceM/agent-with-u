@@ -2,10 +2,13 @@ import React, { useState, useCallback, useEffect, useRef, memo, useMemo } from '
 import { markdownToHtml } from '../utils/markdown';
 import { parseWorkspaceSessionLink } from '../utils/workspaceTools';
 import { suggestedSlashCommand } from '../utils/skillCommands';
-import { api, loadSkillImageDataUrl } from '../api';
+import { api, getSessionExecKey, loadSkillImageDataUrl } from '../api';
 import type { CurrentUserProfile } from '../api';
 import type { ChatMessage, ToolCall, ContentBlock, SubagentInfo } from '../hooks/useChat';
 import { shouldKeepChatMessage } from '../utils/chatMessageVisibility';
+import { codexCollaborationCard } from '../utils/codexCollaboration';
+import type { ChildCard } from '../utils/codexCollaboration';
+import { CodexChildPanel } from './CodexChildPanel';
 import { DiffView, type DiffData } from './DiffView';
 import { TextAttachmentPreview } from './TextAttachmentPreview';
 import { KitDelegationBadge } from './KitDelegationFeedback';
@@ -576,7 +579,7 @@ const ToolOutputImage: React.FC<{
   );
 };
 
-const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(function ToolCallBlock({ tc, allTools }) {
+const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[]; live?: boolean; onAgent?: (card: ChildCard) => void }> = memo(function ToolCallBlock({ tc, allTools, live = false, onAgent }) {
   // ★ 从 tool output 中提取 markdown 图片，支持 generate-image 等 skill 结果
   const { text: outputText } = tc.output ? extractImagesFromOutput(tc.output) : { text: '' };
 
@@ -589,6 +592,23 @@ const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(fu
 
   // 有图片、是 Task、或有子工具时默认展开
   const [expanded, setExpanded] = useState(isTask || childTools.length > 0);
+
+  const codex = codexCollaborationCard(tc, live);
+  if (codex) {
+    const heading = <><strong>{codex.name}</strong>{' · '}
+      <span style={{ color: codex.color }}>{codex.label}</span>
+      {codex.running && <span style={spinnerStyle} />}</>;
+    if (codex.child && onAgent) return <button type="button" aria-haspopup="dialog" onClick={() => onAgent(codex)}
+      style={{ ...sectionBox, ...sectionHeader, width: '100%', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+      {heading}<span style={{ marginLeft: 'auto' }}>查看活动 ›</span></button>;
+    if (!codex.detail) return <div style={sectionBox}><div style={sectionHeader}>{heading}</div></div>;
+    return (
+      <details style={sectionBox}>
+        <summary style={{ ...sectionHeader, display: 'list-item' }}>{heading}</summary>
+        <div style={{ ...sectionBody, whiteSpace: 'pre-wrap' }}>{codex.detail}</div>
+      </details>
+    );
+  }
 
   // ★ 流式阶段：tc.output 到达时（从空变为含图片）自动展开
   const color = STATUS_COLOR[tc.status] || '#888';
@@ -701,7 +721,7 @@ const ToolCallBlock: React.FC<{ tc: ToolCall; allTools?: ToolCall[] }> = memo(fu
             >
               <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
               {childTools.map((child, i) => (
-                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools} />
+                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools} live={live} />
               ))}
             </div>
           )}
@@ -772,6 +792,7 @@ interface Props {
   renderMarkdown?: boolean;
   animateIn?: boolean;
   sessionId?: string;
+  executor?: string;
   canBranch?: boolean;
   ttsVoice?: string;
   ttsRate?: number;
@@ -1120,6 +1141,7 @@ function MessageBubbleInner({
   renderMarkdown = true,
   animateIn = false,
   sessionId,
+  executor,
   canBranch = false,
   ttsVoice,
   ttsRate,
@@ -1130,6 +1152,18 @@ function MessageBubbleInner({
   onReviewAnswer,
 }: Props) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const node = executor || getSessionExecKey(sessionId) || '';
+  const scope = JSON.stringify([currentUser?.userId, sessionId, node, message.id]);
+  const [panel, setPanel] = useState<{ scope: string; turn: string; child: string }>();
+  const openAgent = useCallback((card: ChildCard) => setPanel({ scope, turn: card.rootTurn, child: card.child }), [scope]);
+  const agents = useMemo(() => {
+    const cards = new Map<string, ChildCard>();
+    for (const tool of message.toolCalls || []) {
+      const card = codexCollaborationCard(tool, !!message.streaming);
+      if (card?.child) cards.set(JSON.stringify([card.rootTurn, card.child]), card);
+    }
+    return [...cards.values()];
+  }, [message.toolCalls, message.streaming]);
   const [fileLinkMenu, setFileLinkMenu] = useState<{
     x: number;
     y: number;
@@ -1532,6 +1566,10 @@ function MessageBubbleInner({
   return (
     <>
       {lightboxSrc && <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />}
+      {sessionId && panel?.scope === scope && <CodexChildPanel key={scope + panel.turn}
+        session={sessionId} executor={node} messageId={message.id} rootTurn={panel.turn} selected={panel.child}
+        cards={agents.filter(card => card.rootTurn === panel.turn)} live={!!message.streaming}
+        onSelect={child => setPanel({ ...panel, child })} onClose={() => setPanel({ ...panel, child: '' })} />}
       {fileLinkHover && !fileLinkMenu && (
         <AppModalPortal>
           <div
@@ -1666,6 +1704,9 @@ function MessageBubbleInner({
         }}
       >
         {/* 操作菜单（悬停显示） */}
+        {sessionId && agents.length > 0 && <button type="button" aria-haspopup="dialog"
+          onClick={() => openAgent(agents[agents.length - 1])}
+          style={{ ...sectionHeader, background: 'transparent', color: 'inherit', border: 0, cursor: 'pointer' }}>本轮子代理 ›</button>}
         <BubbleActionMenu
           message={message}
           sessionId={sessionId}
@@ -1747,7 +1788,7 @@ function MessageBubbleInner({
             }
             if (block.type === 'tool' && message.toolCalls && block.toolIndex !== undefined) {
               const tc = message.toolCalls[block.toolIndex];
-              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls} /> : null;
+              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls} live={message.streaming} onAgent={sessionId ? openAgent : undefined} /> : null;
             }
             if (block.type === 'text') {
               const blockText = orderedTextBlockText[i] || '';
@@ -1776,7 +1817,7 @@ function MessageBubbleInner({
                 {message.toolCalls
                   .filter((tc) => !tc.parentToolUseId)
                   .map((tc, i) => (
-                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls} />
+                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls} live={message.streaming} onAgent={sessionId ? openAgent : undefined} />
                   ))}
               </div>
             )}
@@ -1903,6 +1944,7 @@ function bubblePropsEqual(prev: Props, next: Props): boolean {
     prev.message.id        === next.message.id        &&
     prev.message.content   === next.message.content   &&
     prev.message.error     === next.message.error     &&
+    prev.message.toolCalls === next.message.toolCalls &&
     prev.message.contentBlocks === next.message.contentBlocks &&
     prev.message.images    === next.message.images    &&
     prev.message.textAttachments === next.message.textAttachments &&
@@ -1921,6 +1963,8 @@ function bubblePropsEqual(prev: Props, next: Props): boolean {
     prev.ttsVoice          === next.ttsVoice          &&
     prev.ttsRate           === next.ttsRate           &&
     prev.sessionId         === next.sessionId         &&
+    prev.executor          === next.executor          &&
+    prev.currentUser?.userId === next.currentUser?.userId &&
     prev.canBranch         === next.canBranch         &&
     prev.workingDir        === next.workingDir        &&
     prev.onFocusFile       === next.onFocusFile       &&

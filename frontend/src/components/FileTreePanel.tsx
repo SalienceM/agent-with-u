@@ -126,6 +126,7 @@ interface TNode {
   /** 该条目实际存在于哪一端；合并树会把同路径的两端标记合在一个节点上。 */
   remote?: boolean;
   local?: boolean;
+  localIsDir?: boolean;
   typeConflict?: boolean;
 }
 
@@ -710,20 +711,21 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   }, [transferKey, documentOwner]);
   const transfer = React.useSyncExternalStore(fileTransfers.subscribe, getTransferSnapshot);
   const [contextMenu, setContextMenu] = useState<FileContextMenu | null>(null);
-  const canSelectForDelete = (node: TNode) => !!node.remote && !!node.rel && !isGitMetadataPath(node.rel);
-  const selectionDisabled = !sessionOnline || windowFrozen || !!transfer || !isVisible || !filesVisible;
+  const canSelectForDelete = (node: TNode) => !!(node.remote || node.local) && !!node.rel && !isGitMetadataPath(node.rel);
+  const selectionDisabled = windowFrozen || !!transfer || !isVisible || !filesVisible;
   const fileSelection = useFileTreeSelection<TNode>(treeScrollRef, canSelectForDelete, selectionDisabled);
   useEffect(() => fileSelection.clear(), [searchQuery, onlyDifferent, fileSelection.clear]);
-  const [deleteTarget, setDeleteTarget] = useState<{ nodes: TNode[]; batch: boolean; scope: string; owner: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ nodes: TNode[]; batch: boolean; scope: string; owner: string; source: 'remote' | 'local'; fs: LocalFs | null } | null>(null);
   const [directoryTransfer, setDirectoryTransfer] = useState<DirectoryTransferInput | null>(null);
   const deleteTargetRef = useRef(deleteTarget);
   const connectionOnlineRef = useRef(sessionOnline);
   const deleteAvailableRef = useRef(false);
-  deleteAvailableRef.current = sessionOnline && !windowFrozen && isVisible && filesVisible;
+  deleteAvailableRef.current = !windowFrozen && isVisible && filesVisible;
   const cancelRemoteDelete = useCallback(() => { deleteTargetRef.current = null; setDeleteTarget(null); }, []);
   useEffect(() => {
-    if (!isVisible || !filesVisible || !sessionOnline || windowFrozen) cancelRemoteDelete();
+    if (!isVisible || !filesVisible || windowFrozen || !sessionOnline && deleteTargetRef.current?.source === 'remote') cancelRemoteDelete();
   }, [isVisible, filesVisible, sessionOnline, windowFrozen, cancelRemoteDelete]);
+  useEffect(() => { fileSelection.clear(); cancelRemoteDelete(); }, [localFs, fileSelection.clear, cancelRemoteDelete]);
 
   // 把“用户此刻正在看的文件”提升到 App 的全局注意力层。二进制/Base64 会在
   // buildFileAttentionContext 中剔除，正文只留在浏览器内直到用户真正提问。
@@ -1659,7 +1661,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     if (!isRemote || !(localTree[rel]?.length)) return children[rel] || [];
     const merged = new Map<string, TNode>();
     for (const node of children[rel] || []) {
-      merged.set(node.rel, { ...node, remote: true });
+      merged.set(node.rel, node);
     }
     if (isRemote) {
       for (const localNode of localTree[rel] || []) {
@@ -1670,6 +1672,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
             size: remoteNode.sizeKnown ? remoteNode.size : localNode.size,
             sizeKnown: !remoteNode.isDir,
             local: true,
+            localIsDir: localNode.isDir,
             // 同一路径一端是文件、一端是目录时按冲突展示，保留远端类型避免误操作。
             typeConflict: remoteNode.isDir !== localNode.isDir,
           });
@@ -1682,6 +1685,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
             : !!remoteManifest?.[localNode.rel];
           merged.set(localNode.rel, {
             ...localNode,
+            localIsDir: localNode.isDir,
             sizeKnown: !localNode.isDir,
             remote: existsRemotely || typeConflict,
             typeConflict,
@@ -1892,17 +1896,19 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     setBaseline(next);
   }, [localFs, workingDir, baselineLocalId]);
 
-  const requestRemoteDelete = (nodes: TNode[], batch = false) => {
+  const requestRemoteDelete = (nodes: TNode[], batch = false, source: 'remote' | 'local' = 'remote') => {
     setContextMenu(null);
-    if (!workingDir || !deleteAvailableRef.current || !connectionOnlineRef.current || fileTransfers.active(transferKey)) return;
-    const unique = new Map(nodes.filter(canSelectForDelete).map(node => [node.rel, node]));
+    if (!workingDir || !deleteAvailableRef.current || fileTransfers.active(transferKey)) return;
+    if (source === 'remote' ? !connectionOnlineRef.current : !localFs?.deleteEntry) return;
+    const unique = new Map(nodes.filter(node => canSelectForDelete(node) && (source === 'local' ? node.local : node.remote))
+      .map(node => [node.rel, source === 'local' ? { ...node, isDir: node.localIsDir ?? node.isDir } : node]));
     // 目录已包含子项，冻结确认清单时去重，避免删完父目录后再删同一批子项。
     const roots = [...unique.values()].filter(node => {
       const parts = node.rel.split('/');
       return !parts.slice(0, -1).some((_, index) => unique.get(parts.slice(0, index + 1).join('/'))?.isDir);
     }).map(node => ({ ...node }));
     if (!roots.length) return;
-    const target = { nodes: roots, batch, scope: previewScope, owner: getCurrentUserProfile().userId };
+    const target = { nodes: roots, batch, scope: previewScope, owner: getCurrentUserProfile().userId, source, fs: source === 'local' ? localFs : null };
     deleteTargetRef.current = target;
     setDeleteTarget(target);
   };
@@ -1913,20 +1919,26 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     cancelRemoteDelete(); // 同一次确认只可消费一次，双击不能重复发送删除。
     if (!target || !mountedRef.current || target.scope !== previewScopeRef.current
       || target.owner !== getCurrentUserProfile().userId || !isVisible || !filesVisible
-      || !sessionOnline || !connectionOnlineRef.current || windowFrozen || fileTransfers.active(transferKey)) return;
+      || (target.source === 'remote' ? !connectionOnlineRef.current : target.fs !== localFsRef.current || !target.fs?.deleteEntry)
+      || windowFrozen || fileTransfers.active(transferKey)) return;
     const current = () => mountedRef.current && target.scope === previewScopeRef.current
-      && target.owner === getCurrentUserProfile().userId;
-    const job = fileTransfers.start(transferKey, (execLabel || execKey || '执行端') + ' · ' + (sessionId || workingDir), 'delete', target.nodes[0].rel);
+      && target.owner === getCurrentUserProfile().userId && (target.source === 'remote' || target.fs === localFsRef.current);
+    const job = fileTransfers.start(transferKey, (target.source === 'local' ? '本机副本' : execLabel || execKey || '执行端') + ' · ' + (sessionId || workingDir), 'delete', target.nodes[0].rel);
     if (!job) return;
+    localScanRef.current?.abort(); compareGeneration.current.invalidate();
+    setComparing(false); setSyncReview(null); setReviewView(null);
     const deleted: TNode[] = [];
     let attempted = 0, failure = '';
     try {
       for (const node of target.nodes) {
-        if (!current() || !deleteAvailableRef.current || !connectionOnlineRef.current) throw new Error('会话、连接或操作权限已变化，已停止后续删除');
+        if (!current() || !deleteAvailableRef.current || target.source === 'remote' && !connectionOnlineRef.current) throw new Error('会话、连接或操作权限已变化，已停止后续删除');
         attempted++;
         fileTransfers.progress(job, { ...job.progress, rel: node.rel, fileIndex: attempted, fileCount: target.nodes.length });
-        const result = await api.syncDeleteEntry(workingDir, node.rel, node.isDir, execKey);
-        if (result.status !== 'ok') throw new Error(`${node.rel}：${result.message || '删除失败'}`);
+        if (target.source === 'local') await target.fs!.deleteEntry!(node.rel, node.isDir);
+        else {
+          const result = await api.syncDeleteEntry(workingDir, node.rel, node.isDir, execKey);
+          if (result.status !== 'ok') throw new Error(`${node.rel}：${result.message || '删除失败'}`);
+        }
         deleted.push(node);
       }
     } catch (error: any) {
@@ -1934,8 +1946,10 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     }
     const message = failure
       ? `${target.batch ? `已删除 ${deleted.length}/${target.nodes.length} 项；未执行 ${target.nodes.length - attempted} 项。` : ''}${failure}`
-      : target.batch ? `已删除执行端 ${deleted.length} 项；本机副本保留。`
-        : '已删除执行端：' + target.nodes[0].rel + '；本地副本保留，请重新比对后决定是否同步。';
+      : target.source === 'local' ? `已删除本机副本 ${deleted.length} 项；执行端文件保留。`
+        : !isRemote ? `已删除本地 ${deleted.length} 项。`
+          : target.batch ? `已删除执行端 ${deleted.length} 项；本机副本保留。`
+            : '已删除执行端：' + target.nodes[0].rel + '；本地副本保留，请重新比对后决定是否同步。';
     fileTransfers.finish(job, message, !!failure);
     if (!current()) return;
     if (deleted.length) {
@@ -1945,15 +1959,20 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
         const parts = path.split('/');
         return parts.slice(0, -1).some((_, index) => deletedPaths.get(parts.slice(0, index + 1).join('/'))?.isDir);
       };
-      setRemoteManifest(current => current ? Object.fromEntries(Object.entries(current).filter(([path]) => !contains(path))) : null);
+      const updateManifest = target.source === 'local' ? setLocalManifest : setRemoteManifest;
+      updateManifest(current => current ? Object.fromEntries(Object.entries(current).filter(([path]) => !contains(path))) : null);
+      setSyncReview(null); setReviewView(null);
       setChildren(current => Object.fromEntries(Object.entries(current)
-        .filter(([path]) => !contains(path))
-        .map(([path, entries]) => [path, entries.filter(entry => !contains(entry.rel))])));
+        .filter(([path]) => target.source === 'local' || !contains(path))
+        .map(([path, entries]) => [path, entries.flatMap(entry => !contains(entry.rel) ? [entry]
+          : target.source === 'local' && entry.remote ? [{ ...entry, local: false, localIsDir: undefined, typeConflict: false }] : [])])));
       setSelected(current => current && contains(current) ? null : current);
-      setPreview(current => current && current.source === 'remote' && contains(current.rel) ? null : current);
-      setSearchResults(current => current.filter(entry => !contains(entry.rel)));
+      setPreview(current => current && current.source === target.source && contains(current.rel) ? null : current);
+      setSearchResults(current => current.flatMap(entry => !contains(entry.rel) ? [entry]
+        : target.source === 'local' && entry.remote ? [{ ...entry, local: false, localIsDir: undefined, typeConflict: false }]
+          : target.source === 'remote' && entry.local ? [{ ...entry, remote: false, typeConflict: false }] : []));
       fileSelection.remove(contains);
-      void gitRefreshRef.current?.();
+      if (target.source === 'remote') void gitRefreshRef.current?.();
     }
     setMsg({ kind: failure ? 'err' : 'ok', text: message });
   };
@@ -2782,9 +2801,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
             {/* 操作(hover) */}
             {n.remote && !isGitMetadataPath(n.rel) && (
               <button className="ftp-act" style={{ ...actBtnStyle, color: '#ef4444' }} disabled={!sessionOnline || !!transfer}
-                title={n.isDir ? '删除执行端目录及全部内容（保留本地副本）' : '删除执行端文件（保留本地副本）'}
+                title={isRemote ? n.isDir ? '删除执行端目录及全部内容（保留本地副本）' : '删除执行端文件（保留本地副本）' : n.isDir ? '删除本地目录及全部内容' : '删除本地文件'}
                 onClick={event => { event.stopPropagation(); void deleteRemoteEntry(n); }}>🗑</button>
             )}
+            {n.local && localFs?.deleteEntry && !isGitMetadataPath(n.rel) && <button className="ftp-act"
+              style={{ ...actBtnStyle, color: '#ef4444' }} disabled={selectionDisabled} title="删除本机副本（保留执行端）"
+              onClick={event => { event.stopPropagation(); requestRemoteDelete([n], false, 'local'); }}>🗑</button>}
             {!n.isDir && !n.typeConflict && (
               <button className="ftp-act" style={actBtnStyle} title="预览 / 编辑" onClick={(e) => { e.stopPropagation(); openPreview(n); }}>👁</button>
             )}
@@ -2805,7 +2827,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
 
   const gitPresentation = filePanelGit({ detected: gitDetected, available: gitAvailable, loading: gitLoading,
     ready: gitStatusReady, error: gitError, branch: gitBranch, staged: gitStagedCount, unstaged: gitUnstagedCount });
-  const transferLabel = transfer ? `${transfer.direction === 'delete' ? '删除执行端' : transfer.direction === 'pull' ? '下载' : '上传'}${transfer.rel ? ` · ${transfer.rel}` : ''}` : '';
+  const transferLabel = transfer ? `${transfer.direction === 'delete' ? '删除' : transfer.direction === 'pull' ? '下载' : '上传'}${transfer.rel ? ` · ${transfer.rel}` : ''}` : '';
   const feedbackRows = filePanelFeedback({ directories: directoryErrors, gitError, searchError,
     conflicts: summary?.conflict || 0, compared: !!remoteManifest, offline: isRemote && !sessionOnline,
     active: panelAction || transferLabel, messages: [
@@ -2937,7 +2959,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       </div>
 
       {deleteTarget && deleteTarget.scope === previewScope && <FileDeleteConfirmation
-        entries={deleteTarget.nodes} batch={deleteTarget.batch} workingDir={workingDir} executor={execLabel || execKey || '当前执行端'}
+        entries={deleteTarget.nodes} batch={deleteTarget.batch} source={deleteTarget.source === 'local' || !isRemote ? 'local' : 'remote'}
+        workingDir={deleteTarget.fs?.label() || workingDir} executor={deleteTarget.source === 'local' ? '本机副本（保留执行端）' : !isRemote ? '本机' : execLabel || execKey || '当前执行端'}
         onCancel={cancelRemoteDelete} onConfirm={() => void confirmRemoteDelete()} />}
       {directoryTransfer && directoryTransfer.current() && <DirectoryTransferDialog input={directoryTransfer} focusTarget={searchInputRef.current}
         onClose={() => setDirectoryTransfer(null)} onChanged={() => {
@@ -3137,10 +3160,16 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       {fileSelection.enabled && <div role="toolbar" aria-label="文件批量操作" style={{ display: 'flex', alignItems: 'center', gap: 6,
         flexWrap: 'wrap', padding: '5px 8px', flexShrink: 0, borderBottom: '1px solid var(--theme-border)', fontSize: 11 }}>
         <span style={{ flex: 1 }} aria-live="polite">已选 {fileSelection.checked.size} 项</span>
-        <button style={compactFilterButtonStyle} disabled={selectionDisabled} onClick={fileSelection.selectAll} title="选择已展开、已显示的执行端条目">全选已显示</button>
+        <button style={compactFilterButtonStyle} disabled={selectionDisabled} onClick={fileSelection.selectAll} title="选择已展开、已显示的文件和目录">全选已显示</button>
         <button style={compactFilterButtonStyle} disabled={selectionDisabled || !fileSelection.checked.size} onClick={fileSelection.clear}>清空</button>
-        <button style={{ ...compactFilterButtonStyle, color: '#f85149' }} aria-label="删除选中项" disabled={selectionDisabled || !fileSelection.checked.size}
-          onClick={() => requestRemoteDelete([...fileSelection.checked.values()], true)}>删除</button>
+        <button style={{ ...compactFilterButtonStyle, color: '#f85149' }} aria-label="删除选中项"
+          title={isRemote ? '只删除选中项在执行端的内容' : '删除选中的本地文件和目录'}
+          disabled={selectionDisabled || !sessionOnline || ![...fileSelection.checked.values()].some(node => node.remote)}
+          onClick={() => requestRemoteDelete([...fileSelection.checked.values()], true)}>{localFs ? '删除执行端' : '删除'}</button>
+        {localFs && <button style={{ ...compactFilterButtonStyle, color: '#f85149' }} aria-label="删除本机副本"
+          title="只删除选中项的本机副本，执行端文件保留"
+          disabled={selectionDisabled || !localFs.deleteEntry || ![...fileSelection.checked.values()].some(node => node.local)}
+          onClick={() => requestRemoteDelete([...fileSelection.checked.values()], true, 'local')}>删除本机副本</button>}
       </div>}
 
       {/* ★ 文件树滚动区 */}
@@ -3149,7 +3178,13 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
           if (!fileSelection.enabled || (event.target as HTMLElement).closest('input:not([type="checkbox"]),button,textarea')) return;
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); fileSelection.selectAll(); }
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); fileSelection.toggle(); }
-          if (event.key === 'Delete') { event.preventDefault(); requestRemoteDelete([...fileSelection.checked.values()], true); }
+          if (event.key === 'Delete') {
+            event.preventDefault();
+            const nodes = [...fileSelection.checked.values()];
+            if (localFs && nodes.some(node => node.local) && nodes.some(node => node.remote)) {
+              setMsg({ kind: 'err', text: '所选内容涉及两端，请点击“删除执行端”或“删除本机副本”指定位置。' });
+            } else requestRemoteDelete(nodes, true, nodes.some(node => node.remote) ? 'remote' : 'local');
+          }
         }}
         onScroll={event => { savedScrollTop.current = event.currentTarget.scrollTop; }} style={treeScrollStyle}>
         {searchQuery.trim() ? (
@@ -3288,9 +3323,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
             {n.remote && !isGitMetadataPath(n.rel) && (
               <button style={{ ...contextItemStyle, color: '#ef4444', ...((!sessionOnline || transfer) ? contextDisabledStyle : {}) }}
                 disabled={!sessionOnline || !!transfer} onClick={() => void deleteRemoteEntry(n)}>
-                🗑 {n.isDir ? '删除执行端目录及全部内容' : '删除执行端文件'}（保留本地副本）
+                🗑 {isRemote ? n.isDir ? '删除执行端目录及全部内容（保留本地副本）' : '删除执行端文件（保留本地副本）' : n.isDir ? '删除本地目录及全部内容' : '删除本地文件'}
               </button>
             )}
+            {n.local && localFs?.deleteEntry && !isGitMetadataPath(n.rel) && <button
+              style={{ ...contextItemStyle, color: '#ef4444' }} disabled={selectionDisabled}
+              onClick={() => requestRemoteDelete([n], false, 'local')}>🗑 删除本机副本（保留执行端）</button>}
             {n.remote && (
               <button style={contextItemStyle} onClick={() => revealNode(n, 'remote')}>
                 📂 {isRemote ? '在执行端文件夹中显示' : '在文件夹中显示'}

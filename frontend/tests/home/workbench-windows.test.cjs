@@ -6,6 +6,16 @@ const target = { user: 'alice', executor: 'e', session: 's', workingDir: '/qa' }
 const state = () => ({ status: 'ok', workspace, clientId: 'client', windowId: 'source', generation: 1, revision: 1, frozen: false, pending: null });
 const storage = () => { const map = new Map(); return { getItem: k => map.get(k), setItem: (k, v) => map.set(k, v), map }; };
 
+test('recycle and restore require the owning window lease while status stays read-only', () => {
+  const t = new WindowTransport(); t.activate({ clientId: 'client', windowId: 'source' }); t.observe('e', state());
+  for (const method of ['sessionTrash', 'sessionTrashRestore', 'deleteSession', 'sessionArchiveRestore']) {
+    assert.equal(t.metadata('e', method, ['s', 0, 'request']).lease.generation, 1);
+  }
+  t.hold('e', 's', true);
+  assert.throws(() => t.metadata('e', 'sessionTrashRestore', ['s', 1, 'request']), /归属/);
+  assert.equal(t.metadata('e', 'sessionTrashStatus', ['s']).lease, undefined);
+});
+
 test('window navigation contains only IDs, isolates accounts and accepts explicit child-window routing', () => {
   const local = storage(), session = storage(), a = loadWindowNavigation('alice', local, session);
   assert.deepEqual(loadWindowNavigation('alice', local, session), a);
