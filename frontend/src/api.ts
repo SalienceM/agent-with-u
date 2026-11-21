@@ -5833,8 +5833,8 @@ export const api = {
   },
 
   /** 按文件名取 skill 生成图片（走数据通道，本地/中继通用） */
-  async getSkillImage(filename: string): Promise<{ ok: boolean; mime?: string; base64?: string; error?: string }> {
-    const r = await call('getSkillImage', filename);
+  async getSkillImage(filename: string, execKey?: string): Promise<{ ok: boolean; mime?: string; base64?: string; error?: string }> {
+    const r = execKey !== undefined ? await callOnStrict(execKey, 'getSkillImage', [filename], 15000) : await call('getSkillImage', filename);
     try {
       const d = typeof r === 'string' ? JSON.parse(r) : r;
       return d && typeof d === 'object' ? d : { ok: false, error: 'bad response' };
@@ -5882,21 +5882,26 @@ export const api = {
 const skillImageCache = new Map<string, string>();
 const skillImageInflight = new Map<string, Promise<string>>();
 
-export function loadSkillImageDataUrl(filename: string): Promise<string> {
-  const cached = skillImageCache.get(filename);
+export function loadSkillImageDataUrl(filename: string, execKey?: string, owner = ''): Promise<string> {
+  const epoch = relayIdentityEpoch;
+  const cacheKey = JSON.stringify([owner, epoch, execKey ?? '', filename]);
+  const cached = skillImageCache.get(cacheKey);
   if (cached) return Promise.resolve(cached);
-  let p = skillImageInflight.get(filename);
+  let p = skillImageInflight.get(cacheKey);
   if (!p) {
     p = (async () => {
-      const r = await api.getSkillImage(filename);
+      const r = await api.getSkillImage(filename, execKey);
+      if (epoch !== relayIdentityEpoch) throw new Error('图片读取身份已变化');
       if (!r.ok || !r.base64) throw new Error(r.error || 'load failed');
       const url = `data:${r.mime || 'image/png'};base64,${r.base64}`;
-      skillImageCache.set(filename, url);
+      skillImageCache.set(cacheKey, url);
+      // 连续桌面观察会产生许多截图，避免聊天运行越久缓存越大。
+      while (skillImageCache.size > 32) skillImageCache.delete(skillImageCache.keys().next().value!);
       return url;
     })();
-    skillImageInflight.set(filename, p);
+    skillImageInflight.set(cacheKey, p);
     p.catch(() => { /* keep errors from rejecting unhandled */ })
-      .finally(() => skillImageInflight.delete(filename));
+      .finally(() => skillImageInflight.delete(cacheKey));
   }
   return p;
 }

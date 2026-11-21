@@ -43,6 +43,7 @@ export interface ToolCall {
   name: string;
   input?: string;
   output?: string;
+  images?: Array<{ src: string; alt: string }>;
   status: string;
   startTime?: number;  // ★ Track start time for duration calculation
   duration?: number;   // ★ Duration in milliseconds

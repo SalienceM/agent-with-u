@@ -53,7 +53,7 @@ async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat
       ? React.createElement('div', { style: { height: '900px', minWidth: 0 } }, React.createElement(MarkdownPreview, { source: fixture.message.content, initialDark: theme === 'dark' }))
       : surface === 'shared'
         ? React.createElement(MarkdownBody, { style: { padding: 16, minWidth: 0 }, text: fixture.message.content })
-        : React.createElement(MessageBubble, { message: fixture.message, renderMarkdown: true, sessionId: 'md-fixture', workingDir: 'C:/fixture',
+        : React.createElement(MessageBubble, { message: fixture.message, renderMarkdown: true, sessionId: 'md-fixture', executor: 'fixture-node', workingDir: 'C:/fixture',
           onFocusFile: (...args: unknown[]) => fixture.focused.push(args), onInsertCommand: (value: string) => { fixture.draft = value; } })));
     fixture.update = (patch: any) => { fixture.message = { ...fixture.message, ...patch }; render(); };
     const { buildStandaloneMarkdownHtml } = await import('/src/utils/markdownExport.ts');
@@ -187,6 +187,32 @@ test('generated image loads by RPC, retains metadata and opens the image viewer'
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+for (const ordered of [true, false]) {
+  test(`tool screenshots and child activity share the executor in ${ordered ? 'ordered' : 'legacy'} messages`, async ({ page }) => {
+    await mount(page);
+    await page.evaluate(async ({ ordered, image }) => {
+      const { api } = await import('/src/api.ts');
+      const filename = 'cua-' + 'a'.repeat(64) + '.png';
+      api.getSkillImage = async (name, node) => ({ ok: name === filename && node === 'fixture-node', mime: 'image/png', base64: image });
+      api.codexChildPanel = async (_session, node, _message, turn, child) => ({ status: 'ok', task: [node, turn, child].join('/') });
+      (window as any).mdFixture.update({
+        toolCalls: [
+          { id: 'task', name: 'Task', status: 'done' },
+          { id: 'shot', parentToolUseId: 'task', name: 'cua_run_code', status: 'done',
+            images: [{ src: '/api/skill-images/' + filename, alt: '工具截图' }] },
+          { id: 'codex-agent:turn:child', name: '子代理活动', status: 'completed', subagent: { codexRole: 'agent', taskId: 'child' } },
+        ],
+        contentBlocks: ordered ? [{ type: 'tool', toolIndex: 0 }, { type: 'tool', toolIndex: 2 }] : undefined,
+      });
+    }, { ordered, image });
+    await page.getByRole('img', { name: '工具截图' }).click();
+    await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /查看活动/ }).click();
+    await expect(page.getByRole('dialog', { name: '本轮子代理' })).toContainText('fixture-node/turn/child');
+  });
+}
 
 test('standalone export retains grid, alignment, scrolling and themes offline', async ({ page }, info) => {
   await mount(page, { width: 360 });

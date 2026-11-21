@@ -19,6 +19,7 @@ hiddenimports = [
 datas += collect_data_files("certifi")
 datas += collect_data_files('tzdata')
 hiddenimports += ['tzdata', 'zoneinfo']
+hiddenimports += ['uvicorn.loops.asyncio', 'uvicorn.protocols.http.h11_impl', 'uvicorn.lifespan.off']
 hiddenimports += list(MODULES)
 hiddenimports += list(SCHEDULE_MODULES)
 hiddenimports += _himports

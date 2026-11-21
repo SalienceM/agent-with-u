@@ -124,6 +124,7 @@ class ToolCallInfo:
     parent_tool_use_id: Optional[str] = None
     # Task 生命周期元数据，或主线程观测到的 Codex 操作/子线程（codexRole）。
     subagent: Optional[dict] = None
+    images: Optional[list[dict[str, str]]] = None
 
     def to_dict(self) -> dict:
         d = {
@@ -135,6 +136,8 @@ class ToolCallInfo:
             d["input"] = self.input
         if self.output is not None:
             d["output"] = self.output
+        if self.images:
+            d['images'] = self.images
         if self.error is not None:
             d["error"] = self.error
         if self.diff_path is not None:

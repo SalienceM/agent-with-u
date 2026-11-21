@@ -18272,6 +18272,7 @@ except urllib.error.URLError as e:
                     for tc in iter_tools:
                         if tc.id == tc_id:
                             tc.output = delta.tool_call.get("output")
+                            tc.images = delta.tool_call.get('images')
                             tc.status = delta.tool_call.get("status", "done")
                             # ★ Calculate duration when tool completes
                             if tc.start_time:

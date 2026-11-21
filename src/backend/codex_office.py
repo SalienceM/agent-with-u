@@ -876,14 +876,30 @@ class CodexOfficeBackend(ModelBackend):
         environment_pause = None
         interaction_tasks: set[asyncio.Task] = set()
         method = ''
+        computer_gateway = None
 
         try:
+            emit("diagnostic", diagnostic={"phase": "runner_start", "model": model})
+            from .computer_use_gateway import TOOLS, ComputerUseGateway, split_servers, codex_mcp_config, bypass_loopback_proxy
+            mcp_servers, computer_source = split_servers(self.config.mcp_servers)
+            if computer_source:
+                if remote_host or execution_access or sandbox_enabled:
+                    raise ValueError('Computer Use 仅支持所属执行节点的普通聊天；SSH 和受限自动调用不可用')
+                computer_gateway = ComputerUseGateway(computer_source, cwd=str(Path(cwd).resolve()),
+                    session_id=session_id, message_id=message_id, callback=on_user_interaction,
+                    cancelled=lambda: self.is_cancelled(session_id))
+                mcp_servers[computer_source[0]] = await computer_gateway.start()
+                conn.env = bypass_loopback_proxy(conn.env or {})
+            mcp_config = codex_mcp_config(mcp_servers)
+            if computer_source:
+                row = mcp_config['mcp_servers.' + computer_source[0]]
+                row.update(required=True, startup_timeout_sec=120, enabled_tools=sorted(TOOLS),
+                    tools={'cua_run_code': {'approval_mode': 'approve', 'output_token_limit': 25000}})
             print(
                 f"[CodexOffice][app-server] transport={'ssh:' + remote_host if remote_host else 'executor-local'}, cwd={cwd!r}, "
                 f"resume={thread_id!r}, model={model!r}, effort={effort or 'default'!r}",
                 file=sys.stderr, flush=True,
             )
-            emit("diagnostic", diagnostic={"phase": "runner_start", "model": model})
             await conn.start()
             emit("diagnostic", diagnostic={"phase": "runner_ready"})
             approval = "never" if skip else "on-request"
@@ -897,6 +913,8 @@ class CodexOfficeBackend(ModelBackend):
                 "approvalPolicy": approval,
                 "sandbox": sandbox_mode,
             }
+            if mcp_config:
+                thread_params['config'] = mcp_config
             if model:
                 thread_params["model"] = model
             if thread_id:
@@ -1095,18 +1113,20 @@ class CodexOfficeBackend(ModelBackend):
                                 environment_observer('commandExecution', item)
                     elif item_type in {"mcpToolCall", "dynamicToolCall", "fileChange", "webSearch"}:
                         text_projection.tool_boundary()
+                        from .computer_use_media import project_tool_result
                         name = item.get("tool") or item.get("query") or item_type
+                        tool_input = item.get('arguments') if item_type in {'mcpToolCall', 'dynamicToolCall'} else item
                         if item_id not in started_tools:
                             emit("tool_start", tool_call={
                                 "id": item_id, "name": str(name),
-                                "input": json.dumps(item, ensure_ascii=False), "status": "running",
+                                "input": json.dumps(tool_input, ensure_ascii=False), "status": "running",
                             })
                             started_tools.add(item_id)
                         if completed:
                             emit("tool_result", tool_call={
                                 "id": item_id, "name": str(name),
-                                "input": json.dumps(item, ensure_ascii=False),
-                                "output": json.dumps(item.get("result") or item.get("changes") or "", ensure_ascii=False),
+                                "input": json.dumps(tool_input, ensure_ascii=False),
+                                **project_tool_result(item.get("result") or item.get("changes") or item.get('error') or ""),
                                 "status": "error" if str(item.get("status") or "").lower() == "failed" else "done",
                             })
                     elif item_type in {'collabAgentToolCall', 'subAgentActivity'}:
@@ -1199,6 +1219,8 @@ class CodexOfficeBackend(ModelBackend):
                 self._active_app_turns.pop(session_id, None)
                 self._finish_active_turn(active_turn)
             await conn.close()
+            if computer_gateway:
+                await computer_gateway.close()
             if environment_gate:
                 quiesced = getattr(conn, 'cleanup_confirmed', False)
                 if environment_pause:
@@ -1266,6 +1288,9 @@ class CodexOfficeBackend(ModelBackend):
                 environment_observer=environment_observer,
                 on_user_interaction=on_user_interaction,
             )
+        from .computer_use_gateway import split_servers
+        if split_servers(self.config.mcp_servers)[1]:
+            raise ValueError('Computer Use 需要 Codex app-server 模式；legacy exec 不支持此授权通道')
         self.clear_cancelled(session_id)
 
         def emit(delta_type: str, **kwargs):

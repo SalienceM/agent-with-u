@@ -43,7 +43,7 @@ class HarnessTurnTests(unittest.IsolatedAsyncioTestCase):
         self.methods = []
 
     async def send(self, scenario="normal", native=None, trace=None, working_dir=None, wait_scale=1,
-                   backend=None, settle=True, close_hook=None):
+                   backend=None, settle=True, close_hook=None, **options):
         backend = backend or DeepSeekHarnessBackend(self.config)
         deltas = []
         def client(*, config, owner):
@@ -69,6 +69,7 @@ class HarnessTurnTests(unittest.IsolatedAsyncioTestCase):
             kwargs = dict(messages=[], content="new input only", images=None, session_id="test-session", message_id="message",
                           on_delta=deltas.append, agent_session_id=native,
                           working_dir=working_dir if working_dir is not None else str(self.root), owner_id="test-user")
+            kwargs.update(options)
             if trace is None:
                 result = await backend.send_message(**kwargs)
             else:
@@ -162,6 +163,43 @@ class HarnessTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(second["success"], [delta.to_dict() for delta in deltas])
         self.assertEqual(first["agentSessionId"], second["agentSessionId"])
         self.assertEqual("".join(delta.text or "" for delta in deltas), "reply-2")
+
+    async def test_cua_gateway_keeps_native_resume_and_requires_image_bridge(self) -> None:
+        from src.backend.computer_use_gateway import ComputerUseGateway
+        gateways = []
+        def gateway(*args, **kwargs):
+            result = ComputerUseGateway(*args, **kwargs)
+            gateways.append(result)
+            return result
+        async def consent(_request):
+            return {'kind': 'cancelled'}
+        self.config.mcp_servers = {'desktop': {'computerUse': True, 'command': sys.executable,
+            'args': ['-u', str((Path(__file__).parent / 'fixtures/computer_use_server.py').resolve()), '--profile', 'cua-mcp'],
+            'env': {'DSH_HOME': str(self.root / 'cua-home')}}}
+        original = json.dumps(self.config.mcp_servers)
+        with patch('src.backend.computer_use_gateway.ComputerUseGateway', gateway), \
+                patch('src.backend.deepseek_harness_distribution.verify_adapter',
+                      return_value={'deepseek-harness/bridge/lib/index.mjs': self.bridge}), \
+                patch('src.backend.deepseek_harness_turn.bridge_path', return_value=self.bridge) as bridge:
+            first, deltas = await self.send(on_user_interaction=consent)
+            self.assertTrue(first['success'], [d.to_dict() for d in deltas])
+            second, deltas = await self.send(native=first['agentSessionId'], on_user_interaction=consent)
+            self.assertTrue(second['success'], [d.to_dict() for d in deltas])
+            self.assertEqual(first['agentSessionId'], second['agentSessionId'])
+            self.assertTrue(all(call.kwargs['require_images'] for call in bridge.call_args_list))
+        self.assertEqual(len(gateways), 2)
+        self.assertTrue(all(g.closed and g.task.done() for g in gateways))
+        self.assertNotEqual(gateways[0].token, gateways[1].token)
+        self.assertEqual(json.dumps(self.config.mcp_servers), original)
+        for path in (self.root / 'data').rglob('*.json'):
+            self.assertNotIn(gateways[0].token, path.read_text(encoding='utf-8'))
+        with patch('src.backend.computer_use_gateway.ComputerUseGateway') as create:
+            result, _ = await self.send(execution_access='read-only')
+            self.assertFalse(result['success'])
+            create.assert_not_called()
+            result, deltas = await self.send(text_only=True)
+            self.assertTrue(result['success'], [d.to_dict() for d in deltas])
+            create.assert_not_called()
 
     async def test_partial_failure_or_missing_terminal_never_emits_success(self) -> None:
         native = None

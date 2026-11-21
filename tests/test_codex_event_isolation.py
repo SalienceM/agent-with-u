@@ -264,6 +264,21 @@ class CodexEventIsolationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result['success'])
                 self.assertEqual(''.join(d.text for d in deltas if d.type == 'text_delta'), expected)
 
+    async def test_only_root_mcp_screenshots_enter_the_reply_and_split_text(self):
+        screenshot = '/api/skill-images/cua-' + 'a' * 64 + '.png'
+        tool = {'type': 'mcpToolCall', 'id': 'shot', 'tool': 'cua_run_code',
+                'arguments': {}, 'result': {'content': [{'type': 'text', 'text': 'AWU_SCREENSHOT:' + screenshot}]}}
+        result, deltas, _ = await self.run_events([
+            text('one'), event('item/completed', thread='child', item=tool), item_done('one two'),
+            text('three', item='b'), event('item/completed', item=tool), item_done('three four', item='b'),
+            completed(),
+        ])
+        self.assertFalse(result['success'])
+        self.assertEqual(''.join(d.text for d in deltas if d.type == 'text_delta'), 'one twothree')
+        tools = [d.tool_call for d in deltas if d.type == 'tool_result']
+        self.assertEqual([t['id'] for t in tools], ['shot'])
+        self.assertEqual([img['src'] for img in tools[0]['images']], [screenshot])
+
     async def test_identical_completed_item_after_tool_does_not_move_or_repeat_text(self):
         result, deltas, _ = await self.run_events([item_done('first'),
             event('item/completed', item={'type': 'commandExecution', 'id': 'cmd', 'command': 'x'}),

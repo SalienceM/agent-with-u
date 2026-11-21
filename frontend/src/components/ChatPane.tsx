@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { api, getCurrentUserProfile } from '../api';
+import { api, getCurrentUserProfile, getSessionExecKey } from '../api';
 import type { ImageDraftContext } from '../utils/harnessImageSubmission';
 import { handoffParticipants, handoffScope } from '../utils/workbenchHandoffState';
 import { backendCatalog } from '../backendCatalog';
@@ -1114,7 +1114,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                   animateIn={isSameSession && hiddenCount + idx >= prevCount}
                   sessionId={sessionId}
                   canBranch={activeSession?.sessionType !== 'loop'}
-                  executor={activeSession?.execKey}
+                  executor={(activeSession?.id === sessionId ? activeSession.execKey : undefined) || getSessionExecKey(sessionId)}
                   ttsVoice={config.ttsVoice}
                   ttsRate={config.ttsRate}
                   workingDir={activeSession?.workingDir}
