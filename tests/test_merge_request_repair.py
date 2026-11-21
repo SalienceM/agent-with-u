@@ -3,7 +3,7 @@ import asyncio
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.test_project_merges import ProjectMergeTests
 from src.backend.session_collaboration_store import CollaborationError
@@ -65,8 +65,11 @@ class MergeRequestRepairTests(unittest.IsolatedAsyncioTestCase):
         accepted = json.loads(self.bridge._rpc_projectMergeStart('main', row['id'], 'repair'))
         self.assertEqual(accepted['status'], 'succeeded')
         self.assertEqual(self.read(row)['repair']['status'], 'running')
+        started = self.read(row)['repair']['startedAt']
+        self.assertEqual(self.read(row)['repair']['timingState'], 'live')
         again = json.loads(self.bridge._rpc_projectMergeStart('main', row['id'], 'repair'))
         self.assertEqual(again, accepted)
+        self.assertEqual(self.read(row)['repair']['startedAt'], started)
         with self.assertRaises(CollaborationError):
             self.bridge._rpc_projectMergeStart('main', row['id'], 'duplicate')
         await self.settle()
@@ -77,6 +80,11 @@ class MergeRequestRepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.git.inspect()['head'], target_before)
         self.assertEqual(TaskGit(row['source']['root']).inspect()['head'], source_before)
         self.bridge._start_chat_turn.assert_called_once()
+        finished = self.read(row)
+        self.assertEqual(finished['repair']['timingState'], 'finished')
+        self.assertGreaterEqual(finished['repair']['durationMs'], 0)
+        self.assertEqual(finished['repair']['durationMs'], self.read(row)['repair']['durationMs'])
+        self.assertEqual(finished['attempts'][0]['requestId'], 'repair')
 
     async def test_failed_start_can_explicitly_retry_same_operation(self):
         row = await self.candidate()
@@ -84,6 +92,7 @@ class MergeRequestRepairTests(unittest.IsolatedAsyncioTestCase):
         result = json.loads(self.bridge._rpc_projectMergeStart('main', row['id'], 'first'))
         self.assertEqual(result['status'], 'failed')
         self.assertEqual(self.read(row)['repair']['status'], 'failed')
+        self.assertNotIn('startedAt', self.read(row)['repair'])
         self.bridge._rpc_projectMergeStart('main', row['id'], 'first')
         self.bridge._start_chat_turn.assert_called_once()
         async def fails(): return False
@@ -138,3 +147,37 @@ class MergeRequestRepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.read(row)['repair']['status'], 'needs_attention')
         self.assertTrue(self.read(row)['repair']['canStart'])
         self.bridge._start_chat_turn.assert_not_called()
+        self.assertEqual(self.read(row)['repair']['timingState'], 'unknown')
+        self.assertNotIn('durationMs', self.read(row)['repair'])
+
+    async def test_attempt_paging_late_callback_unknown_exit_and_clock_change(self):
+        row = await self.candidate()
+        for i in range(13):
+            self.bridge._repair_attempt_save(self.scope, row['id'], {'requestId': f'old{i}', 'startedAt': 100 + i, 'status': 'failed', 'durationMs': 500, 'endedAt': 101 + i})
+        first = self.read(row)
+        self.assertEqual(len(first['attempts']), 10)
+        second = json.loads(self.bridge._rpc_projectMergeRepairRead('main', row['id'], first['nextAttemptOffset']))
+        self.assertEqual(len(second['attempts']), 3)
+        gate = asyncio.get_running_loop().create_future()
+        self.bridge._start_chat_turn = Mock(return_value=gate)
+        self.bridge._rpc_projectMergeStart('main', row['id'], 'now')
+        key = self.bridge._repair_clock_key(self.scope, row['id'], 'now')
+        self.bridge._merge_repair_clocks[key] -= 65  # 包含人工等待，用单调时间，非 UI 计时。
+        self.assertGreater(self.read(row)['repair']['elapsedMs'], 64000)
+        old = asyncio.get_running_loop().create_future(); old.set_result(True)
+        await self.bridge._merge_repair_finished(self.scope, row['id'], 'old0', old)
+        self.assertEqual(self.read(row)['repair']['requestId'], 'now')
+        with patch('src.backend.project_merge_repair.time.time', return_value=1):
+            gate.set_result(False)
+            await self.settle()
+        finished = self.read(row)['repair']
+        self.assertGreater(finished['durationMs'], 64000)
+        self.assertTrue(finished['clockUnreliable'])
+        gate2 = asyncio.get_running_loop().create_future()
+        self.bridge._start_chat_turn = Mock(return_value=gate2)
+        self.bridge._rpc_projectMergeStart('main', row['id'], 'unknown')
+        self.bridge._has_native_session_activity = lambda _: True
+        gate2.set_result(True)
+        await self.settle()
+        self.assertEqual(self.read(row)['repair']['status'], 'unknown')
+        self.assertNotIn('endedAt', self.read(row)['repair'])

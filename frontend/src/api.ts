@@ -398,6 +398,7 @@ const scheduleCallbacks = new Set<(row: ScheduleEvent, executor: string) => void
 const reviewCallbacks = new Set<(row: CollaborationSummary, executor: string) => void>();
 const taskWorkspaceCallbacks = new Set<(row: CollaborationSummary, executor: string) => void>();
 const projectMergeCallbacks = new Set<(row: CollaborationSummary, executor: string) => void>();
+const notificationCallbacks = new Set<(executor: string) => void>();
 const permissionReadGate = new AuthoritativeReadGate();
 const terminalCallbacks = new Set<(data: any, executor: string) => void>();
 const languageCallbacks = new Set<(data: any, executor: string) => void>();
@@ -1042,6 +1043,8 @@ function handleMessage(e: MessageEvent, source?: Conn) {
       }
       if (data.summary && source) data.summary = projectFavorite(data.summary, source);
       sessionUpdateCallbacks.forEach((cb) => cb(data));
+    } else if (msg.event === 'notificationUpdated') {
+      notificationCallbacks.forEach(cb => cb(source?.key || 'local'));
     } else if (msg.event === 'projectMergeUpdated') {
       const data = typeof msg.data === 'string' ? JSON.parse(msg.data) : msg.data;
       projectMergeCallbacks.forEach(cb => cb(data, source?.key || 'local'));
@@ -4888,6 +4891,36 @@ export const api = {
   async taskWorkspaceCleanup(session: string, executor: string, id: string, request: string, fingerprint: string): Promise<import('./types/taskWorkspaces').TaskWorkspace> {
     return collaborationCall(executor, 'taskWorkspaceCleanup', [session, id, request, fingerprint]);
   },
+  async notificationCapabilities(executor: string): Promise<{ version: number }> {
+    return collaborationCall(executor, 'notificationCapabilities', []);
+  },
+  async notificationList(executor: string, category: import('./types/notifications').NotificationCategory, cursor = '', refresh = false): Promise<import('./types/notifications').NotificationPage> {
+    return collaborationCall(executor, 'notificationList', [category, cursor, 30, refresh]);
+  },
+  async notificationMarkRead(executor: string, items: Array<{ id: string; revision: number }>): Promise<void> {
+    await collaborationCall(executor, 'notificationMarkRead', [JSON.stringify(items)]);
+  },
+  onNotificationUpdated(callback: (executor: string) => void): () => void {
+    notificationCallbacks.add(callback); return () => { notificationCallbacks.delete(callback); };
+  },
+  async notificationSessionMeta(executor: string, session: string): Promise<any> {
+    const owner = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
+    const result = await collaborationCall<any>(executor, 'loadSessionMeta', [session]);
+    if (getCurrentUserProfile().userId !== owner || epoch !== relayIdentityEpoch) throw new Error('账号已变化');
+    const assigned = getSessionExecKey(session);
+    if (!result || result.id !== session || assigned && assigned !== executor) throw new Error('会话或执行节点已变化');
+    sessionExec.set(session, executor);
+    const connection = pool.get(executor);
+    return { ...result, execKey: executor, execLabel: connection?.label, execMode: connection?.target.mode };
+  },
+  async notificationPermission(session: string, executor: string): Promise<import('./components/PermissionGate').PermissionRequestData | null> {
+    const result = await collaborationCall<any>(executor, 'workbenchPermissionGet', [session]);
+    if (result.status !== 'ok' || result.sessionId !== session) throw new Error('无法核对原确认计划');
+    return result.pending;
+  },
+  async notificationGrant(session: string, executor: string, request: string, granted: boolean): Promise<void> {
+    await collaborationCall(executor, 'grantPermission', [session, granted, false, request]);
+  },
   async projectMergeDiscover(session: string, executor: string, query = ''): Promise<{ items: Array<{ id: string; title: string; workingDir: string }>; truncated: boolean }> {
     return collaborationCall(executor, 'projectMergeDiscover', [session, query]);
   },
@@ -4909,8 +4942,8 @@ export const api = {
   async projectBranchStatus(session: string, executor: string, offset = 0): Promise<import('./types/taskWorkspaces').SessionBranchStatusPage> {
     return collaborationCall(executor, 'projectBranchStatus', [session, offset, 24], 30000);
   },
-  async projectMergeRepairRead(session: string, executor: string, id: string): Promise<import('./types/taskWorkspaces').MergeRepairSnapshot> {
-    const value = await collaborationCall<import('./types/taskWorkspaces').MergeRepairSnapshot>(executor, 'projectMergeRepairRead', [session, id]);
+  async projectMergeRepairRead(session: string, executor: string, id: string, offset = 0): Promise<import('./types/taskWorkspaces').MergeRepairSnapshot> {
+    const value = await collaborationCall<import('./types/taskWorkspaces').MergeRepairSnapshot>(executor, 'projectMergeRepairRead', offset ? [session, id, offset] : [session, id]);
     if (value.operationId !== id || !value.sessionId) throw new Error('修复关联不匹配');
     // 服务端已核对关联及所有权，原生交互继续使用该确定节点，不能路由回退。
     sessionExec.set(value.sessionId, executor); persistSessionExec();
@@ -5047,9 +5080,9 @@ export const api = {
   async followupSuggestionDismiss(session: string, executor: string, request: string): Promise<void> {
     await callOnStrict(executor, 'followupSuggestionDismiss', [session, request], 12000);
   },
-  async userInteractionList(sessionId: string, executor: string): Promise<{ items: UserInteraction[]; capability?: { questions: boolean | string; notice: string; permissionNotice?: string } }> {
+  async userInteractionList(sessionId: string, executor: string, interactionId?: string): Promise<{ items: UserInteraction[]; capability?: { questions: boolean | string; notice: string; permissionNotice?: string } }> {
     const owner = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
-    const result = await callOnStrict(executor, 'userInteractionList', [sessionId, 1], 12000);
+    const result = await callOnStrict(executor, 'userInteractionList', interactionId ? [sessionId, 1, interactionId] : [sessionId, 1], 12000);
     if (owner !== getCurrentUserProfile().userId || epoch !== relayIdentityEpoch) throw new Error('身份已变化');
     const data = typeof result === 'string' ? JSON.parse(result) : result;
     if (data?.version !== 1 || !Array.isArray(data.items)) throw new Error('执行节点尚未支持结构化问答');

@@ -96,7 +96,7 @@ const InteractionCard: React.FC<{ row: UserInteraction; scope: string; respond: 
   </details>;
 };
 
-export const UserInteractionsPanel: React.FC<{ sessionId: string; runtimeKey?: string; compact?: boolean; executor?: string }> = ({ sessionId, runtimeKey = '', compact = false, executor: explicitExecutor }) => {
+export const UserInteractionsPanel: React.FC<{ sessionId: string; runtimeKey?: string; compact?: boolean; executor?: string; targetInteractionId?: string }> = ({ sessionId, runtimeKey = '', compact = false, executor: explicitExecutor, targetInteractionId }) => {
   const [rows, setRows] = useState<UserInteraction[]>([]);
   const [notice, setNotice] = useState('');
   const [capabilityNotice, setCapabilityNotice] = useState('');
@@ -128,13 +128,13 @@ export const UserInteractionsPanel: React.FC<{ sessionId: string; runtimeKey?: s
   useEffect(() => {
     let active = true, reading = false;
     setRows([]); setNotice(''); setCapabilityNotice(''); setPermissionNotice('');
-    const accept = (incoming: UserInteraction[]) => { if (active) setRows(old => mergeInteractions(old, incoming)); };
+    const accept = (incoming: UserInteraction[]) => { if (active) setRows(old => mergeInteractions(old, incoming.filter(row => !targetInteractionId || row.id === targetInteractionId))); };
     const off = api.onUserInteraction((row, source) => { if (row.sessionId === sessionId && source === executor) accept([row]); });
     const offConnection = api.onSessionConnectionStatus(sessionId, connected => {
       if (!connected) { setNotice('执行节点离线，答案不会发送到其他节点。'); return; }
       if (reading) return;
       reading = true;
-      void api.userInteractionList(sessionId, executor).then(result => {
+      void api.userInteractionList(sessionId, executor, targetInteractionId).then(result => {
         accept(result.items);
         if (active) { setNotice(''); setCapabilityNotice(result.capability?.questions === false ? result.capability.notice : ''); setPermissionNotice(result.capability?.permissionNotice || ''); }
       })
@@ -142,13 +142,13 @@ export const UserInteractionsPanel: React.FC<{ sessionId: string; runtimeKey?: s
         .finally(() => { reading = false; });
     });
     return () => { active = false; off(); offConnection(); };
-  }, [scope, reload, sessionId, executor, runtimeKey]);
-  if (!rows.length && !notice && !capabilityNotice && !permissionNotice) return null;
+  }, [scope, reload, sessionId, executor, runtimeKey, targetInteractionId]);
+  if (!targetInteractionId && !rows.length && !notice && !capabilityNotice && !permissionNotice) return null;
   const content = <section ref={region} aria-label="原生交互" style={{ color: 'var(--theme-text)', padding: compact ? 0 : '8px 12px', maxHeight: compact ? undefined : '42vh', overflow: 'auto', flexShrink: 0, fontSize: 12, lineHeight: 1.6 }}>
     {notice && <p role="status" style={workflowNoticeStyle}>{notice}</p>}
     {capabilityNotice && <details style={workflowNoticeStyle}><summary style={{ cursor: 'pointer' }}>问答通道：下一轮文字回复</summary>{capabilityNotice}</details>}
     {permissionNotice && <details style={workflowNoticeStyle}><summary style={{ cursor: 'pointer' }}>确认策略：跳过执行确认</summary><p style={{ marginBottom: 0 }}>{permissionNotice}</p></details>}
-    {!rows.length && !notice && <p style={{ color: 'var(--theme-text-muted)', margin: '8px 0' }}>暂无待回答问题。需要你的输入时会在这里提示。</p>}
+    {!rows.length && !notice && <p style={{ color: 'var(--theme-text-muted)', margin: '8px 0' }}>{targetInteractionId ? '原交互不可用或尚在读取。' : '暂无待回答问题。需要你的输入时会在这里提示。'}</p>}
     <WorkflowButton tone="quiet" icon="refresh" onClick={() => setReload(value => value + 1)}>核对问答状态</WorkflowButton>
     {rows.map(row => <InteractionCard key={`${scope}:${row.id}`} scope={scope} row={row} respond={async (id, value) => {
       const updated = await api.userInteractionRespond(sessionId, executor, id, value);

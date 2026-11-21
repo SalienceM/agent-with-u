@@ -2022,6 +2022,7 @@ class BridgeWS(SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, 
         ordered: asyncio.Queue = asyncio.Queue(maxsize=64)
         concurrent_reads = {"listDirectory", "gitDetect", "gitStatus"}
         observation_methods = {'ping', 'sessionWorkbenchCapabilities', 'loadSessionMeta', 'listSessions',
+            'notificationCapabilities', 'notificationList',
             'sessionScheduleList', 'sessionScheduleGet', 'sessionSchedulePreview',
             'sessionScheduleRequestStatus', 'sessionScheduleOccurrences', 'sessionScheduleOutput'}
         collaboration_independent = {'sessionCollaborationList', 'sessionCollaborationGet', 'sessionCollaborationRequestStatus',
@@ -9226,6 +9227,7 @@ class BridgeWS(SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, 
         except Exception:
             # 反馈是投影，不能将已保存的 Kit 操作变成失败或触发写重试。
             print('[bridge_ws] Kit 委托反馈保存失败；原运行已保存，请读取运行状态核对。', file=sys.stderr)
+        self._notification_kit(state)
         if emit:
             self._emit_event("kitUpdated", self._kit_payload(state))
 
@@ -16313,6 +16315,7 @@ except urllib.error.URLError as e:
             'sessionId': session_id, 'messageId': message_id, 'allowSkip': allow_skip,
             'requestId': permission_id, 'tools': [tc.to_dict() for tc in tools],
         }
+        self._notification_permission(session_id, permission_id, 'pending')
         await self._send_for_session(session_id, {
             "event": "permissionRequest",
             "data": json.dumps(self._permission_payloads[session_id], ensure_ascii=False),
@@ -16323,6 +16326,7 @@ except urllib.error.URLError as e:
             logging.warning(f"[bridge_ws] Permission request timed out for session {session_id}")
             return False
         finally:
+            self._notification_permission(session_id, permission_id, 'resolved' if gate.done() and not gate.cancelled() else 'expired')
             if self._permission_gates.get(session_id) is gate:
                 self._permission_gates.pop(session_id, None)
                 self._permission_no_skip.discard(session_id)

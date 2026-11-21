@@ -11,7 +11,7 @@ export interface BranchSession {
 }
 
 export const SessionBranchDialog: React.FC<{ session: BranchSession; action: 'create' | 'manage' | 'merge';
-  onClose: () => void; onOpenSession: (id: string) => void }> = ({ session, action, onClose, onOpenSession }) => {
+  initialOperation?: string; onClose: () => void; onOpenSession: (id: string) => void }> = ({ session, action, initialOperation, onClose, onOpenSession }) => {
   const [backends, setBackends] = useState<any[]>(), [error, setError] = useState(''), [nonce, setNonce] = useState(0);
   const executor = session.execKey || 'local';
   const returnFocus = useRef(document.activeElement as HTMLElement | null);
@@ -23,7 +23,7 @@ export const SessionBranchDialog: React.FC<{ session: BranchSession; action: 'cr
   }, [executor, session.id, nonce]);
   if (backends) return <ProjectTasksPanel session={session.id} executor={executor} backendId={session.backendId} backends={backends}
     sessionTitle={session.title} sessionRole={session.relationKind === 'task' ? '分支' : session.relationKind === 'integration' ? '处理空间' : !session.parentSessionId ? '主干' : '会话'}
-    initialAction={action} workspaceId={session.workspaceId} initialOperation={session.mergeLink?.operationId} mergeTarget={session.relationKind === 'task' ? session.parentSessionId : undefined}
+    initialAction={action} workspaceId={session.workspaceId} initialOperation={initialOperation || session.mergeLink?.operationId} mergeTarget={session.relationKind === 'task' ? session.parentSessionId : undefined}
     canCreate={!session.parentSessionId && !session.relationKind && !session.workspaceId} onClose={onClose} onOpenSession={onOpenSession} />;
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 31100, display: 'grid', placeItems: 'center', padding: 12, background: '#0007' }}>
     <div role="dialog" aria-modal="true" aria-label="分支副本" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}

@@ -9,11 +9,9 @@ import { MessageBubble } from './MessageBubble';
 import { ChatInput, type ChatInputHandle } from './ChatInput';
 import { PermissionGate } from './PermissionGate';
 import { UserInteractionsPanel, focusUserInteraction } from './UserInteractionsPanel';
-import { KitDelegationStatus } from './KitDelegationFeedback';
 import { RoleReviewPanel } from './RoleReviewPanel';
 import { RoleSessionNotice } from './RoleSessionNotice';
 import { MergeSessionNotice } from './MergeSessionNotice';
-import { OPEN_KIT_RECEIPT } from '../utils/kitDelegationFeedback';
 import { LoopPanel } from './LoopPanel';
 import { LoopControlStatus } from './LoopControlStatus';
 import { useLoopControl } from '../hooks/useLoopControl';
@@ -483,16 +481,15 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const [followUpRefresh, setFollowUpRefresh] = useState(0);
   const hasPendingSeqTasks = seqTasks.some(task => task.status === 'pending' && !task.syncing);
   const [workspaceKitsOpen, setWorkspaceKitsOpen] = useState(false);
-  const [kitReceiptTarget, setKitReceiptTarget] = useState<{ runId?: string; stepId?: string }>({});
+  // 消息内回执按可见 Session 恢复；全局通知不枚举每个 Session 的委托详情。
   useEffect(() => {
-    const open = (event: Event) => {
-      const target = (event as CustomEvent).detail;
-      if (target.sessionId !== sessionId || (target.executor || 'local') !== (activeSession?.execKey || 'local')) return;
-      setKitReceiptTarget(target); setWorkspaceKitsOpen(true);
-    };
-    window.addEventListener(OPEN_KIT_RECEIPT, open);
-    return () => window.removeEventListener(OPEN_KIT_RECEIPT, open);
-  }, [sessionId, activeSession?.execKey]);
+    if (!sessionId || !isVisible || !sessionMetaReady || !activeSession?.execKey) return;
+    let connected = false;
+    return api.onSessionConnectionStatus(sessionId, online => {
+      if (online && !connected) void api.kitDelegationList(sessionId, activeSession.execKey!).catch(() => {});
+      connected = online;
+    });
+  }, [sessionId, activeSession?.execKey, sessionMetaReady, isVisible]);
   useEffect(() => {
     if (!config.workspaceKitsEnabled) setWorkspaceKitsOpen(false);
   }, [config.workspaceKitsEnabled]);
@@ -951,7 +948,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           <>
             <WorkspaceKitsPanel
               sessionId={sessionId}
-              targetRunId={kitReceiptTarget.runId} targetStepId={kitReceiptTarget.stepId}
               open={workspaceKitsOpen}
               onClose={() => setWorkspaceKitsOpen(false)}
             />
@@ -1252,7 +1248,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             onReference={reference => chatInputRef.current?.insertOpinion(reference)} onOpenSession={onOpenSession}
             onStartReview={targets => chatInputRef.current?.startReview(targets, true)} />
           <UserInteractionsPanel key={sessionId} sessionId={sessionId} runtimeKey={`${activeBackendId}:${skipPermissions}`} compact />
-          <KitDelegationStatus sessionId={sessionId} executor={activeSession?.execKey || 'local'} compact />
         </> : undefined}
         onSend={handleUserSend}
         onAbort={chat.abort}
@@ -1319,7 +1314,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           {config.workspaceKitsEnabled && (
             <WorkspaceKitsPanel
               sessionId={sessionId}
-              targetRunId={kitReceiptTarget.runId} targetStepId={kitReceiptTarget.stepId}
               open={workspaceKitsOpen}
               onClose={() => setWorkspaceKitsOpen(false)}
             />

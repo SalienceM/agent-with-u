@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 from .session_collaboration_store import CollaborationError
@@ -10,6 +11,20 @@ from .task_git import canonical_path
 
 
 class ProjectMergeRepair:
+    def _repair_attempt_save(self, scope: Any, operation: str, repair: dict) -> None:
+        if not repair.get('requestId') or not repair.get('startedAt'):
+            return
+        with self._collaboration_store()._connection() as db:
+            db.execute('INSERT OR REPLACE INTO merge_repair_attempts VALUES (?,?,?,?,?,?)',
+                       (scope.owner, scope.executor, operation, repair['requestId'], repair['startedAt'], json.dumps(repair, ensure_ascii=False)))
+
+    def _repair_clock_key(self, scope: Any, operation: str, request: str) -> tuple[str, str, str, str]:
+        return scope.owner, scope.executor, operation, request
+
+    def _repair_elapsed(self, scope: Any, operation: str, repair: dict) -> float | None:
+        clock = getattr(self, '_merge_repair_clocks', {}).get(self._repair_clock_key(scope, operation, repair.get('requestId', '')))
+        return max(0, (time.monotonic() - clock) * 1000) if clock is not None else None
+
     def _merge_repair_jobs(self) -> dict[str, asyncio.Future]:
         if not hasattr(self, '_project_merge_repair_jobs'):
             self._project_merge_repair_jobs: dict[str, asyncio.Future] = {}
@@ -33,17 +48,24 @@ class ProjectMergeRepair:
             return {'status': 'unknown', 'canStart': False, 'notice': '整合详情不可用'}
         activity = self._project_activity(row['integration']['root'])
         owned = self._merge_job_key(scope, row['id']) in self._merge_repair_jobs()
-        if owned:
+        if owned and not repair.get('endedAt'):
             repair.update(status='running', notice='正在处理本次合并；需要你的确认时会显示在这里。')
         elif activity:
             repair.update(status='unknown', notice='运行或退出状态尚未确认，请等待并核对。')
         elif repair.get('status') in {'running', 'unknown'} or row.get('startRequestId') and not repair:
             repair.update(status='needs_attention', notice='原运行已不再活动，结果尚未核对；可核对候选或显式继续处理。')
+        elapsed = self._repair_elapsed(scope, row['id'], repair)
+        if owned and elapsed is not None and not repair.get('endedAt'):
+            repair.update(elapsedMs=elapsed, lastObservedAt=time.time())
+        repair['timingState'] = ('finished' if repair.get('endedAt') and repair.get('durationMs') is not None else
+                                 'live' if owned and elapsed is not None else 'unknown')
         return {**repair, 'status': repair.get('status', 'idle'),
                 'canStart': row['status'] in {'conflict', 'candidate'} and not owned and not activity}
 
-    def _rpc_projectMergeRepairRead(self, session: str, operation: str) -> str:
+    def _rpc_projectMergeRepairRead(self, session: str, operation: str, offset: int = 0) -> str:
         scope, row = self._merge_readable(session, operation)
+        if type(offset) is not int or offset < 0:
+            raise CollaborationError('修复记录分页无效')
         child = self._merge_repair_child(row)
         messages: list[dict] = []
         remaining = 48000
@@ -61,7 +83,11 @@ class ProjectMergeRepair:
         permission = json.loads(self._rpc_workbenchPermissionGet(child.id)) if session == row['sourceSessionId'] else {'status': 'ok'}
         if permission.get('status') != 'ok':
             raise CollaborationError('无法读取当前执行确认计划')
-        return json.dumps({'operationId': operation, 'sessionId': child.id, 'revision': row['revision'],
+        with self._collaboration_store()._connection() as db:
+            attempts = db.execute('SELECT body FROM merge_repair_attempts WHERE owner=? AND executor=? AND operation=? ORDER BY started DESC,request LIMIT 11 OFFSET ?',
+                                  (scope.owner, scope.executor, operation, offset)).fetchall()
+        return json.dumps({'operationId': operation, 'sessionId': child.id, 'revision': row['revision'], 'serverNow': time.time(),
+            'attempts': [json.loads(item[0]) for item in attempts[:10]], 'nextAttemptOffset': offset + 10 if len(attempts) > 10 else None,
             'repair': self._merge_repair_view(scope, row), 'messages': list(reversed(messages)),
             'truncated': clipped or len(child.messages) > len(messages) or remaining <= 0,
             'permission': permission.get('pending')}, ensure_ascii=False)
@@ -76,10 +102,25 @@ class ProjectMergeRepair:
         return json.dumps({'status': 'succeeded'})
 
     async def _merge_repair_finished(self, scope: Any, operation: str, request_id: str, completed: asyncio.Future) -> None:
+        try:
+            await self._merge_repair_settle(scope, operation, request_id, completed)
+        finally:
+            getattr(self, '_merge_repair_clocks', {}).pop(self._repair_clock_key(scope, operation, request_id), None)
+
+    async def _merge_repair_settle(self, scope: Any, operation: str, request_id: str, completed: asyncio.Future) -> None:
         succeeded = not completed.cancelled() and completed.exception() is None and completed.result() is not False
         store = self._collaboration_store()
         row = store.read(scope, 'merge', operation)
         if not row or row.get('startRequestId') != request_id or row['status'] not in {'conflict', 'candidate'}:
+            with store._connection() as db:
+                saved = db.execute('SELECT body FROM merge_repair_attempts WHERE owner=? AND executor=? AND operation=? AND request=?',
+                                   (scope.owner, scope.executor, operation, request_id)).fetchone()
+            if saved:
+                attempt = json.loads(saved[0])
+                if not attempt.get('endedAt'):
+                    elapsed = self._repair_elapsed(scope, operation, attempt)
+                    attempt.update(status='unknown', elapsedMs=elapsed, lastObservedAt=time.time())
+                    self._repair_attempt_save(scope, operation, attempt)
             return
         try:
             self._merge_repair_child(row)
@@ -97,7 +138,16 @@ class ProjectMergeRepair:
             status, notice = 'unknown', str(error)[:500]
         current = store.read(scope, 'merge', operation)
         if current and current.get('startRequestId') == request_id and current['status'] in {'conflict', 'candidate'}:
-            self._merge_update(scope, current, repair={'requestId': request_id, 'status': status, 'notice': notice})
+            repair = {**(current.get('repair') or {}), 'requestId': request_id, 'status': status, 'notice': notice}
+            elapsed = self._repair_elapsed(scope, operation, repair)
+            if status != 'unknown' and elapsed is not None:
+                repair.update(endedAt=time.time(), durationMs=round(elapsed), elapsedMs=round(elapsed), lastObservedAt=time.time())
+                if repair['endedAt'] < repair.get('startedAt', 0):
+                    repair['clockUnreliable'] = True
+            elif elapsed is not None:
+                repair.update(elapsedMs=round(elapsed), lastObservedAt=time.time())
+            self._repair_attempt_save(scope, operation, repair)
+            self._merge_update(scope, current, repair=repair)
 
     def _rpc_projectMergeStart(self, origin: str, operation: str, request_id: str) -> str:
         self._window_guard(origin)
@@ -116,6 +166,7 @@ class ProjectMergeRepair:
         receipt, _ = store.begin_request(scope, request_id, 'mergeStart', intent)
         key = self._merge_job_key(scope, operation)
         try:
+            self._repair_attempt_save(scope, operation, row.get('repair') or {})
             row = self._merge_update(scope, row, startRequestId=request_id,
                 repair={'requestId': request_id, 'status': 'running', 'notice': '修复请求已接收'})
             prompt = ('处理本条合并请求：保留双方成果，解决冲突，执行项目相关验证，并在当前整合工作区提交候选。'
@@ -125,6 +176,10 @@ class ProjectMergeRepair:
                 + '\n冲突路径：' + json.dumps(row['integration']['conflicts'], ensure_ascii=False))
             turn = self._start_chat_turn(json.dumps({'sessionId': child.id, 'content': prompt, 'backendId': child.backend_id}))
             self._merge_repair_jobs()[key] = turn
+            if not hasattr(self, '_merge_repair_clocks'):
+                self._merge_repair_clocks = {}
+            self._merge_repair_clocks[self._repair_clock_key(scope, operation, request_id)] = time.monotonic()
+            repair = {**row['repair'], 'startedAt': time.time(), 'lastObservedAt': time.time()}
 
             def finished(completed: asyncio.Future) -> None:
                 # 注册表的释放回调先执行；后处理独立于窗口和前端是否挂载。
@@ -141,6 +196,8 @@ class ProjectMergeRepair:
                 followup.add_done_callback(settled)
 
             turn.add_done_callback(finished)
+            self._repair_attempt_save(scope, operation, repair)
+            row = self._merge_update(scope, row, repair=repair)
             receipt = store.finish_request(scope, request_id, receipt['revision'], 'succeeded',
                 {'sessionId': child.id, 'notice': '已接收修复；完成后仍须单独确认合并。'})
         except Exception as error:

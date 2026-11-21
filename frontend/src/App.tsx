@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef, useMemo, useReducer } from 'react';
 import { FileTransferCenter } from './components/FileTransferCenter';
+import { NotificationCenter } from './components/NotificationCenter';
 import { useLoopControl } from './hooks/useLoopControl';
 import { mergeSessionRouting } from './utils/sessionRouting';
 import { backendCatalog } from './backendCatalog';
@@ -1796,6 +1797,7 @@ export const App: React.FC = () => {
             </div>
           )}
           <div style={{ flex: 1 }} />
+          <NotificationCenter onOpenSession={id => setSessionInPane(id)} compact={isMobile} />
           <button
             onClick={() => {
               setMoreMenuOpen(false);
