@@ -22,7 +22,7 @@ export const windowMutations = new Set(['sendMessage', 'executeCommand', 'worksp
   'taskWorkspacePlan', 'taskWorkspaceCreate', 'taskWorkspaceStart', 'taskWorkspaceArchive', 'taskWorkspaceCleanup',
   'taskWorkspaceCleanupPlan', 'projectMergePreview', 'projectMergePrepare', 'projectMergeVerify', 'projectMergeApply', 'projectMergeCancel',
   'projectMergeStart',
-  'sessionFavoriteSet', 'sessionPrivacySet', 'updateSessionAppearance', 'sessionRenew',
+  'sessionFavoriteSet', 'sessionPrivacySet', 'updateSessionAppearance', 'sessionRenew', 'sessionBackendHandoffCreate',
   'sessionTrash', 'sessionTrashRestore', 'deleteSession', 'sessionArchiveRestore',
   'terminalCreate', 'terminalInput', 'terminalResize', 'terminalStop', 'languageServiceStart', 'languageServiceRequest', 'languageServiceStop',
   'codexChildControl', 'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit', 'seqtaskRemove', 'seqtaskReorder',

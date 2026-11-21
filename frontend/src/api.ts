@@ -1423,6 +1423,7 @@ class Conn {
   async request(method: string, params: any[], timeoutMs?: number): Promise<any> {
     const strictSession = ['codexChildDetail', 'codexChildControl', 'sessionFavoriteGet', 'sessionFavoriteSet', 'sessionPrivacyGet', 'sessionPrivacySet', 'deleteSession', 'destroySession', 'projectBufferReply', 'syncTransferCommit',
       'sessionRenew', 'sessionRenewStatus', 'sessionHistory', 'sessionNativeLogLocation',
+      'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffCreate', 'sessionBackendHandoffStatus',
       'sessionArchiveRestore', 'sessionArchiveStatus', 'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus',
       'harnessImageCapabilities', 'harnessImageSubmit', 'harnessImageQueue', 'harnessImageStatus', 'composerSubmit', 'composerStatus'].includes(method);
     const deadline = Date.now() + (timeoutMs || 10000), requestEpoch = relayIdentityEpoch, socket = this.ws;
@@ -2697,7 +2698,8 @@ async function sessionHistoryCall(sessionId: string, execKey: string | undefined
   const raw = await callOnStrict(target, method, [sessionId, ...args], 15000);
   if (epoch !== relayIdentityEpoch) throw new Error('用户身份已变化，请返回原身份核对结果');
   const result = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  if (!result?.status) throw Object.assign(new Error('此节点尚不支持保留历史的新会话，请更新节点'), { notSubmitted: true });
+  if (!result?.status) throw Object.assign(new Error(method.startsWith('sessionBackendHandoff')
+    ? '此节点尚不支持 Backend 交接，请更新节点' : '此节点尚不支持保留历史的新会话，请更新节点'), { notSubmitted: true });
   const register = (row: any) => {
     if (!row?.id) throw new Error('新会话回执无效');
     sessionExec.set(row.id, target);
@@ -2712,6 +2714,21 @@ async function sessionHistoryCall(sessionId: string, execKey: string | undefined
 }
 
 export const api = {
+  sessionBackendHandoffPreview(sessionId: string, executor: string) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffPreview');
+  },
+  sessionBackendHandoffGet(sessionId: string, executor: string) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffGet');
+  },
+  sessionBackendHandoffCreate(sessionId: string, executor: string, request: {
+    requestId: string; targetBackendId: string; fingerprint: string; note: string;
+  }) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffCreate',
+      [request.targetBackendId, request.requestId, request.fingerprint, request.note]);
+  },
+  sessionBackendHandoffStatus(sessionId: string, executor: string, requestId: string) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffStatus', [requestId]);
+  },
   async sessionTrashRestore(sessionId: string, revision: number, requestId: string, execKey?: string) {
     const result = await sessionHistoryCall(sessionId, execKey, 'sessionTrashRestore', [revision, requestId]);
     if (result.session) publishTrashSummary(result.session, connByKey(result.session.execKey));

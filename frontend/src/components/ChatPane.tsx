@@ -6,6 +6,7 @@ import { backendCatalog } from '../backendCatalog';
 import { mergeSessionRouting, isSessionMetaReady } from '../utils/sessionRouting';
 import type { CurrentUserProfile, FollowUpCapabilities } from '../api';
 import { MessageBubble } from './MessageBubble';
+import { BackendHandoffNotice } from './BackendHandoff';
 import { ChatInput, type ChatInputHandle } from './ChatInput';
 import { speechPanelHostStyle } from './SpeechDictation';
 import { PermissionGate } from './PermissionGate';
@@ -994,6 +995,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       }}
     >
       <TokenUsageMonitor sessionId={sessionId} placement="floating" />
+      {activeSession?.handoffSourceId && activeSession?.execKey && <BackendHandoffNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
       {activeSession?.relationKind === 'integration' && <MergeSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
       {sessionId && !activeSession?.isTrashed && !activeSession?.isArchived && activeSession?.sessionType !== 'loop' && activeSession?.relationKind !== 'review' &&
         <SessionSchedules key={historyKey} session={sessionId} executor={activeSession?.execKey || 'local'} owner={currentUser.userId} onStop={chat.abort}
@@ -1306,6 +1308,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           reasoningEffort: activeSession?.reasoningEffort,
         }}
         onSessionRuntimeChange={handleSessionRuntimeChange}
+        backendHandoffEnabled={activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review'}
         onRefreshBackends={refreshBackends}
         voiceConversationActive={realtimeVoiceActive}
         realtimeVoice={{

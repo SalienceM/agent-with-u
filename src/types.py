@@ -339,6 +339,8 @@ class Session:
     history_request_id: Optional[str] = None
     history_archive_required: bool = False
     history_archive_completed: bool = False
+    # 跨 Backend 的新会话只接收有界文字交接，不继承原生线程或用量。
+    backend_handoff: dict = field(default_factory=dict)
     # 未识别持久字段仅供原样写回，绝不加入跨节点/UI 投影。
     persisted_extra: dict = field(default_factory=dict, repr=False)
 
@@ -370,6 +372,7 @@ class Session:
             "messages": [m.to_dict() for m in selected_messages],
             "workingDir": self.working_dir,  # ★ Prominent: directory is primary
             "backendId": self.backend_id,
+            "backendHandoff": self.backend_handoff,
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,
@@ -425,6 +428,8 @@ class Session:
             "messageCount": len(self.messages),
             "workingDir": self.working_dir,  # ★ Show directory in sidebar
             "backendId": self.backend_id,
+            "handoffSourceId": self.backend_handoff.get('sourceSessionId'),
+            "handoffSourceTitle": self.backend_handoff.get('sourceTitle'),
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,
