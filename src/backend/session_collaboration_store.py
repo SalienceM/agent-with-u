@@ -67,6 +67,8 @@ class CollaborationStore:
                 digest TEXT NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL,
                 PRIMARY KEY (owner, executor, id))''')
             db.execute('PRAGMA user_version=1')
+            from .notification_store import initialize
+            initialize(db)
             db.execute('''CREATE TABLE IF NOT EXISTS project_gates (
                 executor TEXT NOT NULL, root TEXT NOT NULL, body TEXT NOT NULL,
                 PRIMARY KEY (executor, root))''')
@@ -135,6 +137,15 @@ class CollaborationStore:
                 raise CollaborationError('协作记录已变化，请重新读取')
             db.execute('INSERT OR REPLACE INTO records VALUES (?,?,?,?,?,?,?,?)',
                        (*keys, result['revision'], result['updatedAt'], encoded, canonical(summary)))
+            from .notification_store import project_record, upsert
+            notification = project_record(kind, result)
+            changed = upsert(db, scope, notification, result['revision']) if notification else False
+        if changed and getattr(self, 'notification_callback', None):
+            try:
+                self.notification_callback(scope)
+            except Exception:
+                import logging
+                logging.exception('业务记录已保存，通知推送失败')
         return result
 
     def list(self, scope: CollaborationScope, kind: str, *, session_id: str = '',

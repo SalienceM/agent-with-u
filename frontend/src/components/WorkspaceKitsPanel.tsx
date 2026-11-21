@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { api, getCurrentUserProfile, onExecStatus, onCurrentUserChanged, kitUpdateScope } from '../api';
+import { api, getCurrentUserProfile, getSessionExecKey, onExecStatus, onCurrentUserChanged, kitUpdateScope } from '../api';
 import { KitLocalUpdateCard } from './KitLocalUpdateCard';
 import { KitSshConnection } from './KitSshConnection';
 import { isLocalUpdateCapability } from '../types/workspaceKits';
@@ -24,6 +24,8 @@ interface Props {
   onClose: () => void;
   targetRunId?: string;
   targetStepId?: string;
+  executor?: string;
+  autoClaimClient?: boolean;
 }
 
 type Draft = Omit<WorkspaceKit, 'id' | 'lastRunId' | 'createdAt' | 'updatedAt'> & { id?: string };
@@ -261,7 +263,7 @@ const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ fontSize: 11, color: 'var(--theme-text-muted)', marginBottom: 5 }}>{children}</div>
 );
 
-export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, targetRunId, targetStepId }) => {
+export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, targetRunId, targetStepId, executor, autoClaimClient = true }) => {
   const [scope, setScope] = useState(() => kitUpdateScope(sessionId));
   const liveScope = useRef(scope);
   liveScope.current = kitUpdateScope(sessionId);
@@ -272,6 +274,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
     return () => { liveScope.current = ''; offUser(); offExecutor(); };
   }, [sessionId]);
   const [state, setState] = useState<WorkspaceKitState>({ ...EMPTY_STATE, sessionId });
+  const [stateLoaded, setStateLoaded] = useState(false), [stateReload, setStateReload] = useState(0);
   const [selectedId, setSelectedId] = useState('');
   const [detailOpen, setDetailOpen] = useState(false);
   const [optimizerKitId, setOptimizerKitId] = useState('');
@@ -314,16 +317,17 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
 
   useEffect(() => {
     let cancelled = false;
-    if (open) {
+    if (open && (!executor || getSessionExecKey(sessionId) === executor)) {
       api.kitGetState(sessionId).then((result) => {
-        if (cancelled || result.status !== 'ok') {
+        if (cancelled || liveScope.current !== scope || result.status !== 'ok') {
           if (!cancelled && result.message) setNotice({ kind: 'error', text: result.message });
           return;
         }
         const next = result as WorkspaceKitState & { status: string };
         setState(normalizeKitState(sessionId, next));
+        setStateLoaded(true);
         setSelectedId((current) => current || next.kits?.[0]?.id || '');
-      });
+      }).catch(error => { if (!cancelled && liveScope.current === scope) setNotice({ kind: 'error', text: String(error) }); });
     }
     // 即便面板被收起也保留轻量状态订阅：客户端命令可能仍在执行，另一个
     // 窗口发出的停止必须能抵达真正持有本地进程的桌面端。
@@ -334,16 +338,17 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
           void api.kitClientLocalCommandCancel(runId).catch(() => {});
         }
       }
-      if (next.sessionId !== sessionId) return;
+      if (next.sessionId !== sessionId || (executor && getSessionExecKey(sessionId) !== executor)) return;
       setState(normalizeKitState(sessionId, next));
+      setStateLoaded(true);
       setSelectedId((current) => current || next.kits[0]?.id || '');
     });
     return () => { cancelled = true; off(); };
-  }, [open, sessionId, scope]);
+  }, [open, sessionId, scope, executor, stateReload]);
 
   useEffect(() => {
     let cancelled = false;
-    if (open) {
+    if (open && !targetRunId && (!executor || getSessionExecKey(sessionId) === executor)) {
       void api.kitGenerationGet(sessionId).then((result) => {
         if (cancelled) return;
         if (result.status === 'ok') {
@@ -362,6 +367,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
 
   useEffect(() => {
     setState({ ...EMPTY_STATE, sessionId });
+    setStateLoaded(false);
     setSelectedId('');
     setDetailOpen(false);
     setOptimizerKitId('');
@@ -385,7 +391,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
   }, [open, state.runs, generationJob?.status]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !autoClaimClient || (executor && getSessionExecKey(sessionId) !== executor)) return;
     const waitingKeys = new Set<string>();
     for (const run of state.runs) {
       if (run.status !== 'waiting_client') continue;
@@ -470,7 +476,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
     for (const key of clientClaims.current) {
       if (!waitingKeys.has(key)) clientClaims.current.delete(key);
     }
-  }, [open, sessionId, state.runs]);
+  }, [open, sessionId, state.runs, executor, autoClaimClient]);
 
   useEffect(() => {
     // 停止可能由另一个窗口发起。权威状态一旦结束，真正执行客户端命令的
@@ -483,10 +489,12 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
     }
   }, [sessionId, state.runs]);
 
-  const selected = state.kits.find((kit) => kit.id === selectedId);
+  const targetRun = targetRunId ? state.runs.find(run => run.id === targetRunId) : undefined;
+  const selected = state.kits.find((kit) => kit.id === (targetRun ? targetRun.canonicalKitId || targetRun.kitId : selectedId));
+  const listedKits = targetRunId ? state.kits.filter(kit => kit.id === selected?.id) : state.kits;
   const optimizerKit = state.kits.find((kit) => kit.id === optimizerKitId);
-  const lastRun = state.runs.find(run => run.id === targetRunId && (run.canonicalKitId || run.kitId) === selectedId)
-    || (selected ? lastRunOf(state, selected) : undefined);
+  const lastRun = targetRunId ? targetRun
+    : (selected ? lastRunOf(state, selected) : undefined);
   useEffect(() => {
     if (!open || !targetRunId) return;
     const run = state.runs.find(item => item.id === targetRunId);
@@ -498,8 +506,8 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
     return () => clearTimeout(timer);
   }, [open, targetRunId, targetStepId, state.runs]);
   const selectedRuns = useMemo(
-    () => state.runs.filter((run) => (run.canonicalKitId || run.kitId) === selectedId).slice(-12).reverse(),
-    [state.runs, selectedId],
+    () => state.runs.filter((run) => (run.canonicalKitId || run.kitId) === selected?.id).slice(-12).reverse(),
+    [state.runs, selected?.id],
   );
 
   useEffect(() => {
@@ -532,6 +540,11 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
   };
 
   if (!open) return null;
+  if (executor && getSessionExecKey(sessionId) !== executor) return <div role="alert">原执行节点已变化，无法操作此运行。<button onClick={onClose}>关闭</button></div>;
+  if (targetRunId && (!stateLoaded || !lastRun)) return <div style={overlayStyle}><section role="dialog" aria-label="Kit 运行" style={{ ...panelStyle, padding: 20 }}>
+    <strong>Kit 运行</strong><p role="status">{notice?.text || (stateLoaded ? '原运行记录已不可用。' : '正在读取原运行…')}</p>
+    <div style={{ display: 'flex', gap: 10 }}><button style={secondaryButton} onClick={() => setStateReload(value => value + 1)}>重试读取</button><button style={secondaryButton} onClick={onClose}>关闭</button></div>
+  </section></div>;
 
   const saveDraft = async () => {
     if (!draft) return;
@@ -771,6 +784,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
             background: notice.kind === 'error' ? 'rgba(248,81,73,.08)' : 'rgba(63,185,80,.08)',
           }}>{notice.text}</div>
         )}
+        {targetStepId && lastRun && !lastRun.steps?.some(step => step.id === targetStepId) && <p role="status" style={{ padding: 12 }}>原步骤已变化，请核对当前运行。</p>}
 
         {generationJob && generationJob.id !== dismissedGenerationJobId && (
           <div style={{
@@ -829,7 +843,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
               <div style={emptyMainStyle}>暂无配件。创建一个，把重复工作变成可验收的一键组件。</div>
             ) : (
               <div style={compactKitGrid}>
-                {state.kits.map((kit) => {
+                {listedKits.map((kit) => {
                   const run = lastRunOf(state, kit);
                   const meta = run ? statusMeta[run.status] : null;
                   const running = isActiveRun(run);
@@ -916,7 +930,7 @@ export const WorkspaceKitsPanel: React.FC<Props> = ({ sessionId, open, onClose, 
                   暂无配件。创建一个，把重复工作变成可验收的标准组件。
                 </div>
               )}
-              {state.kits.map((kit) => {
+              {listedKits.map((kit) => {
                 const run = lastRunOf(state, kit);
                 const meta = run ? statusMeta[run.status] : null;
                 return (

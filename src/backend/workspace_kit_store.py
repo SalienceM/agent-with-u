@@ -585,6 +585,8 @@ class KitRun:
     started_at: Optional[float] = None
     ended_at: Optional[float] = None
     created_at: float = field(default_factory=_now)
+    notification_revision: int = 0
+    notification_signature: str = ''
 
     def to_dict(self) -> dict:
         return {
@@ -611,6 +613,8 @@ class KitRun:
             "startedAt": self.started_at,
             "endedAt": self.ended_at,
             "createdAt": self.created_at,
+            "notificationRevision": self.notification_revision,
+            "notificationSignature": self.notification_signature,
         }
 
     @classmethod
@@ -656,6 +660,8 @@ class KitRun:
             started_at=data.get("startedAt"),
             ended_at=data.get("endedAt"),
             created_at=float(data.get("createdAt") or _now()),
+            notification_revision=max(0, int(data.get("notificationRevision") or 0)),
+            notification_signature=str(data.get("notificationSignature") or ''),
         )
 
 
@@ -963,6 +969,12 @@ class WorkspaceKitStore:
 
     def _save(self, state: WorkspaceKitState, *, durable: bool) -> None:
         with self._lock:
+            for run in state.runs:
+                step = run.steps[run.current_step] if 0 <= run.current_step < len(run.steps) else None
+                signature = json.dumps([run.status, run.current_step, step.id if step else '', step.status if step else ''])
+                if signature != run.notification_signature:
+                    run.notification_revision += 1
+                    run.notification_signature = signature
             state.updated_at = _now()
             state.compact()
             target = self._path(state.session_id)

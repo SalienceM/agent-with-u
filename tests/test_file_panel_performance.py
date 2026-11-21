@@ -135,6 +135,9 @@ class FilePanelConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         self.bridge._rpc_loadSessionMeta = lambda: 'meta'
         self.bridge._rpc_loadSession = lambda: 'content'
         self.bridge._rpc_listSessions = lambda: 'sessions'
+        self.bridge._rpc_sessionTrashStatus = lambda: 'trash'
+        self.bridge._rpc_notificationCapabilities = lambda: 'capabilities'
+        self.bridge._rpc_notificationList = lambda: 'notifications'
         write = Mock(return_value='saved')
         self.bridge._rpc_testWrite = write
         def send(number, method):
@@ -143,10 +146,12 @@ class FilePanelConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             send(1, 'releaseScan')
             await asyncio.wait_for(started.wait(), .5)
             send(2, 'testWrite')
-            for number, method in enumerate(('sessionWorkbenchCapabilities', 'loadSessionMeta', 'listSessions', 'loadSession', 'ping'), 3):
+            methods = ('sessionWorkbenchCapabilities', 'loadSessionMeta', 'listSessions', 'loadSession', 'ping',
+                       'sessionTrashStatus', 'notificationCapabilities', 'notificationList')
+            for number, method in enumerate(methods, 3):
                 send(number, method)
-            results = [await asyncio.wait_for(replies.get(), .5) for _ in range(5)]
-            self.assertEqual({row['id'] for row in results}, set(range(3, 8)))
+            results = [await asyncio.wait_for(replies.get(), .5) for _ in methods]
+            self.assertEqual({row['id'] for row in results}, set(range(3, 3 + len(methods))))
             self.assertEqual(next(row['result'] for row in results if row['id'] == 3), ['alice', 'view'])
             write.assert_not_called()
             finish.set()

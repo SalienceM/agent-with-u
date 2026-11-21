@@ -2411,6 +2411,26 @@ bounded stream text, original-ID approvals and native questions within the origi
 with no chat auto-continue or automatic model call. Only the origin gets interactive controls;
 legacy nodes keep their recovery entry. Stream deltas do not repeat Git inspection. Hidden views
 unsubscribe; reopening or reconnecting only reads. Advanced integration history remains available.
+`NotificationCenter` lives once in the application topbar, outside ChatPane/LOOP/engine lifetimes.
+Its `useNotifications` controller reads node-level summaries with at most two concurrent requests,
+coalesces invalidations and restores from the executor; it never polls all Sessions or mounts logs
+in the background. `notification_store.py` adds owner/executor-scoped SQLite projections and
+attention/seen revisions. Read is not resolved or authorized. Merge/interaction projections share
+their source transaction; Kit projections follow a successful JSON save and use persisted semantic
+versions. Progress-only saves skip notification I/O. Recovery pages records and changed Kit files
+in batches of 20, persists checkpoints, marks missing sources unavailable and lost native waits
+interrupted/unknown. Incomplete coverage is visible and explicit refresh can reconcile it.
+Targets retain exact origin/operation/run/step/interaction/request IDs. The global host checks
+Session metadata on the original executor before opening the original UI; Kit notification views
+disable automatic client-step claiming. Viewing, marking read, old preferences and receipt links
+do not grant permissions or replay writes. Existing merge confirmations remain independent.
+Repair attempts persist real start/end/duration fields and paged history by request ID. Use the
+owned monotonic clock through candidate verification, never merge updatedAt or UI mount time.
+Unknown exit has no fabricated end; legacy timing stays missing. `RepairElapsed` ticks locally
+only for a visible verified-live snapshot and freezes on disconnect/completion. `RepairLog`
+keeps opaque black/green, independent bottom-follow, reading anchors and a return-to-latest action.
+Notification tests use temporary sources/fake APIs and blocked production connections; screenshots
+under `.qa/engine-browser/notification-*` are isolated fixtures, not production acceptance.
 Diagnostics distinguish source/target/integration disk paths, index/worktree/untracked state,
 unsaved buffers, activity and unknown details. Buffer paths are bounded and capability-gated;
 other owners' buffer paths remain hidden. File navigation revalidates the executor and workspace.

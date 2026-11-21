@@ -5,7 +5,7 @@ async function mount(page: Page, width = 1200, dark = false, fixedTarget = false
   await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
+    if (url.origin !== test.info().project.use.baseURL) return route.abort();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<div id="root"></div><script>window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script>' });
     return route.continue();
   });

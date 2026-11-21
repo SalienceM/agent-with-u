@@ -30,8 +30,10 @@ export interface ProjectMerge {
   workflow?: MergeWorkflow;
 }
 
-export interface MergeRepairState { status: 'idle' | 'running' | 'unknown' | 'needs_attention' | 'failed' | 'ready'; requestId?: string; notice?: string; canStart?: boolean }
+export interface MergeRepairState { status: 'idle' | 'running' | 'unknown' | 'needs_attention' | 'failed' | 'ready'; requestId?: string; notice?: string; canStart?: boolean;
+  startedAt?: number; endedAt?: number; durationMs?: number; elapsedMs?: number; lastObservedAt?: number; clockUnreliable?: boolean; timingState?: 'live' | 'finished' | 'unknown' }
 export interface MergeRepairSnapshot { operationId: string; sessionId: string; revision: number; repair: MergeRepairState;
+  serverNow?: number; attempts?: MergeRepairState[]; nextAttemptOffset?: number | null;
   messages: Array<{ id: string; role: string; content: string }>; truncated: boolean;
   permission: import('../components/PermissionGate').PermissionRequestData | null }
 

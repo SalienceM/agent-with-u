@@ -2,6 +2,7 @@ import { useSessionVisibility } from './hooks/useSessionVisibility';
 import { canShowSession, canNotifySession, sessionVisibility, projectSessionNavigation, showPrivateSessions } from './utils/sessionVisibility';
 import React, { useState, useCallback, useEffect, useRef, useMemo, useReducer } from 'react';
 import { FileTransferCenter } from './components/FileTransferCenter';
+import { NotificationCenter } from './components/NotificationCenter';
 import { useLoopControl } from './hooks/useLoopControl';
 import { mergeSessionRouting } from './utils/sessionRouting';
 import { backendCatalog } from './backendCatalog';
@@ -223,7 +224,7 @@ export const App: React.FC = () => {
     || (activeSessionMeta?.id === id ? activeSessionMeta : null);
   const visibleNavigation = projectSessionNavigation(workbench, paneSessions, sessionMeta, revealPrivate, suppressedSessions);
   const visiblePanes = visibleNavigation.panes;
-  const visibleSessions = sessions.filter(row => !row.isTrashed && canShowSession(row, revealPrivate));
+  const visibleSessions = useMemo(() => sessions.filter(row => !row.isTrashed && canShowSession(row, revealPrivate)), [sessions, revealPrivate]);
   const activeSessionId = visiblePanes[focusedPaneIdx] ?? null;
   const activeSession = activeSessionId ? sessionMeta(activeSessionId) : null;
   useEffect(() => {
@@ -1856,6 +1857,7 @@ export const App: React.FC = () => {
             </div>
           )}
           <div style={{ flex: 1 }} />
+          <NotificationCenter visibleSessions={visibleSessions} onOpenSession={id => setSessionInPane(id)} compact={isMobile} />
           <button
             onClick={() => {
               setMoreMenuOpen(false);

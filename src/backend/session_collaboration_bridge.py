@@ -17,9 +17,10 @@ from .project_transfers import ProjectTransfers
 from .project_write_gate import ProjectWriteGate
 from .project_merges import ProjectMerges
 from .session_schedule_bridge import SessionScheduleBridge
+from .notification_bridge import NotificationBridge
 
 
-class SessionCollaborationBridge(SessionScheduleBridge, KitDelegationFeedback, ComposerSubmissionBridge, FollowupSuggestions, SessionRoles, RoleReviews, TaskWorkspaces, ProjectTransfers, ProjectWriteGate, ProjectMerges):
+class SessionCollaborationBridge(NotificationBridge, SessionScheduleBridge, KitDelegationFeedback, ComposerSubmissionBridge, FollowupSuggestions, SessionRoles, RoleReviews, TaskWorkspaces, ProjectTransfers, ProjectWriteGate, ProjectMerges):
     def _declare_interaction_client(self, version: Any) -> None:
         # 这里只声明呈现能力，不授予任何执行权限；断开时由 transport 删除 meta。
         client = self._current_request_client()
@@ -65,14 +66,17 @@ class SessionCollaborationBridge(SessionScheduleBridge, KitDelegationFeedback, C
         return await self._user_interactions().ask(self._collaboration_scope(session.id), request,
                                                   skip=session.skip_permissions or session.id in getattr(self, '_skip_rest_sessions', set()))
 
-    async def _rpc_userInteractionList(self, session_id: str, client_version: int = 0) -> str:
+    async def _rpc_userInteractionList(self, session_id: str, client_version: int = 0, interaction_id: str = '') -> str:
         scope = self._collaboration_scope(session_id)
         self._declare_interaction_client(client_version)
         registry = self._user_interactions()
-        listing = await asyncio.to_thread(self._collaboration_store().list, scope, 'interaction', session_id=session_id, limit=30)
+        listing = ({'items': [{'id': interaction_id}]} if interaction_id else
+                   await asyncio.to_thread(self._collaboration_store().list, scope, 'interaction', session_id=session_id, limit=30))
         rows = []
         for item in listing['items']:
             row = await asyncio.to_thread(self._collaboration_store().read, scope, 'interaction', item['id'])
+            if row and row.get('sessionId') != session_id:
+                raise PermissionError('原交互不属于此 Session')
             if row and row.get('status') in {'pending', 'responding'} and row['id'] not in registry.pending and row['id'] not in registry.registering and row['id'] not in registry.delivering:
                 row = {**row, 'status': 'interrupted' if row['status'] == 'pending' else 'unknown',
                        'notice': '原生等待已不可恢复，请核对原运行；没有重发答案。'}
@@ -112,6 +116,7 @@ class SessionCollaborationBridge(SessionScheduleBridge, KitDelegationFeedback, C
         store = getattr(self, '_session_collaboration_store', None)
         if store is None:
             store = self._session_collaboration_store = CollaborationStore()
+        self._notification_attach(store)
         return store
 
     def _collaboration_session(self, session_id: str) -> Any:
