@@ -1615,6 +1615,20 @@ export const App: React.FC = () => {
             transition-duration: 0.01ms !important;
             scroll-behavior: auto !important;
           }
+          /* 小型运行指示持续反馈；减少动态时，状态灯只改变亮度。 */
+          .app-root .awu-status-spin {
+            animation-duration: 2s !important;
+            animation-iteration-count: infinite !important;
+          }
+          .app-root .awu-status-pulse, .app-root .awu-pending-dot, .app-root .session-streaming-item::before {
+            animation-name: awu-status-brightness !important;
+            animation-duration: 2.4s !important;
+            animation-iteration-count: infinite !important;
+          }
+          @keyframes awu-status-brightness {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .55; }
+          }
         }
         @keyframes dialogSlideIn {
           from { opacity: 0; transform: translateY(8px) scale(.985); }

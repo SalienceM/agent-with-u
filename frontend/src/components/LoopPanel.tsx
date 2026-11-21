@@ -1260,7 +1260,7 @@ const FlowChip: React.FC<{
       <button type="button" onClick={onSelect} aria-label={`查看 ${title} 阶段`} data-stage-status={status}
         style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, padding: '12px 10px', border: 0, borderRadius: 10, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        <span style={{ width: 7, height: 7, borderRadius: '50%', background: col, flexShrink: 0,
+        <span className={pulse ? 'awu-status-pulse' : undefined} style={{ width: 7, height: 7, borderRadius: '50%', background: col, flexShrink: 0,
           animation: pulse ? 'awu-loop-pulse 1.2s infinite' : 'none' }} />
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--theme-text)' }}>{title}</span>
         </span>
@@ -1277,7 +1277,7 @@ const FlowChip: React.FC<{
               <button type="button" key={s.index} title={s.desc} aria-label={`查看步骤 ${s.index}：${s.desc}`}
                 onClick={() => onSelectStep ? onSelectStep(s.index) : onSelect?.()}
                 style={{ display: 'flex', alignItems: 'center', gap: 4, maxWidth: 200, padding: '4px 0', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: sc, flexShrink: 0,
+                <span className={s.status === 'running' && liveSteps ? 'awu-status-pulse' : undefined} style={{ width: 6, height: 6, borderRadius: '50%', background: sc, flexShrink: 0,
                   animation: s.status === 'running' && liveSteps ? 'awu-loop-pulse 1.2s infinite' : 'none' }} />
                 <span style={{ fontSize: 10, color: 'var(--theme-text-muted)' }}>
                   {s.mode === 'concurrent' && s.access === 'read' ? '∥' : '→'}{s.index}
@@ -1325,7 +1325,7 @@ const StepRow: React.FC<{ step: LoopStep; live?: string; expanded?: boolean }> =
         onClick={() => (canExpand ? setOpen(!open) : undefined)}
         style={{ display: 'flex', width: '100%', textAlign: 'left', padding: '4px 0', border: 0, background: 'transparent', alignItems: 'baseline', gap: 6, cursor: 'pointer' }}
       >
-        <span style={{ color: STEP_COLOR[step.status] || 'var(--theme-text-muted)', fontSize: 13,
+        <span className={step.status === 'running' ? 'awu-status-pulse' : undefined} style={{ color: STEP_COLOR[step.status] || 'var(--theme-text-muted)', fontSize: 13,
           animation: step.status === 'running' ? 'awu-loop-pulse 1.2s infinite' : 'none' }}>
           {STEP_ICON[step.status] || '○'}
         </span>
@@ -1671,7 +1671,7 @@ const Live: React.FC<{ text: string }> = ({ text }) => (
     whiteSpace: 'pre-wrap', fontSize: 12.5, lineHeight: 1.5, fontFamily: 'monospace',
     color: 'var(--theme-text-muted)', maxHeight: 200, overflow: 'auto',
     background: 'var(--theme-code-bg)', borderRadius: 6, padding: 8,
-  }}>{text}<span style={{ animation: 'awu-loop-pulse 1s infinite' }}>▋</span></div>
+  }}>{text}<span className="awu-status-pulse" style={{ animation: 'awu-loop-pulse 1s infinite' }}>▋</span></div>
 );
 
 // 只读正文共用样式与解析；不再嵌套两个 .md-content。
@@ -1682,7 +1682,7 @@ const Md: React.FC<{ text: string }> = ({ text }) => (
 // ══ small bits ════════════════════════════════════════════════
 const StatusDot: React.FC<{ status: string }> = ({ status }) => {
   const c = status === 'done' ? '#2da44e' : status === 'running' ? '#0969da' : status === 'error' ? '#f87171' : '#bf8700';
-  return <span style={{ width: 8, height: 8, borderRadius: '50%', background: c, animation: status === 'running' ? 'awu-loop-pulse 1.2s infinite' : 'none' }} />;
+  return <span className={status === 'running' ? 'awu-status-pulse' : undefined} style={{ width: 8, height: 8, borderRadius: '50%', background: c, animation: status === 'running' ? 'awu-loop-pulse 1.2s infinite' : 'none' }} />;
 };
 
 // ══ styles ════════════════════════════════════════════════════

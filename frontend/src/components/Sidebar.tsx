@@ -1145,7 +1145,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     onClick={event => { event.stopPropagation(); setBranchDialog({ session: { ...s, mergeLink: attention.link }, action: 'merge' }); }}>⇄ {attention.label}{attention.count > 1 ? ` · ${attention.count}` : ''}</button>}
                   {s.relationKind === 'integration' && <span style={{ fontSize: 10 }}>{s.mergeLink ? '处理空间' : '整合空间（待关联）'}</span>}
                   {isRunning && (
-                    <span style={{
+                    <span className="awu-status-pulse" role="img" aria-label="会话运行中" style={{
                       ...runningDotStyle,
                       animation: 'awuSidebarRunningPulse 1.5s ease-in-out infinite',
                       willChange: 'transform, opacity',

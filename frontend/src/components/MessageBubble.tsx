@@ -249,7 +249,7 @@ const ThinkingBlock: React.FC<{ content: string; isThinking?: boolean }> = memo(
             {content.length > 100 ? '…' : ''}
           </span>
         )}
-        {isThinking && <span style={spinnerStyle} />}
+        {isThinking && <span className="awu-status-spin" style={spinnerStyle} />}
       </div>
       {expanded && (
         <div style={sectionBody}>
@@ -445,7 +445,7 @@ const SubagentCard: React.FC<{
           color: 'var(--theme-text-muted, #656d76)',
           display: 'flex', alignItems: 'center', gap: 4,
         }}>
-          <span style={{
+          <span className="awu-status-pulse" style={{
             display: 'inline-block', width: 6, height: 6, borderRadius: '50%',
             background: accent, animation: 'cursorGlow 1s ease-in-out infinite',
           }} />
@@ -617,7 +617,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
   if (codex) {
     const heading = <><strong>{codex.name}</strong>{' · '}
       <span style={{ color: codex.color }}>{codex.label}</span>
-      {codex.running && <span style={spinnerStyle} />}</>;
+      {codex.running && <span className="awu-status-spin" style={spinnerStyle} />}</>;
     if (codex.child && onAgent) return <button type="button" aria-haspopup="dialog" onClick={() => onAgent(codex)}
       style={{ ...sectionBox, ...sectionHeader, width: '100%', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
       {heading}<span style={{ marginLeft: 'auto' }}>查看活动 ›</span></button>;
@@ -691,7 +691,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
             <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{tc.name}</span>
           </>
         )}
-        {isRunning && <span style={spinnerStyle} />}
+        {isRunning && <span className="awu-status-spin" style={spinnerStyle} />}
         <span
           style={{
             marginLeft: 'auto',
@@ -1900,6 +1900,7 @@ function MessageBubbleInner({
         {/* 流式光标 */}
         {message.streaming && (
           <span
+            className="awu-status-pulse"
             style={{
               display: 'inline-block',
               width: 2,
@@ -2095,8 +2096,8 @@ const spinnerStyle: React.CSSProperties = {
   display: 'inline-block',
   width: 12,
   height: 12,
-  border: '2px solid rgba(255,255,255,0.15)',
-  borderTopColor: 'rgba(255,255,255,0.75)',
+  border: '2px solid var(--theme-border, #8b949e55)',
+  borderTopColor: 'var(--theme-accent, #58a6ff)',
   borderRadius: '50%',
   animation: 'spin 0.7s linear infinite',
   marginLeft: 6,

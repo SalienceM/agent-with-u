@@ -1950,7 +1950,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             background: 'rgba(34,197,94,0.1)',
             border: '1px solid rgba(34,197,94,0.2)',
           }}>
-            <div style={{
+            <div className="awu-status-pulse" style={{
               width: 6,
               height: 6,
               borderRadius: '50%',

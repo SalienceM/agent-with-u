@@ -99,7 +99,7 @@ function feedbackToneStyle(tone: FeedbackTone): React.CSSProperties {
 
 const sleep = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-const BusySpinner: React.FC = () => <span aria-hidden="true" style={spinnerStyle} />;
+const BusySpinner: React.FC = () => <span className="awu-status-spin" aria-hidden="true" style={spinnerStyle} />;
 
 function feedbackForStatus(status: NodeUpdateStatus): ActionFeedback {
   if (status.phase === 'available') {

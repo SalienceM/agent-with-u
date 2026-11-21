@@ -1026,7 +1026,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             >
               {chat.isLoadingSession ? (
                 <>
-                  <div style={{
+                  <div className="awu-status-spin" style={{
                     width: 24, height: 24,
                     border: '2px solid var(--theme-border, rgba(255,255,255,0.15))',
                     borderTopColor: 'var(--theme-accent, #58a6ff)',
@@ -1062,7 +1062,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 color: 'var(--theme-text-muted, #8c959f)',
               }}
             >
-              <span style={{
+              <span className="awu-status-spin" style={{
                 width: 12, height: 12,
                 border: '2px solid var(--theme-border, rgba(255,255,255,0.15))',
                 borderTopColor: 'var(--theme-accent, #58a6ff)',

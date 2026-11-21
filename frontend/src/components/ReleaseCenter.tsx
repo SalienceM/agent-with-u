@@ -515,7 +515,7 @@ export const ReleaseCenter: React.FC<Props> = ({ onClose, initialExecKey = '' })
                 <span style={{ color: 'var(--theme-text-muted)' }}>{activeJob.progress || 0}%</span>
               </div>
               <div style={progressTrackStyle}>
-                <div style={{
+                <div className={activeIndeterminate ? 'awu-status-pulse' : undefined} style={{
                   ...progressFillStyle,
                   width: activeIndeterminate ? '28%' : `${Math.max(2, activeJob.progress || 0)}%`,
                   animation: activeIndeterminate ? 'awu-release-indeterminate 1.1s ease-in-out infinite' : undefined,
