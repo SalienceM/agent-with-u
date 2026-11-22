@@ -805,13 +805,14 @@ from .harness_image_bridge import HarnessImageBridge
 from .aside_bridge import AsideInspectionBridge
 from .session_collaboration_bridge import SessionCollaborationBridge
 from .session_history import SessionHistoryBridge
+from .backend_handoff import BackendHandoffBridge, render_handoff
 from .kit_ssh_connections import KitSshConnectionsBridge
 from .loop_control_persistence import OrderedLoopWrites
 from .loop_milestones import (MILESTONE_INSTRUCTIONS, register_plan, review_milestones,
                               milestone_progress, inherit_plan)
 
 
-class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
+class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
     """WebSocket bridge，业务逻辑与 Bridge（Qt）完全相同，去掉 Qt 依赖。"""
 
     def __init__(self, cli_path: Optional[str] = None, auth_guard: Optional["AuthGuard"] = None):
@@ -2225,6 +2226,7 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
                 'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus', 'deleteSession', 'destroySession',
                 'loadSession', 'loadSessionMeta', 'loadSessionMessages', 'getSessionTokenUsage', 'getSessionRunState',
                 'sessionHistory', 'sessionNativeLogLocation', 'sessionRenew', 'sessionRenewStatus', 'sessionArchiveRestore', 'sessionArchiveStatus',
+                'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffStatus',
                 'sessionFavoriteGet', 'sessionPrivacyGet', 'loopGetState', 'loopGetRecord', 'kitGetState',
                 'workbenchWindow', 'sessionWorkbenchCapabilities', 'loopControlGet', 'listSessionSkillCommands',
                 'kitGenerationGet', 'seqtaskGet', 'chatExtrasGet', 'chatAsideList', 'loopAsideList',
@@ -4044,6 +4046,9 @@ class BridgeWS(KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborati
 
         if session_id:
             self._check_chat_turn_allowed(session_id)
+            selected = self._active_sessions.get(session_id) or self._session_store.load(session_id)
+            if selected and payload.get('backendId') and payload['backendId'] != selected.backend_id:
+                raise ValueError('Backend 与当前会话不一致，请刷新；跨 Backend 请使用“交接到其他 Backend”创建新会话')
             self._invalidate_followup(session_id)
             reservations = getattr(self, "_seq_dispatch_reservations", None)
             if reservations is not None:
@@ -17728,15 +17733,7 @@ except urllib.error.URLError as e:
                 self._active_sessions[session_id] = session
 
             if backend_id and backend_id != session.backend_id:
-                session.backend_id = backend_id
-                session.agent_session_id = None
-                session.codex_connection_mode = None
-                session.codex_remote_host = None
-                session.codex_thread_attached = False
-                self._emit_session_updated({
-                    "type": "token_usage_updated", "sessionId": session.id,
-                    "tokenUsage": usage_summary(ensure_session_ledger(session)),
-                })
+                raise ValueError('Backend 与会话绑定不一致；请通过跨 Backend 交接创建新会话')
 
             session.auto_continue = auto_continue
             # 冻结本轮运行参数。用户可在生成过程中安排下一轮切模，但不能让当前
@@ -17914,6 +17911,10 @@ except urllib.error.URLError as e:
             constraints = self._compose_constraints(
                 session, include_skill_hints=not poe_chat_only,
             )
+            if session.backend_handoff:
+                # 每个 Backend 都经过实际模型输入边界；DSH 不消费 messages 历史。
+                # Codex/Qwen 在首次原生线程中注入，API 和 DSH 继续遵循各自的系统提示协议。
+                constraints = '\n\n'.join(part for part in (constraints, render_handoff(session.backend_handoff)) if part)
             if skill_call:
                 constraints = "\n\n---\n\n".join(part for part in (constraints, skill_call[1]) if part)
                 from .loop_environment_workflow import workflow_choices

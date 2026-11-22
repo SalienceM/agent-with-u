@@ -20,6 +20,7 @@ import { ComposerSubmissionStatus } from './ComposerSubmissionStatus';
 import { RoleLibrary } from './RoleLibrary';
 import { WorkflowButton, WorkflowIcon, WorkflowPopover, WorkflowOverflowContext } from './WorkflowControls';
 import { SessionHistory } from './SessionHistory';
+import { BackendHandoffDialog } from './BackendHandoff';
 import { imageReceiptLabel, type ChatSendResult, type ImageDraftContext } from '../utils/harnessImageSubmission';
 import { handoffParticipants, handoffScope } from '../utils/workbenchHandoffState';
 import { isSkillCommand, slashQuery, skillInvocation, suggestedSlashCommand, type SkillInvocation, type SkillCommand } from '../utils/skillCommands';
@@ -189,6 +190,7 @@ interface Props {
   execMode?: 'local' | 'relay';
   sessionRuntime?: ModelRuntime;
   onSessionRuntimeChange?: (runtime: ModelRuntime) => Promise<{ status: string; message?: string }>;
+  backendHandoffEnabled?: boolean;
   onRefreshBackends?: () => void;
   // 自动实时语音对话占用麦克风/STT 时，关闭这里的单次听写入口。
   voiceConversationActive?: boolean;
@@ -256,6 +258,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   execKey,
   sessionRuntime,
   onSessionRuntimeChange,
+  backendHandoffEnabled = false,
   onRefreshBackends,
   voiceConversationActive = false,
   speechPanelHost,
@@ -892,6 +895,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   const isImageBackend = activeBackend?.type === 'dashscope-image';
   const runtimeConfigurable = isRuntimeConfigurableBackend(activeBackend);
   const [showRuntimePicker, setShowRuntimePicker] = useState(false);
+  const [showBackendHandoff, setShowBackendHandoff] = useState(false);
   const [runtimeDraft, setRuntimeDraft] = useState<ModelRuntime>(() => normalizeModelRuntime(sessionRuntime));
   const [runtimeSaving, setRuntimeSaving] = useState(false);
   const [runtimeError, setRuntimeError] = useState('');
@@ -1833,6 +1837,9 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         </div>
       )}
       {roleLibraryOpen && sessionId && <RoleLibrary session={sessionId} executor={imageScope.executor} backends={backends || []} backendId={activeBackendId} onClose={() => setRoleLibraryOpen(false)} />}
+      {backendHandoffEnabled && sessionId && execKey && <BackendHandoffDialog key={`${historyKey}:${execKey}:${sessionId}`}
+        open={showBackendHandoff} sessionId={sessionId} executor={execKey} backendId={activeBackendId} backends={backends}
+        active={isVisible && isFocused} running={isStreaming} onClose={() => { setShowBackendHandoff(false); moreToolsTriggerRef.current?.focus(); }} onOpenSession={onOpenSession} />}
       {/* 常用入口单行；低频入口移入菜单，只有实际待办和运行状态回到工具栏。 */}
       <div aria-label="输入工具栏" style={{ display: 'flex', gap: 4, marginBottom: 6, alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
         <ToolbarBtn icon="＋" title="添加附件（图片或文本文件）" compact={isMobile} onClick={() => attachmentInputRef.current?.click()} />
@@ -1910,6 +1917,8 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             </details>
             <section aria-label="会话设置" style={composerMenuSectionStyle}>
               <div style={composerMenuHeadingStyle}>会话设置</div>
+              {backendHandoffEnabled && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="branch"
+                disabled={isStreaming || !execKey} onClick={() => { onRefreshBackends?.(); setMoreToolsOpen(false); setShowBackendHandoff(true); }}>交接到其他 Backend</WorkflowButton>}
               {isMobile && runtimeConfigurable && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="settings"
                 onClick={() => { onRefreshBackends?.(); setMoreToolsOpen(false); setShowRuntimePicker(true); }}>模型与推理设置</WorkflowButton>}
               <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="plus" disabled={renewing || isStreaming || !onCompact}

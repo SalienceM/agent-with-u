@@ -489,6 +489,7 @@ class SessionStore:
                 updated_at=data["updatedAt"],
                 messages=messages,
                 backend_id=data["backendId"],
+                backend_handoff=dict(data.get('backendHandoff') or {}) if isinstance(data.get('backendHandoff'), dict) else {},
                 owner_id=str(data.get("ownerId") or "local"),
                 model_override=data.get("modelOverride"),
                 reasoning_effort=data.get("reasoningEffort"),

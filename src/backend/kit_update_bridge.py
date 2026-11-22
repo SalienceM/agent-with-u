@@ -489,7 +489,8 @@ class KitUpdateBridge:
         if active(getattr(scheduler, "workers", {}).values()):
             reasons.append("序列派发尚未完成")
         for name, label in (("_loop_tasks", "LOOP 仍在运行"), ("_kit_generation_tasks", "Kit 生成仍在运行"),
-                            ("_kit_optimization_tasks", "Kit 优化仍在运行"), ("_codex_sync_tasks", "原生线程同步仍在运行")):
+                            ("_kit_optimization_tasks", "Kit 优化仍在运行"), ("_codex_sync_tasks", "原生线程同步仍在运行"),
+                            ("_backend_handoff_tasks", "Backend 交接正在保存")):
             if active(getattr(self, name, {}).values()):
                 reasons.append(label)
         for name in ("_loop_running", "_loop_active_backends", "_loop_environment_checks", "_loop_environment_requests",
