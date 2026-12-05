@@ -838,7 +838,7 @@ function ToolActivityGroup({ indices, tools, execKey, owner }: {
   return <div style={sectionBox} data-tool-activity="">
     <div style={{ display: 'flex', alignItems: 'stretch' }}>
       <button type="button" style={{ ...toolHeaderButtonStyle, flex: 1 }} aria-expanded={open} onClick={() => {
-        if (open) setSelected(null);
+        setSelected(!open && indices.length === 1 ? indices[0] : null);
         setOpen(!open);
       }}>
         <span aria-hidden="true" style={{ ...chevron, transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>

@@ -162,7 +162,9 @@ test('new calls preserve selection while text and identity delimit tool groups',
   const groups = page.locator('[data-tool-activity]');
   await groups.first().getByRole('button').click();
   const firstRow = groups.first().getByRole('button').nth(1);
-  await firstRow.click();
+  await expect(firstRow).toHaveAttribute('aria-expanded', 'true');
+  await expect(groups.first().locator('pre')).toHaveText(['first input', 'first output']);
+  await firstRow.focus();
   await page.evaluate(() => {
     const f = (window as any).errorsFixture;
     f.send('tool_start', { toolCall: { id: 'two', name: 'Write' } });
