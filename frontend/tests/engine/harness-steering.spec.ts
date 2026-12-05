@@ -38,7 +38,12 @@ for (const backend of ['deepseek-harness', 'codex-office']) for (const width of 
   expect(await page.evaluate(() => (window as any).steerFixture.queued.length)).toBe(1);
   await input.fill('改查旧金山');
   await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('只看今天') });
-  await page.getByRole('button', { name: '引导当前轮', exact: true }).click();
+  // 等待附件读取完成后再按键，避免抢在文本附件入列前提交。
+  await expect(page.getByTitle('点击查看文本附件')).toBeVisible();
+  // 引导不设独立按钮：Ctrl/Cmd+Enter 就是引导入口，Enter 仍排队。
+  await expect(page.getByRole('button', { name: '引导当前轮', exact: true })).toHaveCount(0);
+  await expect(input).toHaveAttribute('placeholder', /Ctrl\/Cmd\+Enter 引导当前轮/);
+  await input.press('Control+Enter');
   await expect(input).toHaveValue('改查旧金山');
   const request = await page.evaluate(() => (window as any).steerFixture.requests[0]);
   expect(request.deliveryMode).toBe('steer'); expect(request.queue).toBe(false);
@@ -74,16 +79,22 @@ for (const backend of ['deepseek-harness', 'codex-office']) test(`${backend} 拒
   await expect(input).toHaveValue('其他会话');
 });
 
-for (const backend of ['deepseek-harness', 'codex-office']) test(`${backend} 图片按能力控制，空闲或不支持时没有引导入口`, async ({ page }) => {
+for (const backend of ['deepseek-harness', 'codex-office']) test(`${backend} 图片按能力控制；引导入口只走 Ctrl/Cmd+Enter`, async ({ page }) => {
   await mount(page, 1300, backend);
   await page.locator('input[type=file]').setInputFiles({ name: 'tiny.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5E4AAAAASUVORK5CYII=', 'base64') });
   const button = page.getByRole('button', { name: '引导当前轮', exact: true });
-  if (backend === 'deepseek-harness') await expect(button).toBeDisabled();
-  else await expect(button).toBeEnabled();
-  await page.locator('.chat-textarea').fill('带图'); await page.locator('.chat-textarea').press('Control+Enter');
+  await expect(button).toHaveCount(0);
+  const input = page.locator('.chat-textarea');
+  await input.fill('带图'); await input.press('Control+Enter');
   expect(await page.evaluate(() => (window as any).steerFixture.requests.length)).toBe(backend === 'deepseek-harness' ? 0 : 1);
+  // 能力未确认时快捷键退回排队，同样没有引导按钮。
   await page.evaluate(() => { const f = (window as any).steerFixture; f.capable = false; f.render(); });
   await expect(button).toHaveCount(0);
+  await input.fill('无引导能力'); await input.press('Control+Enter');
+  expect(await page.evaluate(() => (window as any).steerFixture.queued.length)).toBe(1);
+  expect(await page.evaluate(() => (window as any).steerFixture.requests.length)).toBe(backend === 'deepseek-harness' ? 0 : 1);
+  // 空闲时也没有常驻引导入口。
   await page.evaluate(() => { const f = (window as any).steerFixture; f.capable = true; f.streaming = false; f.render(); });
   await expect(button).toHaveCount(0);
+  await expect(input).toHaveAttribute('placeholder', /^输入消息/);
 });

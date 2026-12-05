@@ -2095,10 +2095,6 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
           style={{ ...textareaStyle, minWidth: 0, ...(isStreaming ? { opacity: 0.9 } : {}) }}
           rows={1}
         />
-        {isStreaming && canSteer && !roleReview.review.roles.length && <WorkflowButton
-          onClick={() => handleSend(true)} disabled={images.length > 0 && !steerAttachments}
-          title={images.length > 0 && !steerAttachments ? '此后端的当前轮引导不支持图片，请排到下一轮' : '插话引导当前轮，在后续步骤生效；不会中断正在执行的工具（Ctrl/Cmd+Enter）'}
-          style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>引导当前轮</WorkflowButton>}
         <button onClick={() => handleSend()} style={{ ...sendBtnStyle, ...(roleReview.review.roles.length ? { width: 'auto', padding: '0 14px', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 600 } : {}) }} disabled={roleReview.busy}
           aria-label={roleReview.review.roles.length ? '发起评议' : undefined}
           title={roleReview.review.roles.length ? '发起评议' : isStreaming
