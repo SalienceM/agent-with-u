@@ -3,7 +3,9 @@ import React, {
 } from 'react';
 import { api, onCurrentUserChanged } from '../api';
 import { useVisibleSessionCandidates } from '../hooks/useSessionVisibility';
+import { useCodexSessionReferences } from '../hooks/useCodexSessionReferences';
 import {
+  CODEX_SESSION_PREFIX,
   detectPromptReference,
   fileReferenceLocation,
   formatFileReference,
@@ -15,7 +17,7 @@ import { referenceSelectedStyle, referenceSelectedActionStyle } from './referenc
 import { skillReferenceText, type SkillManualSummary } from '../utils/skillManual';
 
 type FileEntry = { name: string; path: string; isDir: boolean };
-type PickerMode = 'file' | 'session' | 'skill' | null;
+type PickerMode = PromptReferenceTrigger['kind'] | null;
 
 export interface AdvancedPromptTextareaProps extends Omit<
   React.TextareaHTMLAttributes<HTMLTextAreaElement>,
@@ -90,8 +92,14 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
   const [fileLoading, setFileLoading] = useState(false);
   const [fileError, setFileError] = useState('');
   const [allSessionRefs, setSessionRefs] = useState<any[]>([]);
-  const sessionRefs = useVisibleSessionCandidates(allSessionRefs);
+  const awuRefs = useVisibleSessionCandidates(allSessionRefs);
   const [sessionQuery, setSessionQuery] = useState('');
+  const native = picker === 'codexSession';
+  const isSessionPicker = picker === 'session' || native;
+  const nativeRefs = useCodexSessionReferences(native, sessionId, execKey, sessionQuery);
+  const sessionRefs = native ? nativeRefs.rows : awuRefs;
+  const sessionPrefix = native ? CODEX_SESSION_PREFIX : '@SESSION:';
+  const sessionTitle = native ? '引用本机 Codex 会话' : '引用会话';
   const [sessionLoading, setSessionLoading] = useState(false);
   const [popupPosition, setPopupPosition] = useState<PopupPosition | null>(null);
 
@@ -158,14 +166,14 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
     setSessionLoading(false);
   }, [execKey, sessionId]);
 
-  const enterSessionPicker = useCallback((trigger?: PromptReferenceTrigger) => {
+  const enterSessionPicker = useCallback((kind: 'session' | 'codexSession' = 'session') => {
     const input = inputRef.current;
-    const active = trigger || activeTriggerRef.current
+    const active = activeTriggerRef.current
       || detectPromptReference(value, input?.selectionStart ?? value.length);
     if (!active) return;
-    const next = replacePromptReference(value, active, '@SESSION:');
+    const next = replacePromptReference(value, active, kind === 'session' ? '@SESSION:' : CODEX_SESSION_PREFIX);
     const sessionTrigger: PromptReferenceTrigger = {
-      kind: 'session', start: active.start, cursor: next.cursor,
+      kind, start: active.start, cursor: next.cursor,
       query: '', expandSessionPrefix: false,
     };
     activeTriggerRef.current = sessionTrigger;
@@ -173,8 +181,8 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
     setSessionQuery('');
     setSessionRefs([]);
     setSelectedIndex(0);
-    setPicker('session');
-    void loadSessions('');
+    setPicker(kind);
+    if (kind === 'session') void loadSessions('');
     restoreCaret(next.cursor);
   }, [inputRef, loadSessions, onValueChange, restoreCaret, setPicker, value]);
 
@@ -203,6 +211,11 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
       fileRequestRef.current += 1; sessionRequestRef.current += 1;
       setSkillQuery(trigger.query); setSelectedIndex(0);
       if (pickerRef.current !== 'skill') { setSkillRefs([]); setPicker('skill'); void loadSkills(); }
+      return;
+    }
+    if (trigger.kind === 'codexSession') {
+      fileRequestRef.current += 1; sessionRequestRef.current += 1;
+      setSessionQuery(trigger.query); setSelectedIndex(0); setPicker('codexSession');
       return;
     }
     if (trigger.kind === 'session') {
@@ -323,7 +336,7 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
       }
     }
     const matches = skillMatches;
-    const count = pickerRef.current === 'skill' ? matches.length : pickerRef.current === 'session' ? sessionRefs.length : fileOptionCount;
+    const count = pickerRef.current === 'skill' ? matches.length : isSessionPicker ? sessionRefs.length : fileOptionCount;
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const delta = event.key === 'ArrowUp' ? -1 : 1;
@@ -335,9 +348,9 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
       if (pickerRef.current === 'skill') {
         const entry = matches[selectedIndex];
         if (entry) replaceActive(skillReferenceText(entry));
-      } else if (pickerRef.current === 'session') {
+      } else if (isSessionPicker) {
         const entry = sessionRefs[selectedIndex];
-        if (entry?.id) replaceActive(`@SESSION:${entry.id} `);
+        if (entry?.id) replaceActive(`${sessionPrefix}${entry.id} `);
       } else {
         if (!fileLoading && !fileError) chooseFileOption(selectedIndex, event.key === 'Tab');
       }
@@ -350,7 +363,7 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
     }
     return false;
   }, [chooseFileOption, closePicker, currentDir, fileEntryOffset, fileError, fileLoading, fileOptionCount, fileQuery,
-    filteredFiles, navigateToDirectory, parentDir, replaceActive, selectedIndex, sessionRefs, skillMatches]);
+    filteredFiles, navigateToDirectory, parentDir, replaceActive, selectedIndex, sessionRefs, isSessionPicker, sessionPrefix, skillMatches]);
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (handlePickerKey(event)) return;
@@ -419,7 +432,7 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
         ref={popupRef}
         id={listboxId}
         role="listbox"
-        aria-label={picker === 'skill' ? '引用 Skill 手册' : picker === 'session' ? '引用会话' : '引用工作区文件或目录'}
+        aria-label={picker === 'skill' ? '引用 Skill 手册' : isSessionPicker ? sessionTitle : '引用工作区文件或目录'}
         onMouseDown={(event) => event.preventDefault()}
         style={{
           position: 'fixed', zIndex: 40040,
@@ -433,13 +446,15 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
         }}
       >
         <div style={popupHeaderStyle}>
-          <span>{picker === 'session' ? '💬' : '📁'}</span>
+          <span>{isSessionPicker ? '💬' : '📁'}</span>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {picker === 'skill' ? '📖 引用 Skill 使用知识（不执行）' : picker === 'session'
-              ? `引用会话${sessionQuery ? ` · ${sessionQuery}` : ''}`
+            {picker === 'skill' ? '📖 引用 Skill 使用知识（不执行）' : isSessionPicker
+              ? `${sessionTitle}${sessionQuery ? ` · ${sessionQuery}` : ''}`
               : currentDir === '.' ? '引用工作区文件、目录或会话' : currentDir}
           </span>
-          {(picker === 'session' ? sessionLoading : fileLoading) && <span>…</span>}
+          {(native ? nativeRefs.loading : picker === 'session' ? sessionLoading : fileLoading) && <span>…</span>}
+          {picker === 'file' && sessionId && execKey && <button type="button" style={directoryActionStyle}
+            title={CODEX_SESSION_PREFIX} onClick={() => enterSessionPicker('codexSession')}>Codex 会话</button>}
           {picker === 'file' && <button type="button" tabIndex={-1} style={directoryActionStyle}
             disabled={fileLoading || !!fileError} title="Ctrl/⌘+Enter 引用当前目录，只填入不发送"
             onClick={() => replaceActive(`${formatFileReference(currentDir, true)} `)}>引用当前目录</button>}
@@ -451,7 +466,7 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
             {skillMatches.map((entry, index) => <ReferenceOption key={entry.name} index={index} selected={index === selectedIndex}
               icon={entry.kind === 'parent' ? '📦' : '📖'} label={entry.displayName || entry.name} hint={entry.kind === 'parent' ? `全部 ${entry.children?.length || 0} 个子 Skill` : entry.hasManual ? '维护手册' : '原始资料'} onChoose={() => replaceActive(skillReferenceText(entry))} onHover={setSelectedIndex} />)}
             {skillLoading ? <EmptyPicker text="读取本节点已安装的 Skill…" /> : !skillError && !skillMatches.length && <EmptyPicker text="无匹配 Skill；可在本节点市场安装后重试" />}
-          </> : picker === 'session' ? (
+          </> : isSessionPicker ? (
             sessionRefs.length ? sessionRefs.map((entry: any, index) => (
               <ReferenceOption
                 key={entry.id}
@@ -460,10 +475,11 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
                 icon={entry.sessionType === 'loop' ? '🔁' : '💬'}
                 label={entry.title || entry.id}
                 hint={String(entry.id || '').slice(0, 8)}
-                onChoose={() => replaceActive(`@SESSION:${entry.id} `)}
+                onChoose={() => replaceActive(`${sessionPrefix}${entry.id} `)}
                 onHover={setSelectedIndex}
               />
-            )) : <EmptyPicker text={sessionLoading ? '正在查询会话…' : '无匹配会话'} />
+            )) : <EmptyPicker text={native ? (nativeRefs.loading ? '正在查询本机 Codex…' : '没有可引用的匹配 Codex 会话')
+              : sessionLoading ? '正在查询会话…' : '无匹配会话'} />
           ) : (
             <>
               {fileError && <div role="alert" style={{ padding: 10 }}>{fileError}

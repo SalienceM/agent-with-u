@@ -186,19 +186,26 @@ def harness_error_details(error: Exception, *, stage: str = "unknown") -> dict:
     else:
         code = _LOCAL_CODES.get(str(error), "unknown")
         # SDK 可缺失；不以类名、模块名或异常正文冒充类型化证据。
+        from ..vendor.dsh_rc5 import errors as current_errors
+        rpc_types = (current_errors.JsonRpcError,)
+        protocol_types = (current_errors.SdkProtocolError,)
+        closed_types = (current_errors.TransportClosedError,)
         try:
             from deepseek_harness.errors import JsonRpcError, SdkProtocolError, TransportClosedError
         except ImportError:
             pass
         else:
-            if isinstance(error, TransportClosedError):
-                code = "transport_closed"
-            elif isinstance(error, SdkProtocolError):
-                code = "protocol_error"
-            elif isinstance(error, JsonRpcError):
-                code = "rpc_error"
-                if type(error.code) is int and -32768 <= error.code <= -32000:
-                    rpc_code = error.code
+            rpc_types += (JsonRpcError,)
+            protocol_types += (SdkProtocolError,)
+            closed_types += (TransportClosedError,)
+        if isinstance(error, closed_types):
+            code = "transport_closed"
+        elif isinstance(error, protocol_types):
+            code = "protocol_error"
+        elif isinstance(error, rpc_types):
+            code = "rpc_error"
+            if type(error.code) is int and -32768 <= error.code <= -32000:
+                rpc_code = error.code
     return {"category": _ERRORS[code][0], "errorCode": code, "failureStage": stage,
             **({"httpStatus": status} if status is not None else {}),
             **({"rpcCode": rpc_code} if rpc_code is not None else {})}

@@ -3,22 +3,42 @@ import { api } from '../api';
 import { uuid } from '../utils/uuid';
 import { childActivityLabel, childStatusLabel, type ChildActivity, type ChildCard, type ChildDetail } from '../utils/codexCollaboration';
 import { AppModalPortal, AppModalVisibilityContext, WorkbenchInteractionContext } from './AppModalPortal';
+import { WorkflowButton, WorkflowIcon, workflowDialogStyle, workflowFieldStyle, workflowHeaderStyle, workflowNoticeStyle } from './WorkflowControls';
 
 interface Props {
   session: string; executor: string; messageId: string; rootTurn: string; selected: string; live: boolean;
   cards: ChildCard[]; onSelect: (id: string) => void; onClose: () => void;
 }
 
-const button: React.CSSProperties = { color: 'inherit', background: 'var(--theme-bg-secondary, #252934)',
-  border: '1px solid var(--theme-border, #515561)', borderRadius: 6, padding: '5px 10px', font: 'inherit' };
-const block: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0 14px', font: 'inherit' };
+const border = '1px solid var(--theme-border, #dce1e8)';
+const secondaryStyle: React.CSSProperties = { fontSize: 12, color: 'var(--theme-text-muted, #687487)' };
+const headingStyle: React.CSSProperties = { margin: '0 0 6px', fontSize: 13, fontWeight: 600 };
+const textStyle: React.CSSProperties = { margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+
+function PanelText({ title, text, empty }: { title: string; text?: string; empty: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const preview = text?.slice(0, 220).split('\n', 3).join('\n');
+  const clipped = !!text && preview !== text;
+  return <section>
+    <h3 style={headingStyle}>{title}</h3>
+    <p style={{ ...textStyle, ...(!text && secondaryStyle) }}>{clipped && !expanded ? preview + '…' : text || empty}</p>
+    {clipped && <WorkflowButton tone="quiet" aria-expanded={expanded} style={{ marginTop: 4 }}
+      onClick={() => setExpanded(value => !value)}>{expanded ? '收起全文' : '查看全文'}</WorkflowButton>}
+  </section>;
+}
 
 function ActivityList({ items }: { items: ChildActivity[] }) {
-  return <ol style={{ paddingLeft: 22 }}>{items.map((row, index) =>
-    <li key={row.id + ':' + index} style={{ margin: '6px 0' }}>
-      {row.detail ? <details><summary>{row.at ? new Date(row.at).toLocaleTimeString() + ' · ' : ''}{childActivityLabel(row.name)} {childStatusLabel(row.status)}</summary>
-        <pre style={block}>{row.detail}</pre></details> : <>{childActivityLabel(row.name)} {childStatusLabel(row.status)}</>}
-    </li>)}</ol>;
+  return <ol style={{ listStyle: 'none', padding: 0, margin: 0, border, borderRadius: 8 }}>
+    {items.map((row, index) => {
+      const heading = <><strong>{childActivityLabel(row.name)}</strong>{row.status && <span style={secondaryStyle}> · {childStatusLabel(row.status)}</span>}
+        {row.at != null && <time style={{ ...secondaryStyle, float: 'right', marginLeft: 8 }}>{new Date(row.at).toLocaleTimeString()}</time>}</>;
+      return <li key={row.id + ':' + index} style={{ borderTop: index ? border : undefined, padding: '6px 10px', fontSize: 12 }}>
+        {row.detail ? <details><summary style={{ cursor: 'pointer' }}>{heading}</summary>
+          <pre style={{ ...textStyle, background: 'var(--theme-code-bg, #f4f6fa)', borderRadius: 6,
+            margin: '6px 0 2px', padding: '8px 10px' }}>{row.detail}</pre></details> : heading}
+      </li>;
+    })}
+  </ol>;
 }
 
 export function CodexChildPanel({ session, executor, messageId, rootTurn, selected, live, cards, onSelect, onClose }: Props) {
@@ -34,11 +54,15 @@ export function CodexChildPanel({ session, executor, messageId, rootTurn, select
   const busy = useRef(new Set<string>());
   const uncertain = useRef(new Map<string, { turn: string; text: string; id: string }>());
   const drawer = useRef<HTMLElement>(null);
+  const agentNav = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const closePanel = useRef(onClose);
   closePanel.current = onClose;
   const detail = loaded?.child === selected ? loaded.detail : undefined;
   const latest = detail?.timeline?.[detail.timeline.length - 1];
+  React.useLayoutEffect(() => {
+    if (open) agentNav.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, selected]);
   useEffect(() => {
     if (!open) return;
     const trigger = document.activeElement as HTMLElement | null;
@@ -106,51 +130,72 @@ export function CodexChildPanel({ session, executor, messageId, rootTurn, select
     }
   }
   if (!open || !card) return null;
+  const status = detail?.turnStatus
+    ? (!live && detail.turnStatus === 'inProgress' ? '最后观测为运行中' : childStatusLabel(detail.turnStatus)) : card.label;
+  const notice = !rootTurn ? '旧记录仅保存了状态卡片。' : !detail ? '正在读取子代理详情…' : detail.message || detail.note;
+  const canCompose = live && (detail?.canSend || detail?.relayPath);
+  const canInterrupt = live && detail?.canInterrupt;
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 10022, background: '#0005', display: 'flex', justifyContent: 'flex-end' }}
     onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <aside ref={drawer} role="dialog" aria-modal="true" aria-label="本轮子代理" style={{ width: 'min(550px, 100%)',
-      height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--theme-panel-solid, #171b24)',
-      color: 'var(--theme-text, #e4e8ef)', boxShadow: '-4px 0 18px #0003', fontSize: 14 }}
+    <aside ref={drawer} role="dialog" aria-modal="true" aria-label="本轮子代理" style={{ ...workflowDialogStyle,
+      width: 'min(550px, 100%)', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+      overflow: 'hidden', overflowWrap: 'anywhere', borderRadius: 0, borderWidth: '0 0 0 1px',
+      background: 'var(--theme-panel-solid, var(--theme-bg-secondary, white))', color: 'var(--theme-text, #273244)' }}
       onKeyDown={event => {
         if (event.key !== 'Tab') return;
-        const focusable = drawer.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled), summary');
-        if (!focusable?.length) return;
+        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled), summary'))
+          .filter(element => element.getClientRects().length > 0);
+        if (!focusable.length) return;
         const first = focusable[0], last = focusable[focusable.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
-      <header style={{ padding: '15px 18px', display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid #80808045' }}>
-        <strong style={{ flex: 1 }}>本轮子代理 · {cards.length}</strong>
-        {rootTurn && <button style={button} onClick={() => refresh(v => v + 1)}>刷新</button>}
-        <button style={button} ref={close} onClick={onClose}>关闭</button>
+      <header style={workflowHeaderStyle}>
+        <WorkflowIcon name="branch" /><h2 style={{ margin: 0, flex: 1, fontSize: 16 }}>本轮子代理 <small style={secondaryStyle}>{cards.length}</small></h2>
+        {rootTurn && <WorkflowButton icon="refresh" tone="quiet" onClick={() => refresh(v => v + 1)}>刷新</WorkflowButton>}
+        <WorkflowButton icon="close" tone="quiet" aria-label="关闭" title="关闭" ref={close} onClick={onClose} />
       </header>
-      <nav aria-label="切换子代理" style={{ padding: '10px 18px', display: 'flex', gap: 6, overflowX: 'auto' }}>
-        {cards.map(agent => <button key={agent.child} aria-pressed={agent.child === selected}
-          style={{ ...button, flexShrink: 0, borderColor: agent.child === selected ? '#659fff' : undefined }} onClick={() => onSelect(agent.child)}>
-          {agent.path || agent.child} · {agent.label}</button>)}
+      <nav ref={agentNav} aria-label="切换子代理" style={{ padding: '10px 18px', display: 'flex', flexWrap: 'wrap', gap: 6,
+        maxHeight: '22%', overflowY: 'auto', flexShrink: 0, borderBottom: border, background: 'var(--theme-bg-secondary)' }}>
+        {cards.map(agent => <WorkflowButton key={agent.child} aria-pressed={agent.child === selected}
+          title={agent.path || agent.child} aria-label={`${agent.path || agent.child} · ${agent.label}`}
+          style={{ maxWidth: '100%', borderColor: agent.child === selected ? 'var(--theme-accent)' : undefined }} onClick={() => onSelect(agent.child)}>
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere', textAlign: 'left' }}>{agent.path || agent.child}</span>
+          <span style={{ ...secondaryStyle, flexShrink: 0 }}>{agent.label}</span>
+        </WorkflowButton>)}
       </nav>
-      <section style={{ overflowY: 'auto', padding: '0 18px 14px', flex: 1 }}>
-        <h3>{card.path || card.child}</h3>
-        <div style={{ overflowWrap: 'anywhere' }}>{card.detail}</div>
-        <p>{detail?.turnStatus ? (!live && detail.turnStatus === 'inProgress' ? '最后观测为运行中' : childStatusLabel(detail.turnStatus)) : card.label}</p>
-        {latest && <p>最近活动 · {childActivityLabel(latest.name)} {childStatusLabel(latest.status)}</p>}
-        <div role="status">{!rootTurn ? '旧记录仅保存了状态卡片。' : !detail ? '正在读取子代理详情…' : detail.message || detail.note}</div>
-        <h4>分派任务</h4><pre style={block}>{detail?.task || '暂无任务正文'}</pre>
-        {!!detail?.actions?.length && <details><summary>主代理协作记录（{detail.actions.length}）</summary><ActivityList items={detail.actions} /></details>}
-        <h4>操作时间线</h4>{detail?.timeline?.length ? <ActivityList items={detail.timeline} /> : '暂无可读取的子代理活动'}
-        <h4>结果</h4><pre style={block}>{detail?.result || '暂无结果'}</pre>
-      </section>
-      <footer style={{ borderTop: '1px solid #80808045', padding: '12px 18px' }}>
-        {live && (detail?.canSend || detail?.relayPath) && <textarea aria-label="给所选子代理发消息" placeholder="给所选子代理发消息" maxLength={12000}
-          style={{ width: '100%', boxSizing: 'border-box', minHeight: 58, marginBottom: 6, font: 'inherit' }}
-          value={drafts[selected] || ''} onChange={e => setDrafts({ ...drafts, [selected]: e.target.value })} />}
-        <div style={{ display: 'flex', gap: 8 }}>
-          {live && detail?.canSend && <button style={button} disabled={pending[selected] || !drafts[selected]?.trim()} onClick={() => void control('send')}>发送消息</button>}
-          {live && detail?.relayPath && <button style={button} disabled={pending[selected] || !drafts[selected]?.trim()} onClick={() => void control('relay')}>请主代理转发</button>}
-          {live && detail?.canInterrupt && <button style={button} disabled={pending[selected]} onClick={() => void control('interrupt')}>中断此代理</button>}
-          {(!live || !detail?.canInterrupt && !detail?.canSend) && <span>{live ? '当前没有可控制的子轮' : '历史记录 · 只读'}</span>}
+      <div key={selected} style={{ overflowY: 'auto', flex: 1, minHeight: 0, padding: '16px 18px', display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 16 }}>
+        <div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 15 }}>{card.path || card.child}</strong><span style={secondaryStyle}>{status}</span>
+          </div>
+          {card.detail && card.detail !== (card.path || card.child) && <div style={secondaryStyle}>{card.detail}</div>}
+          {latest && <div style={secondaryStyle}>最近活动 · {childActivityLabel(latest.name)} {childStatusLabel(latest.status)}</div>}
         </div>
-        {receipts[selected] && <p role="status" style={{ overflowWrap: 'anywhere' }}>{receipts[selected]}</p>}
+        {notice && <div role="status" style={{ ...workflowNoticeStyle, margin: 0 }}>{notice}</div>}
+        {detail && <>
+          <PanelText title="分派任务" text={detail.task} empty="暂无任务正文" />
+          {!!detail.actions?.length && <details><summary style={{ ...headingStyle, cursor: 'pointer' }}>主代理协作记录（{detail.actions.length}）</summary><ActivityList items={detail.actions} /></details>}
+          <section><h3 style={headingStyle}>操作时间线</h3>{detail.timeline?.length ? <ActivityList items={detail.timeline} />
+            : <span style={secondaryStyle}>暂无可读取的子代理活动</span>}</section>
+          <PanelText title="结果" text={detail.result} empty="暂无结果" />
+        </>}
+      </div>
+      <footer style={{ borderTop: border, padding: '12px 18px', background: 'var(--theme-bg-secondary)',
+        flexShrink: 0, maxHeight: '38%', overflowY: 'auto' }}>
+        {canCompose && <textarea aria-label="给所选子代理发消息" placeholder="给所选子代理发消息" maxLength={12000}
+          className="chat-textarea" rows={2} style={{ ...workflowFieldStyle, display: 'block', margin: '0 0 8px',
+            borderRadius: 12, fontSize: 14, lineHeight: 1.5, resize: 'none' }}
+          value={drafts[selected] || ''} onChange={e => setDrafts({ ...drafts, [selected]: e.target.value })} />}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          {canInterrupt && <WorkflowButton tone="quiet" style={{ marginRight: 'auto', color: 'var(--theme-error)' }}
+            disabled={pending[selected]} onClick={() => void control('interrupt')}>中断此代理</WorkflowButton>}
+          {live && detail?.relayPath && <WorkflowButton tone={detail.canSend ? 'normal' : 'primary'} disabled={pending[selected] || !drafts[selected]?.trim()} onClick={() => void control('relay')}>请主代理转发</WorkflowButton>}
+          {live && detail?.canSend && <WorkflowButton tone="primary" disabled={pending[selected] || !drafts[selected]?.trim()} onClick={() => void control('send')}>发送消息</WorkflowButton>}
+          {!canCompose && !canInterrupt && <span style={{ ...secondaryStyle, marginRight: 'auto' }}>{live ? '当前没有可控制的子轮' : '历史记录 · 只读'}</span>}
+        </div>
+        {receipts[selected] && <p role="status" style={{ ...workflowNoticeStyle, marginBottom: 0 }}>{receipts[selected]}</p>}
       </footer>
     </aside>
   </div></AppModalPortal>;

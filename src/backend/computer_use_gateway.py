@@ -6,15 +6,13 @@ dsh rc.3 缺失的 elicitation。这里只搬运协议，不实现或猜测桌�
 from __future__ import annotations
 
 import asyncio
-from contextlib import AsyncExitStack, contextmanager
+from contextlib import AsyncExitStack
 from copy import deepcopy
 from datetime import timedelta
-import hmac
 import os
 import re
 from pathlib import Path
 import secrets
-import socket
 from typing import Any
 import uuid
 
@@ -70,7 +68,6 @@ class ComputerUseGateway:
         self.task: asyncio.Task | None = None
         self.stop = asyncio.Event()
         self.ready: asyncio.Future | None = None
-        self.server: Any = None
         self.url = ''
         self.calls = asyncio.Lock()
         self.closed = False
@@ -145,9 +142,8 @@ class ComputerUseGateway:
             from mcp import ClientSession, StdioServerParameters
             from mcp.client.stdio import stdio_client
             from mcp.server.lowlevel import Server
-            from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+            from .loopback_mcp import serve_loopback_mcp
             from mcp.types import TextContent
-            import uvicorn
 
             source = self.source
             if set(source) - {'computerUse', 'disabled', 'type', 'command', 'args', 'env', 'cwd'}:
@@ -204,40 +200,10 @@ class ComputerUseGateway:
                             result.content.append(TextContent(type='text', text='AWU_SCREENSHOT:' + src))
                         return result
 
-                manager = StreamableHTTPSessionManager(server, json_response=True, stateless=True)
-
-                async def app(scope: dict, receive: Any, send: Any) -> None:
-                    headers = dict(scope.get('headers', []))
-                    valid = scope.get('path') == '/mcp' and hmac.compare_digest(
-                        headers.get(b'authorization', b''), ('Bearer ' + self.token).encode())
-                    if not valid:
-                        await send({'type': 'http.response.start', 'status': 403, 'headers': []})
-                        await send({'type': 'http.response.body', 'body': b'Forbidden'})
-                        return
-                    await manager.handle_request(scope, receive, send)
-
-                sock = socket.socket()
-                sock.bind(('127.0.0.1', 0))
-                sock.listen(16)
-                stack.callback(sock.close)
-                self.url = f'http://127.0.0.1:{sock.getsockname()[1]}/mcp'
-                class EmbeddedServer(uvicorn.Server):
-                    @contextmanager
-                    def capture_signals(self):
-                        # 嵌入现有 Backend，不接管宿主的退出信号。
-                        yield
-
-                self.server = EmbeddedServer(uvicorn.Config(app, lifespan='off', log_config=None,
-                    access_log=False, ws='none', http='h11', loop='asyncio', timeout_graceful_shutdown=3))
-                async with manager.run():
-                    serving = asyncio.create_task(self.server.serve(sockets=[sock]))
+                async with serve_loopback_mcp(server, self.token) as url:
+                    self.url = url
+                    self.ready.set_result(None)
                     try:
-                        while not self.server.started:
-                            if serving.done():
-                                await serving
-                                raise RuntimeError('Computer Use 网关启动失败')
-                            await asyncio.sleep(.01)
-                        self.ready.set_result(None)
                         while not self.stop.is_set() and not self.cancelled():
                             try:
                                 await asyncio.wait_for(self.stop.wait(), .1)
@@ -246,8 +212,6 @@ class ComputerUseGateway:
                     finally:
                         self.closed = True
                         self.stop.set()
-                        self.server.should_exit = True
-                        await serving
         except BaseException as exc:
             if self.ready is not None and not self.ready.done():
                 leaf = exc

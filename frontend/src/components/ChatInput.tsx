@@ -29,7 +29,8 @@ import { AppModalPortal } from './AppModalPortal';
 import type { RealtimeVoiceInteractionMode } from '../utils/realtimeVoice';
 import { uuid } from '../utils/uuid';
 import { inputHistoryStore, normalizeInputHistory } from '../utils/inputHistory';
-import { fileReferenceLocation, formatFileReference } from '../utils/promptReferences';
+import { CODEX_SESSION_PREFIX, detectPromptReference, fileReferenceLocation, formatFileReference } from '../utils/promptReferences';
+import { useCodexSessionReferences } from '../hooks/useCodexSessionReferences';
 import { referenceSelectedStyle, referenceSelectedActionStyle } from './referencePickerStyles';
 import {
   BackendRuntimeFields,
@@ -154,6 +155,7 @@ interface Props {
   onReviewSubmitted?: (id: string) => void;
   onOpenOpinions?: () => void;
   workflowTools?: React.ReactNode;
+  onOpenSessionBrowser?: () => void;
   isStreaming: boolean;
   canSteer?: boolean;
   steerAttachments?: boolean;
@@ -185,12 +187,16 @@ interface Props {
   // 多 pane 场景:用来决定全局快捷键(截图等)归哪个输入框处理。
   // 单 pane / 浏览器单实例下不传也行,默认 true。
   isFocused?: boolean;
+  notificationBellHostRef?: React.RefCallback<HTMLSpanElement>;
   // ── Git 集成（execKey/execMode 用于 FileTreePanel 侧 Git 操作）──
   execKey?: string;
   execMode?: 'local' | 'relay';
   sessionRuntime?: ModelRuntime;
   onSessionRuntimeChange?: (runtime: ModelRuntime) => Promise<{ status: string; message?: string }>;
   backendHandoffEnabled?: boolean;
+  backendSwitchRequested?: boolean;
+  onBackendSwitchOpened?: () => void;
+  onBackendSwitched?: (id: string) => void;
   onRefreshBackends?: () => void;
   // 自动实时语音对话占用麦克风/STT 时，关闭这里的单次听写入口。
   voiceConversationActive?: boolean;
@@ -253,12 +259,15 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   renewalMessage = '',
   onRetryRenewal,
   onOpenSession,
+  onOpenSessionBrowser,
   fontSize, onAdjustFontSize,
   isFocused = true,
+  notificationBellHostRef,
   execKey,
   sessionRuntime,
   onSessionRuntimeChange,
   backendHandoffEnabled = false,
+  backendSwitchRequested, onBackendSwitchOpened, onBackendSwitched,
   onRefreshBackends,
   voiceConversationActive = false,
   speechPanelHost,
@@ -549,8 +558,12 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   // ★ @SESSION: 会话引用选择器状态
   const [showSessionPicker, setShowSessionPicker] = useState(false);
   const [allSessionRefs, setSessionRefs] = useState<any[]>([]);
-  const sessionRefs = useVisibleSessionCandidates(allSessionRefs);
+  const awuRefs = useVisibleSessionCandidates(allSessionRefs);
   const [sessionQuery, setSessionQuery] = useState('');
+  const [nativePicker, setNativePicker] = useState(false);
+  const nativeRefs = useCodexSessionReferences(showSessionPicker && nativePicker, sessionId, execKey, sessionQuery);
+  const sessionRefs = nativePicker ? nativeRefs.rows : awuRefs;
+  const sessionPickerTitle = nativePicker ? '引用本机 Codex 会话' : '引用会话';
   const [sessionSelectedIndex, setSessionSelectedIndex] = useState(0);
   const showSessionPickerRef = useRef(false);
   showSessionPickerRef.current = showSessionPicker;
@@ -896,6 +909,11 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   const runtimeConfigurable = isRuntimeConfigurableBackend(activeBackend);
   const [showRuntimePicker, setShowRuntimePicker] = useState(false);
   const [showBackendHandoff, setShowBackendHandoff] = useState(false);
+  useEffect(() => {
+    if (backendSwitchRequested && backendHandoffEnabled && isFocused && isVisible) {
+      onRefreshBackends?.(); setShowBackendHandoff(true); onBackendSwitchOpened?.();
+    }
+  }, [backendSwitchRequested, backendHandoffEnabled, isFocused, isVisible, onRefreshBackends, onBackendSwitchOpened]);
   const [runtimeDraft, setRuntimeDraft] = useState<ModelRuntime>(() => normalizeModelRuntime(sessionRuntime));
   const [runtimeSaving, setRuntimeSaving] = useState(false);
   const [runtimeError, setRuntimeError] = useState('');
@@ -1055,10 +1073,10 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     const el = ref.current;
     if (!el || !session?.id) return;
     const cursor = el.selectionStart ?? el.value.length;
-    const before = el.value.substring(0, cursor);
-    const marker = '@SESSION:';
-    const last = before.lastIndexOf(marker);
-    if (last < 0) { setShowSessionPicker(false); return; }
+    const trigger = detectPromptReference(el.value, cursor);
+    if (!trigger || trigger.kind !== (nativePicker ? 'codexSession' : 'session')) { setShowSessionPicker(false); return; }
+    const marker = nativePicker ? CODEX_SESSION_PREFIX : '@SESSION:';
+    const last = trigger.start;
     const label = String(session.id);
     const newVal = el.value.substring(0, last) + `${marker}${label} ` + el.value.substring(cursor);
     el.value = newVal;
@@ -1071,7 +1089,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     scheduleTextareaResize(true);
     setShowSessionPicker(false);
     setSessionQuery('');
-  }, [saveSessionDraft, scheduleTextareaResize]);
+  }, [nativePicker, saveSessionDraft, scheduleTextareaResize]);
   const insertSessionRefRef = useRef(insertSessionRef);
   insertSessionRefRef.current = insertSessionRef;
 
@@ -1217,7 +1235,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
-          setSessionSelectedIndex((prev) => Math.min(filtered.length - 1, prev + 1));
+          setSessionSelectedIndex((prev) => Math.max(0, Math.min(filtered.length - 1, prev + 1)));
           return;
         }
         if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
@@ -1228,6 +1246,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         }
         if (e.key === 'Escape') {
           e.preventDefault();
+          sessionLookupVersionRef.current += 1;
           setShowSessionPicker(false);
           return;
         }
@@ -1502,12 +1521,11 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     if (!composingRef.current && roleReviewRef.current.onInput(text, cursor)) {
       setShowCommands(false); setShowFilePicker(false); setShowSessionPicker(false); return;
     }
-    let beforeCursor = text.substring(0, cursor);
-    const lastAt = beforeCursor.lastIndexOf('@');
+    const lastAt = text.slice(0, cursor).lastIndexOf('@');
 
     // ★ @ 文件选择器检测（优先于斜杠命令）
     if (lastAt >= 0) {
-      let afterAt = beforeCursor.substring(lastAt + 1);
+      let afterAt = text.slice(lastAt + 1, cursor);
 
       // 输入到 @SE 即明确视为会话引用，立即补全固定前缀并展示会话。
       // 同时避免输入 @S 时已经发出的文件目录请求稍后反抢弹窗。
@@ -1519,30 +1537,29 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         el.selectionStart = cursor;
         el.selectionEnd = cursor;
         saveSessionDraft(text);
-        beforeCursor = text.substring(0, cursor);
         afterAt = marker;
       }
 
-      if (afterAt.toUpperCase().startsWith('SESSION:') && !afterAt.includes('\n')) {
-        const query = afterAt.slice('SESSION:'.length);
-        if (!query.includes(' ')) {
-          filePickerLoadVersionRef.current += 1;
-          const lookupVersion = ++sessionLookupVersionRef.current;
-          setSessionQuery(query);
-          setSessionSelectedIndex(0);
-          api.listSessionRefs(query, execKeyRef.current).then((items) => {
-            if (lookupVersion !== sessionLookupVersionRef.current) return;
-            setSessionRefs((items || []).filter((s: any) => s.id !== sessionIdRef.current));
-            setShowSessionPicker(true);
-          }).catch(() => {
-            if (lookupVersion !== sessionLookupVersionRef.current) return;
-            setSessionRefs([]);
-            setShowSessionPicker(true);
-          });
-          setShowFilePicker(false);
-          setShowCommands(false);
-          return;
+      const trigger = detectPromptReference(text, cursor);
+      if (trigger?.kind === 'session' || trigger?.kind === 'codexSession') {
+        filePickerLoadVersionRef.current += 1;
+        const lookupVersion = ++sessionLookupVersionRef.current;
+        setSessionQuery(trigger.query);
+        setNativePicker(trigger.kind === 'codexSession');
+        setSessionRefs([]);
+        setSessionSelectedIndex(0);
+        showSessionPickerRef.current = true;
+        setShowSessionPicker(true);
+        if (trigger.kind === 'session') {
+          void api.listSessionRefs(trigger.query, execKeyRef.current).then(items => {
+            if (lookupVersion === sessionLookupVersionRef.current)
+              setSessionRefs((items || []).filter((s: any) => s.id !== sessionIdRef.current));
+          }).catch(() => {});
         }
+        showFilePickerRef.current = false;
+        setShowFilePicker(false);
+        setShowCommands(false);
+        return;
       }
       if (!/[\r\n]/.test(afterAt) && !/(^|[^\\])\s/.test(afterAt)) {
         sessionLookupVersionRef.current += 1;
@@ -1645,14 +1662,17 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   };
   const referenceMenus = <>
       {showSessionPicker && (
-        <div data-session-ref-picker role="dialog" aria-label="引用会话" style={filePickerPopupStyle}>
+        <div data-session-ref-picker role="dialog" aria-label={sessionPickerTitle} style={filePickerPopupStyle}
+          onMouseDown={event => event.preventDefault()}>
           <div style={filePickerHeaderStyle}>
             {onOpenOpinions && <button type="button" style={fileActionStyle} onClick={openOpinionSelector}>@ 角色意见</button>}
             <span style={{ opacity: 0.6, fontSize: 10 }}>💬</span>
-            <span style={{ flex: 1 }}>引用会话 {sessionQuery ? `· ${sessionQuery}` : ''}</span>
+            <span style={{ flex: 1 }}>{sessionPickerTitle} {sessionQuery ? `· ${sessionQuery}` : ''}</span>
           </div>
           {sessionRefs.length === 0 && (
-            <div style={{ padding: '8px 12px', color: 'var(--theme-text-muted)', fontSize: 12 }}>无匹配会话</div>
+            <div style={{ padding: '8px 12px', color: 'var(--theme-text-muted)', fontSize: 12 }}>
+              {nativePicker ? (nativeRefs.loading ? '正在查询本机 Codex…' : '没有可引用的匹配 Codex 会话') : '无匹配会话'}
+            </div>
           )}
           {sessionRefs.map((s: any, i: number) => (
             <div
@@ -1665,7 +1685,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
               onMouseEnter={() => setSessionSelectedIndex(i)}
             >
               <span>{s.sessionType === 'loop' ? '🔁' : '💬'}</span>
-              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || s.id}</span>
+              <span title={nativePicker ? s.cwd : undefined} style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title || s.id}</span>
               <span style={{ fontSize: 10, opacity: 0.55 }}>{String(s.id || '').slice(0, 8)}</span>
             </div>
           ))}
@@ -1681,6 +1701,15 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
           onMouseDown={(event) => event.preventDefault()}>
           {/* 当前目录路径 */}
           <div style={filePickerHeaderStyle}>
+            {sessionId && execKey && <button type="button" style={fileActionStyle} title={CODEX_SESSION_PREFIX}
+              onClick={() => {
+                const el = ref.current;
+                const trigger = el && detectPromptReference(el.value, el.selectionStart);
+                if (el && trigger) {
+                  el.setRangeText(CODEX_SESSION_PREFIX, trigger.start, trigger.cursor, 'end');
+                  el.dispatchEvent(new Event('input', { bubbles: true })); el.focus();
+                }
+              }}>Codex 会话</button>}
             {onOpenOpinions && <button type="button" style={fileActionStyle} onClick={openOpinionSelector}>@ 角色意见</button>}
             <span style={{ opacity: 0.6, fontSize: 10 }}>📁</span>
             {parentDir && <button type="button" tabIndex={-1} aria-label="上级目录" title="上级目录（←）"
@@ -1839,7 +1868,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
       {roleLibraryOpen && sessionId && <RoleLibrary session={sessionId} executor={imageScope.executor} backends={backends || []} backendId={activeBackendId} onClose={() => setRoleLibraryOpen(false)} />}
       {backendHandoffEnabled && sessionId && execKey && <BackendHandoffDialog key={`${historyKey}:${execKey}:${sessionId}`}
         open={showBackendHandoff} sessionId={sessionId} executor={execKey} backendId={activeBackendId} backends={backends}
-        active={isVisible && isFocused} running={isStreaming} onClose={() => { setShowBackendHandoff(false); moreToolsTriggerRef.current?.focus(); }} onOpenSession={onOpenSession} />}
+        active={isVisible && isFocused} running={isStreaming} onClose={() => { setShowBackendHandoff(false); moreToolsTriggerRef.current?.focus(); }} onOpenSession={onBackendSwitched || onOpenSession} />}
       {/* 常用入口单行；低频入口移入菜单，只有实际待办和运行状态回到工具栏。 */}
       <div aria-label="输入工具栏" style={{ display: 'flex', gap: 4, marginBottom: 6, alignItems: 'center', flexWrap: 'nowrap', minWidth: 0 }}>
         <ToolbarBtn icon="＋" title="添加附件（图片或文本文件）" compact={isMobile} onClick={() => attachmentInputRef.current?.click()} />
@@ -1917,6 +1946,8 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             </details>
             <section aria-label="会话设置" style={composerMenuSectionStyle}>
               <div style={composerMenuHeadingStyle}>会话设置</div>
+              {onOpenSessionBrowser && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="expand"
+                onClick={() => { setMoreToolsOpen(false); onOpenSessionBrowser(); }}>会话浏览器</WorkflowButton>}
               {backendHandoffEnabled && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="branch"
                 disabled={isStreaming || !execKey} onClick={() => { onRefreshBackends?.(); setMoreToolsOpen(false); setShowBackendHandoff(true); }}>交接到其他 Backend</WorkflowButton>}
               {isMobile && runtimeConfigurable && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="settings"
@@ -2025,6 +2056,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             )}
           </div>
         )}
+        {notificationBellHostRef && <span ref={notificationBellHostRef} style={{ display: 'inline-flex', flexShrink: 0 }} />}
       </div>
 
       {attachmentNotice && (

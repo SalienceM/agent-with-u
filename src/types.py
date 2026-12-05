@@ -341,8 +341,18 @@ class Session:
     history_archive_completed: bool = False
     # 跨 Backend 的新会话只接收有界文字交接，不继承原生线程或用量。
     backend_handoff: dict = field(default_factory=dict)
+    # 切回既有 Backend 的交接资料由独立 sidecar 原子提交，创建来源始终不变。
+    backend_resume: dict = field(default_factory=dict, repr=False)
     # 未识别持久字段仅供原样写回，绝不加入跨节点/UI 投影。
     persisted_extra: dict = field(default_factory=dict, repr=False)
+
+    def handoff_meta(self) -> dict:
+        incoming = self.backend_resume or self.backend_handoff
+        return {"handoffSourceId": self.backend_handoff.get("sourceSessionId"),
+                "handoffSourceTitle": self.backend_handoff.get("sourceTitle"),
+                "handoffIncomingId": incoming.get("sourceSessionId"),
+                "handoffIncomingTitle": incoming.get("sourceTitle"),
+                "handoffSelectedAt": self.backend_resume.get("switchedAt", 0)}
 
     def collaboration_meta(self) -> dict:
         return {
@@ -373,6 +383,7 @@ class Session:
             "workingDir": self.working_dir,  # ★ Prominent: directory is primary
             "backendId": self.backend_id,
             "backendHandoff": self.backend_handoff,
+            **self.handoff_meta(),
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,
@@ -428,8 +439,7 @@ class Session:
             "messageCount": len(self.messages),
             "workingDir": self.working_dir,  # ★ Show directory in sidebar
             "backendId": self.backend_id,
-            "handoffSourceId": self.backend_handoff.get('sourceSessionId'),
-            "handoffSourceTitle": self.backend_handoff.get('sourceTitle'),
+            **self.handoff_meta(),
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,

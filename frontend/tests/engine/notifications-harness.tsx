@@ -48,9 +48,12 @@ export function mountNotifications() {
       title: owner === getCurrentUserProfile().userId ? '功能合并' : '新账号记录', label: f.label, state: f.row.repair.status, category, requiresAction: category === 'action',
       revision: f.attention, attentionRevision: f.attention, seenAttentionRevision: f.seen, unread: f.seen < f.attention, updatedAt: now, timing,
       target: { kind: 'merge', operationId: 'original-operation', originSessionId: 'original-session' } }] : [],
-      counts: { action: f.category === 'action' ? 1 : 0, running: f.category === 'running' ? 1 : 0, result: 0 }, unread: f.seen < f.attention ? 1 : 0, nextCursor: null, coverage: 'ready', serverNow: now } as any;
+      counts: { action: f.category === 'action' ? 1 : 0, running: f.category === 'running' ? 1 : 0, result: 0 }, unread: f.seen < f.attention ? 1 : 0, readThrough: String(f.attention), nextCursor: null, coverage: 'ready', serverNow: now } as any;
   };
   api.notificationMarkRead = async (_executor, items) => { f.marks.push(items); f.seen = Math.max(f.seen, items[0]?.revision || 0); f.emit(); };
+  api.notificationMarkAllRead = async (executor, through, visible) => {
+    f.marks.push([executor, through, visible]); f.seen = Math.max(f.seen, Number(through)); f.emit();
+  };
   api.onNotificationUpdated = cb => { f.notify.add(cb); return () => { f.notify.delete(cb); }; };
   api.onSessionUpdated = cb => { f.sessions.add(cb); return () => { f.sessions.delete(cb); }; };
   api.notificationSessionMeta = async (executor, sid) => {

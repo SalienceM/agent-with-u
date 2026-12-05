@@ -865,6 +865,7 @@ const AddonHistoryCard: React.FC<{ addons: Addon[]; loops: LoopRecord[] }> = ({ 
 // ══ Goal card：全局目标 + 演变历史 + 按提示微调 + 原始诉求回看 ═══
 const SRC_LABEL: Record<string, { t: string; c: string }> = {
   seal: { t: '封口汇总', c: '#0969da' },
+  seal_input: { t: '封口目标', c: '#0969da' },
   refine: { t: '提示微调', c: '#8957e5' },
   manual: { t: '手动', c: '#bf8700' },
 };

@@ -53,7 +53,7 @@ from .codex_app_server import (
     list_local_threads, read_local_thread, local_thread_change_token,
     validate_ssh_host,
 )
-from .codex_office import resolve_codex_cli
+from .codex_office import OFFICIAL_CODEX_BACKEND_ID, resolve_codex_cli
 from .instance_manager import InstanceManager
 from .backend_store import BackendStore
 from .app_config_store import AppConfigStore
@@ -339,7 +339,6 @@ def validate_tool_sandbox(tool_name: str, tool_input: str | dict, working_dir: s
 
 # 官方账户后端固定 ID，不可删除
 OFFICIAL_BACKEND_ID = "official-claude"
-OFFICIAL_CODEX_BACKEND_ID = "official-codex"
 
 DEFAULT_BACKENDS = [
     ModelBackendConfig(
@@ -805,6 +804,9 @@ from .harness_image_bridge import HarnessImageBridge
 from .aside_bridge import AsideInspectionBridge
 from .session_collaboration_bridge import SessionCollaborationBridge
 from .session_history import SessionHistoryBridge
+from .session_browser_bridge import SessionBrowserBridge, browser_tools
+from .codex_session_references import CodexSessionReferenceBridge, reference_ids
+from contextlib import nullcontext
 from .backend_handoff import BackendHandoffBridge, render_handoff
 from .kit_ssh_connections import KitSshConnectionsBridge
 from .loop_control_persistence import OrderedLoopWrites
@@ -812,7 +814,7 @@ from .loop_milestones import (MILESTONE_INSTRUCTIONS, register_plan, review_mile
                               milestone_progress, inherit_plan)
 
 
-class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
+class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
     """WebSocket bridge，业务逻辑与 Bridge（Qt）完全相同，去掉 Qt 依赖。"""
 
     def __init__(self, cli_path: Optional[str] = None, auth_guard: Optional["AuthGuard"] = None):
@@ -1926,6 +1928,11 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
         resolved_owner = owner_id or (
             self._owner_from_meta(summary) if summary is not None else None
         )
+        if (data.get('type') == 'session_deleted' or summary and (summary.get('isTrashed') or summary.get('isArchived'))):
+            key = (resolved_owner or self._current_owner_id(), session_id)
+            page = getattr(self, '_session_browser_pages', {}).get(key)
+            if page:
+                asyncio.ensure_future(self._close_browser(key, page))
         asyncio.ensure_future(self._send_for_session(session_id, {
             "event": "sessionUpdated",
             "data": json.dumps(data, ensure_ascii=False),
@@ -2034,7 +2041,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
             'reviewStatus', 'reviewTargets', 'reviewSnapshot', 'reviewSummarize', 'userInteractionList', 'userInteractionRespond',
             'taskWorkspaceInspect', 'taskWorkspacePlan', 'taskWorkspaceStatus', 'projectBufferReply', 'projectBufferState',
             'projectBranchGraph', 'projectBranchStatus', 'projectMergeDiscover', 'projectMergeOperations', 'projectMergeInspect', 'projectMergePreview', 'projectMergeVerify', 'projectMergeStatus', 'projectMergeRepairRead', 'projectMergeRepairPermission', 'taskWorkspaceCleanupPlan', 'projectBufferStatus'}
-        independent_methods = collaboration_independent | {'codexModelCatalog', 'codexSessionModelCatalog', 'codexChildDetail', 'codexChildControl',
+        independent_methods = collaboration_independent | {'listCodexSessionRefs', 'sessionBrowser', 'codexModelCatalog', 'codexSessionModelCatalog', 'codexChildDetail', 'codexChildControl',
             'loopControlGet', 'releaseStatus', 'loadSession', 'loadSessionMessages'}
 
         async def reply(req: dict) -> None:
@@ -2132,6 +2139,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
             workspace_tools = getattr(self, "_chat_workspace_tools", None)
             if workspace_tools is not None:
                 workspace_tools.disconnect(websocket)
+            await self._disconnect_browsers(websocket)
             self._clients.discard(websocket)
             getattr(self, '_window_connection_bindings', {}).pop(websocket, None)
             self._client_meta.pop(websocket, None)
@@ -2231,7 +2239,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
                 'workbenchWindow', 'sessionWorkbenchCapabilities', 'loopControlGet', 'listSessionSkillCommands',
                 'kitGenerationGet', 'seqtaskGet', 'chatExtrasGet', 'chatAsideList', 'loopAsideList',
                 'sessionScheduleList', 'sessionScheduleGet', 'sessionScheduleOccurrences', 'sessionScheduleRequestStatus', 'sessionScheduleOutput',
-                'abortMessage', 'loopStop', 'kitCancel', 'terminalStop', 'languageServiceStop'}:
+                'abortMessage', 'loopStop', 'kitCancel', 'terminalStop', 'languageServiceStop', 'sessionBrowser'}:
             self._require_session_not_trashed(sid)
         if method in {'branchSession', 'migrateSession'} and params:
             payload = json.loads(params[0]) if isinstance(params[0], str) else params[0]
@@ -3582,6 +3590,12 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
             + content
         )
 
+    async def _expand_session_references(self, text: str, session: Session, native_ids: Optional[list[str]] = None) -> str:
+        # 仅从本次输入取 ID，不能递归解释其他引用资料中出现的标记。
+        native = await self._codex_reference_context(session, reference_ids(text) if native_ids is None else native_ids)
+        content = self._build_session_reference_context(text, session.id)
+        return f'{native}\n\n当前请求：\n{content}' if native else content
+
     async def _build_prov_reference_context(
         self,
         content: str,
@@ -3867,7 +3881,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
         display_text = str(text or "").strip()
         if not display_text and not images and not text_attachments:
             return json.dumps({"status": "error", "message": "引导内容为空"}, ensure_ascii=False)
-        content = self._build_session_reference_context(display_text, session.id)
+        content = await self._expand_session_references(display_text, session)
         content = _append_text_attachments(content, text_attachments)
         content, model_images = await self._build_prov_reference_context(
             content, session, images, display_text,
@@ -6126,7 +6140,8 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
                               agent_session_id: Optional[str] = None,
                               runtime: Optional[dict] = None,
                               inactivity_timeout: float = 0.0,
-                              execution_access: Optional[str] = None) -> tuple:
+                              execution_access: Optional[str] = None,
+                              reference_hint: str = '') -> tuple:
         self._require_update_work_allowed()
         self._project_check_write(session_id=session.id)
         await self._loop_flush(session.id)
@@ -6134,7 +6149,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
         kwargs = {"resume": resume, "indep_session_id": indep_session_id, "images": images,
                   "backend_id": backend_id, "agent_session_id": agent_session_id,
                   "runtime": runtime, "inactivity_timeout": inactivity_timeout,
-                  "execution_access": execution_access}
+                  "execution_access": execution_access, "reference_hint": reference_hint}
         state = self._loop_state(session.id) if seq > 0 and hasattr(self, "_loop_states") else None
         record = next((r for r in state.loops if r.seq == seq), None) if state else None
         if record is None:
@@ -6186,6 +6201,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
                               runtime: Optional[dict] = None,
                               inactivity_timeout: float = 0.0,
                               execution_access: Optional[str] = None,
+                              reference_hint: str = '',
                               _diagnostic: Optional[LoopCallDiagnostics] = None) -> tuple:
         """让会话绑定的 backend 跑一轮，收集全文，并把增量推给 LoopPanel。
 
@@ -6197,7 +6213,20 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
         # LOOP 的 idea / goal / addon / execute 等入口最终都汇聚到这里。
         # 在模型调用边界统一展开引用，既保留 stage 文件里的用户原文，也避免
         # 每个上游流程分别实现一遍 @SESSION 语义。
-        prompt = self._build_session_reference_context(prompt, session.id)
+        ids = reference_ids(prompt)
+        if ids:
+            state = self._loop_state(session.id)
+            # 只用原始输入授权读取。模型产生的目标、评审和工具输出不能引入其他 thread。
+            allowed = set(reference_ids(reference_hint))
+            if state:
+                inputs = [i.prompt for i in state.ideas] + [a.text for a in state.addons]
+                if state.goal_history:
+                    latest = state.goal_history[-1]
+                    inputs.append(latest.goal if latest.source in ('manual', 'seal_input') else latest.hint)
+                for value in inputs:
+                    allowed.update(reference_ids(value))
+            ids = [tid for tid in ids if tid in allowed]
+        prompt = await self._expand_session_references(prompt, session, ids)
         # 自动 iteration 的所有模型边界都有无活动上限；step 会显式传入相同值
         # 并在超时后局部重试，其余 prepare/summary/analysis 至少会可靠失败收口，
         # 不再让整轮永久占着 running。idea/goal/BTW（seq < 1）不套此规则。
@@ -6631,7 +6660,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
             return json.dumps({"status": "error", "message": "阶段已推进，无法重复封口"}, ensure_ascii=False)
         state.goal = (goal or "").strip()
         if state.goal:
-            state.record_goal(state.goal, source="seal")
+            state.record_goal(state.goal, source="seal_input")
         state.stage = STAGE_EXECUTE
         self._loop_save(state)
         self._emit_loop_updated(state)
@@ -6743,7 +6772,7 @@ class BridgeWS(BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBrid
         )
         text, _ = await self._loop_run_agent(session, prompt, sub_stage="goal", seq=-1,
                                           resume=False, indep_session_id=f"{session_id}:goal",
-                                          images=imgs,
+                                          images=imgs, reference_hint=h,
                                           backend_id=(state.policy.backend_for("goal") or None),
                                           runtime=self._loop_runtime(session, state, "goal"))
         refined = text.strip()
@@ -17765,7 +17794,7 @@ except urllib.error.URLError as e:
                     )
 
             # ★ @SESSION: 引用：在进入模型前注入被引用 session 的上下文。
-            content = self._build_session_reference_context(content, session.id)
+            content = await self._expand_session_references(content, session)
             content = _append_text_attachments(content, text_attachments)
 
             # ★ 用户贴图 + session 有 Backend Skill 时：
@@ -17911,10 +17940,24 @@ except urllib.error.URLError as e:
             constraints = self._compose_constraints(
                 session, include_skill_hints=not poe_chat_only,
             )
-            if session.backend_handoff:
-                # 每个 Backend 都经过实际模型输入边界；DSH 不消费 messages 历史。
-                # Codex/Qwen 在首次原生线程中注入，API 和 DSH 继续遵循各自的系统提示协议。
-                constraints = '\n\n'.join(part for part in (constraints, render_handoff(session.backend_handoff)) if part)
+            handoff = session.backend_resume or session.backend_handoff
+            if handoff:
+                context = render_handoff(handoff)
+                # 已建立的原生线程可能只在启动时读取 constraints。切回后把新资料随
+                # 第一条实际输入送达；失败轮可重试，之后由该线程接续，不污染可见正文。
+                needs_resume = bool(session.backend_resume)
+                if needs_resume:
+                    for msg in reversed(session.messages):
+                        if msg.id == handoff.get('afterMessageId'):
+                            break
+                        if (msg.role == 'assistant' and msg.id != assistant_id and not msg.error and not msg.streaming
+                                and msg.timestamp >= handoff['switchedAt'] and msg.has_visible_payload()):
+                            needs_resume = False
+                            break
+                if needs_resume:
+                    content = context + '\n\n【本轮用户请求】\n' + content
+                else:
+                    constraints = '\n\n'.join(part for part in (constraints, context) if part)
             if skill_call:
                 constraints = "\n\n---\n\n".join(part for part in (constraints, skill_call[1]) if part)
                 from .loop_environment_workflow import workflow_choices
@@ -18062,11 +18105,20 @@ except urllib.error.URLError as e:
                     constraints = "\n\n".join(part for part in (
                         constraints, CHAT_KIT_TOOL["description"] + service.delegation_instructions(token),
                     ) if part)
-            return await self._async_send_with_kit_tools(
-                session, content, images, backend_id, message_id,
-                auto_continue, skip_permissions, constraints, runtime, kit_token=token, workspace_token=workspace_token,
-                image_submission=image_submission,
-            )
+            page = getattr(self, '_session_browser_pages', {}).get((session.owner_id, session.id))
+            browser = nullcontext()
+            if (page and page.client is self._current_request_client() and not page.closed and user_message_id
+                    and session.codex_connection_mode != 'ssh' and isinstance(backend, (CodexOfficeBackend, DeepSeekHarnessBackend))):
+                def valid() -> bool:
+                    self._browser_access(session.id)
+                    return not page.closed and not backend.is_cancelled(session.id)
+                browser = browser_tools(page, valid)
+            async with browser as browser_mcp:
+                return await self._async_send_with_kit_tools(
+                    session, content, images, backend_id, message_id,
+                    auto_continue, skip_permissions, constraints, runtime, kit_token=token, workspace_token=workspace_token,
+                    image_submission=image_submission, **({'browser_mcp': browser_mcp} if browser_mcp else {}),
+                )
         finally:
             service.revoke(token)
             if workspace_token:
@@ -18086,6 +18138,7 @@ except urllib.error.URLError as e:
         kit_token: str = "",
         workspace_token: str = "",
         image_submission=None,
+        browser_mcp=None,
     ):
         backend = self._get_backend(backend_id)
         assistant_msg = session.messages[-1]
@@ -18439,6 +18492,10 @@ except urllib.error.URLError as e:
                         _send_kwargs["extra_tools"] = extra_tools
                         _send_kwargs["on_tool_call"] = _on_tool_call
                 self._add_runtime_kwargs(backend, _send_kwargs, runtime, session)
+                if browser_mcp:
+                    _send_kwargs['browser_mcp'] = browser_mcp
+                    _send_kwargs['content'] = ('用户打开了 AWU 会话浏览器。网页操作使用 awu_browser 的 browser 工具，'
+                        '先 observe；用户接管时等待交还，不操作系统鼠标。\n\n' + send_content)
                 if 'on_user_interaction' in inspect.signature(backend.send_message).parameters:
                     _send_kwargs['on_user_interaction'] = self._await_user_interaction
                 if image_submission and iteration == 0:

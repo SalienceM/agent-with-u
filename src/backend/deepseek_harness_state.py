@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from . import paths
-from .deepseek_harness_config import COMMIT, VERSION, PERMISSION_MODES
+from .deepseek_harness_config import COMMIT, VERSION, PERMISSION_MODES, CURRENT_COMMIT, CURRENT_PYTHON_VERSION
 
 
 def digest(value: Any) -> str:
@@ -21,9 +21,10 @@ def digest(value: Any) -> str:
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def config_fingerprint(config: Any, *, runtime: dict[str, Any], constraints: str = "") -> str:
+def config_fingerprint(config: Any, *, runtime: dict[str, Any], constraints: str = "",
+                       version: str = VERSION, commit: str = COMMIT) -> str:
     # 不写配置原文，连可被用户用于存密钥的 env/headers 也只参与摘要。
-    return digest({"schema": 1, "version": VERSION, "commit": COMMIT,
+    return digest({"schema": 1, "version": version, "commit": commit,
                    "config": config.to_dict(), "runtime": runtime, "constraints": constraints})
 
 
@@ -103,7 +104,7 @@ class HarnessLayout:
             raise ValueError("Harness 原生关联元数据超出限额")
         meta = json.loads(file.read_text(encoding="utf-8"))
         if (not isinstance(meta, dict) or meta.get("schema") != 1 or meta.get("identity") != self.identity
-                or meta.get("version") != VERSION or meta.get("commit") != COMMIT
+                or (meta.get("version"), meta.get("commit")) not in ((VERSION, COMMIT), (CURRENT_PYTHON_VERSION, CURRENT_COMMIT))
                 or meta.get("cwd") != cwd or not isinstance(meta.get("nativeId"), str)
                 or not re.fullmatch(r"awu-[a-f0-9]{32}", meta["nativeId"])):
             raise ValueError("Harness 原生关联身份/版本/工作目录不匹配，禁止替代或自动迁移")
@@ -174,13 +175,13 @@ class HarnessReservation:
 def make_profile_patch(*, native_id: str, generation: str, fingerprint: str,
                        bridge: Path, cwd: str, mode: str, skip_permissions: bool,
                        skill_dirs: list[str] | None = None, skill_names: list[str] | None = None,
-                       image_identity: dict[str, str] | None = None) -> list[dict[str, Any]]:
+                       image_identity: dict[str, str] | None = None, current: bool = False) -> list[dict[str, Any]]:
     if mode not in PERMISSION_MODES:
         raise ValueError("Harness 访问策略无效")
     if not bridge.is_absolute() or not bridge.is_file():
         raise ValueError("Harness AWU 桥未构建或缺失")
     # JSON 是 YAML 的安全子集：没有 !!js/标签/模板插值，用户正文不写入此文件。
-    return [
+    rows = [
         {"id": "session-log-deepseek", "disabled": True},
         {"id": "session-telemetry-otel", "disabled": True},
         {"id": "workspace-dependencies", "disabled": True},
@@ -198,6 +199,12 @@ def make_profile_patch(*, native_id: str, generation: str, fingerprint: str,
                                 **({"imageIdentity": dict(image_identity)} if image_identity is not None else {}),
                                 "approvalPolicy": "never" if skip_permissions else "ask"}}]},
     ]
+    if current:
+        # rc.5 将编辑前读取移到可选插件；AWU 的既有会话约定要求保留该行为。
+        rows.append({"id": "fs-observation-policy", "disabled": False})
+        rows.append({"id": "permission", "config": {"defaultPreset": "awu", "presets": {
+            "awu": {"sandbox": mode, "approval": "never" if skip_permissions else "ask"}}}})
+    return rows
 
 
 def reset_context(layout: HarnessLayout, *, cwd: str) -> None:

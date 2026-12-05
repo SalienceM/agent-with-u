@@ -112,6 +112,17 @@ class SessionStore:
     def _session_path(self, sid: str) -> Path:
         return self._dir / f"{sid}.json"
 
+    def backend_switch_state(self, sid: str) -> dict:
+        path = self._session_path(sid).with_suffix('.backend-switch')
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return {}
+
+    def commit_backend_switch(self, sid: str, state: dict) -> None:
+        self._atomic_write_text(self._session_path(sid).with_suffix('.backend-switch'),
+                                json.dumps(state, ensure_ascii=False))
+
     def list(self) -> list[dict]:
         with self._lock:
             # 返回副本，避免调用方排序/合并时意外改写内存索引。
@@ -231,6 +242,9 @@ class SessionStore:
         meta = session.meta_dict()
         with self._lock:
             current = self._index.get(session.id, {})
+            if (current.get('handoffSelectedAt') or 0) > (meta.get('handoffSelectedAt') or 0):
+                for key in ('handoffSelectedAt', 'handoffIncomingId', 'handoffIncomingTitle'):
+                    meta[key] = current.get(key)
             # 收藏只有专用提交入口能推进版本；旧正文对象与后台保存不能回滚它。
             if current.get("favoriteRevision", 0) > 0:
                 for key in ("pinned", "favoriteRevision", "_favoriteReceipt"):
@@ -550,6 +564,7 @@ class SessionStore:
                 followup_suggestions_config=dict(data.get("followupSuggestionsConfig") or {}) if isinstance(data.get("followupSuggestionsConfig"), dict) else {},
             )
             known_fields = session.to_dict().keys()
+            session.backend_resume = self.backend_switch_state(sid).get('packet', {})
             session.persisted_extra = {key: value for key, value in data.items()
                                       if key not in known_fields}
             return session
@@ -618,6 +633,7 @@ class SessionStore:
     def delete(self, sid: str) -> bool:
         path = self._session_path(sid)
         try:
+            self._session_path(sid).with_suffix('.backend-switch').unlink(missing_ok=True)
             if path.exists():
                 path.unlink()
             with self._lock:
@@ -649,6 +665,9 @@ class SessionStore:
                 for session_file in self._dir.glob("*.json"):
                     if session_file.name != "index.json":
                         tar.add(session_file, arcname=f"sessions/{session_file.name}")
+                        switch = session_file.with_suffix('.backend-switch')
+                        if switch.is_file():
+                            tar.add(switch, arcname=f"sessions/{switch.name}")
                 # Add index file
                 if self._index_path.exists():
                     tar.add(self._index_path, arcname="sessions/index.json")
@@ -675,6 +694,11 @@ class SessionStore:
                             if session_file.name != "index.json":
                                 dest = self._dir / session_file.name
                                 dest.write_text(session_file.read_text(encoding="utf-8"), encoding="utf-8")
+                                switch = session_file.with_suffix('.backend-switch')
+                                if switch.is_file():
+                                    self._atomic_write_text(dest.with_suffix('.backend-switch'), switch.read_text(encoding='utf-8'))
+                                else:
+                                    dest.with_suffix('.backend-switch').unlink(missing_ok=True)
 
                         # Copy and merge index
                         index_src = sessions_dir / "index.json"

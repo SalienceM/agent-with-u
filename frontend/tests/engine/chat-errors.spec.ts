@@ -171,6 +171,43 @@ test('child drawer switches target, keeps drafts and distinguishes parent relay 
   await expect(page.locator('.message-bubble-wrapper')).not.toContainText('Result b');
 });
 
+test('child drawer inherits the chat theme and fits long agent names and tasks on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    const host = document.getElementById('root')!;
+    host.className = 'app-root';
+    host.style.setProperty('--theme-input-bg', '#202633');
+    host.style.setProperty('--theme-text', '#e1e7ef');
+    const fixture = (window as any).errorsFixture;
+    fixture.mod.api.codexChildPanel = async () => ({
+      status: 'ok', task: 'a'.repeat(2000) + ' END', relayPath: '/root/reviewer', controlTurn: 'turn',
+    });
+    fixture.render({ id: 'm', role: 'assistant', content: 'Main answer', timestamp: 1, streaming: true,
+      toolCalls: ['a', 'b', 'c'].map(id => ({ id: 'codex-agent:r:' + id, name: '子代理', status: 'running',
+        subagent: { codexRole: 'agent', taskId: id, agentPath: '/root/' + 'long-agent-name-'.repeat(4) + id } })) },
+    { sessionId: 'session', executor: 'node' });
+  });
+  const trigger = page.getByRole('button', { name: '本轮子代理 ›' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '本轮子代理' });
+  const nav = dialog.getByRole('navigation', { name: '切换子代理' });
+  expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const editor = dialog.getByRole('textbox');
+  await expect(editor).toHaveCSS('background-color', 'rgb(32, 38, 51)');
+  await expect(editor).toHaveCSS('color', 'rgb(225, 231, 239)');
+  await page.locator('.app-root').evaluate(el => el.style.setProperty('--theme-input-bg', '#fafbfc'));
+  await expect(editor).toHaveCSS('background-color', 'rgb(250, 251, 252)');
+  await expect(dialog).not.toContainText('当前没有可控制的子轮');
+  await expect(dialog).not.toContainText(' END');
+  await dialog.getByRole('button', { name: '查看全文' }).click();
+  await expect(dialog).toContainText(' END');
+  await expect(editor).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: '请主代理转发' })).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
 test('late child reads, uncertain controls and legacy cards stay scoped', async ({ page }) => {
   await page.evaluate(() => {
     const f = (window as any).errorsFixture;

@@ -34,8 +34,8 @@ export function installBridge(ctx, transport, server, config, io = process, exte
       || !['ask', 'never'].includes(approvalPolicy)) throw new Error('Invalid AWU access policy')
   let exitTask
   const steering = createSteering(config, extensions.createUserMessage)
-  const images = createImageAdmission(ctx, config,
-    { runtimeVersion: RUNTIME_VERSION, sourceCommit: SOURCE_COMMIT },
+  const runtime = extensions.runtime ?? { runtimeVersion: RUNTIME_VERSION, sourceCommit: SOURCE_COMMIT }
+  const images = createImageAdmission(ctx, config, runtime,
     { maxFrameBytes: MAX_FRAME, maxPendingBytes: MAX_PENDING }, extensions.imageCatalogProtocol)
   const belongs = (id) => {
     const seen = new Set()
@@ -145,7 +145,7 @@ export function installBridge(ctx, transport, server, config, io = process, exte
     if (method === 'initialize') await ctx.get('loader')?.await()
     if (method === 'awu/capabilities') {
       handshaken = true
-      return { protocolVersion: PROTOCOL_VERSION, runtimeVersion: RUNTIME_VERSION, sourceCommit: SOURCE_COMMIT,
+      return { protocolVersion: PROTOCOL_VERSION, ...runtime,
         ...identity(config.sessionId), realtime: true, approvals: true, questions: false,
         questionProtocol: 'none', imageAdmission: images.descriptor,
         steering: steering.supported ? { version: 1, text: true, images: false } : null }

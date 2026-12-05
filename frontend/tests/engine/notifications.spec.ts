@@ -50,6 +50,52 @@ test('关闭、待答、原请求返回和真实刷新保持身份及独立确�
   await expect.poll(() => page.evaluate(() => (window as any).f.actions.length)).toBe(0);
 });
 
+test('全部确认跨分类清除黄铃，保留待办并再次提醒新状态', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => (window as any).f.ask());
+  const bell = page.getByRole('button', { name: '通知，1 项待处理' });
+  await expect(bell.locator('svg')).toHaveCSS('color', 'rgb(244, 195, 78)');
+  await bell.click();
+  await page.getByRole('button', { name: /^结果/ }).click();
+  await expect(page.getByRole('button', { name: '本页已读' })).toBeDisabled();
+  const all = page.getByRole('button', { name: '全部确认已读' });
+  await all.click();
+  await expect(bell).toHaveAccessibleDescription('没有未读通知');
+  await expect(bell.locator('svg')).toHaveCSS('fill', 'none');
+  await expect(all).toBeDisabled();
+  await page.getByRole('button', { name: /^待处理/ }).click();
+  await expect(page.getByRole('button', { name: '处理', exact: true })).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => (window as any).f.marks)).toEqual([['local', '2', ['original-session']]]);
+  await page.evaluate(() => (window as any).f.finish());
+  await expect(bell).toHaveAccessibleDescription('有未读通知');
+  await expect(all).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).f.actions)).toEqual([]);
+});
+
+test('批量确认保留不支持的节点并标明失败的节点', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(async () => {
+    const { api } = await import('/tests/engine/notifications-harness.tsx');
+    const f = (window as any).f, list = api.notificationList, mark = api.notificationMarkAllRead;
+    api.notificationList = async (...args) => {
+      const page = await list(...args);
+      return args[0] === 'node1' ? { ...page, readThrough: undefined, unread: 1 } : page;
+    };
+    api.notificationMarkAllRead = async (...args) => {
+      if (args[0] === 'node2') throw Error('offline');
+      await mark(...args);
+    };
+    f.nodeCount = 3; f.roster();
+  });
+  await page.getByRole('button', { name: '通知', exact: true }).click();
+  await expect(page.getByText(/节点 1 · 此节点仅支持本页已读/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^进行中/ })).toContainText('3');
+  await page.getByRole('button', { name: '全部确认已读' }).click();
+  await expect(page.getByText(/已读状态未确认：节点 2/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '通知', exact: true })).toHaveAccessibleDescription('有未读通知');
+  expect(await page.evaluate(() => (window as any).f.marks)).toEqual([['local', '1', ['original-session']]]);
+});
+
 test('日志独立跟随、上翻暂停、密集输出无额外 Git 查询', async ({ page }) => {
   await mount(page);
   await page.getByRole('button', { name: '通知', exact: true }).click();
@@ -263,9 +309,15 @@ test('实际主窗口在空页、聊天、工程与 LOOP 保留同一个通知�
   await page.route('**/src/components/SessionWorkbench.tsx', route => route.fulfill({ contentType: 'application/javascript', body: `
     import React from '/node_modules/.vite/deps/react.js';
     import {sessionViewKey} from '/src/utils/sessionViewPreference.ts';
-    export const SessionWorkbench = props => React.createElement('div', null,
+    import {ChatInput} from '/src/components/ChatInput.tsx';
+    export const SessionWorkbench = props => {
+      const [engine, setEngine] = React.useState(false);
+      return React.createElement('div', null,
       React.createElement('span', null, '内容视图 ' + props.sessionId),
-      React.createElement('button', {onClick: () => props.onViewModeChange(sessionViewKey(props.currentUser.userId, 'local', props.sessionId), 'engine')}, '进入测试工程'));
+      props.sessionId === 'normal' && !engine && React.createElement(ChatInput, { ...props, isStreaming: false,
+        activeBackendId: 'fake', execKey: 'local', onSend: () => {}, onAbort: () => {} }),
+      React.createElement('button', {onClick: () => { setEngine(true); props.onViewModeChange(sessionViewKey(props.currentUser.userId, 'local', props.sessionId), 'engine'); }}, '进入测试工程'));
+    };
   ` }));
   await page.evaluate(async () => {
     const f = (window as any).f; f.stop();
@@ -280,7 +332,9 @@ test('实际主窗口在空页、聊天、工程与 LOOP 保留同一个通知�
   await expect(page.locator('.awu-topbar').getByRole('button', { name: '通知', exact: true })).toBeVisible();
   await page.getByText('测试normal', { exact: true }).first().click();
   await expect(page.getByText('内容视图 normal')).toBeVisible();
-  await expect(page.locator('.awu-topbar').getByRole('button', { name: '通知', exact: true })).toBeVisible();
+  const composerBell = page.getByLabel('输入工具栏').getByRole('button', { name: '通知', exact: true });
+  await expect(composerBell).toBeVisible();
+  await expect(page.locator('.awu-topbar').getByRole('button', { name: '通知', exact: true })).toHaveCount(0);
   await page.getByText('测试loop', { exact: true }).first().click();
   await expect(page.getByText('内容视图 loop')).toBeVisible();
   await expect(page.locator('.awu-topbar').getByRole('button', { name: '通知', exact: true })).toBeVisible();
@@ -288,7 +342,7 @@ test('实际主窗口在空页、聊天、工程与 LOOP 保留同一个通知�
   await page.setViewportSize({ width: 360, height: 900 });
   // 桌面已展开的侧栏在窄屏变为模态抽屉，先通过正常入口收起。
   await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
-  await page.locator('.awu-topbar').getByRole('button', { name: '通知', exact: true }).click();
+  await composerBell.click();
   await expect(page.getByRole('dialog', { name: '通知', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.screenshot({ path: '../.qa/engine-browser/notification-app-360.png' });

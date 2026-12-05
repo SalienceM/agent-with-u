@@ -95,6 +95,8 @@ class WindowBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.session = self.fixture.session()
         self.bridge = BridgeWS.__new__(BridgeWS)
         self.bridge._active_sessions = {self.session.id: self.session}
+        self.bridge._session_store = Mock()
+        self.bridge._session_store.get_meta.return_value = self.session.meta_dict()
         self.bridge._ensure_kit_scheduler = lambda: None
         self.bridge._loop_control_reserved = lambda _: False
         self.owner_token = _REQUEST_OWNER_ID.set(self.session.owner_id)
@@ -199,6 +201,9 @@ class WindowBridgeTests(unittest.IsolatedAsyncioTestCase):
         receipt = self.rpc(action='prepare', generation=1, requestId='op', targetWindow='target', stateDigest='b' * 64, stateVersion=1)
         with self.assertRaisesRegex(WorkbenchError, 'busy'):
             await self.bridge._dispatch('terminalInput', [self.session.id])
+        self.bridge._current_request_client = lambda: self
+        with self.assertRaisesRegex(WorkbenchError, 'busy'):
+            await self.bridge._dispatch('sessionBrowser', [self.session.id, 'parked-browser-view', 'resume'])
         self.assertEqual(self.rpc(action='get', requestId='op')['receipt']['status'], 'prepared')
         WINDOW_REQUEST.set({**self.metadata, 'windowId': 'target'})
         self.rpc(action='ack', requestId='op', stateDigest='b' * 64, stateVersion=1)
@@ -206,6 +211,8 @@ class WindowBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.rpc(action='commit', generation=1, requestId='op', fingerprint=receipt['fingerprint'])
         with self.assertRaisesRegex(WorkbenchError, 'stale_window'):
             await self.bridge._dispatch('terminalInput', [self.session.id])
+        with self.assertRaisesRegex(WorkbenchError, 'stale_window'):
+            await self.bridge._dispatch('sessionBrowser', [self.session.id, 'parked-browser-view', 'frame'])
         WINDOW_REQUEST.set({**self.metadata, 'windowId': 'target', 'lease': {**self.metadata['lease'], 'generation': 2}})
         await self.bridge._dispatch('terminalInput', [self.session.id])
         self.assertEqual(calls, [self.session.id, self.session.id])

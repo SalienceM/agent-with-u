@@ -85,6 +85,68 @@ class BackendHandoffTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await self.create(bridge, source, fingerprint='different-preview')
 
+    async def test_switch_back_and_forth_reuses_threads_and_persists_latest_work(self):
+        with _fixture() as (store, source, bridge, events):
+            self.prepare(bridge, source)
+            source.agent_session_id = 'native-A'
+            store.save(source, async_=False)
+            peer = bridge._handoff_source((await self.create(bridge, source))['session']['id'])
+            peer.messages.append(ChatMessage('progress-b', 'assistant', 'B fixed the parser'))
+            peer.agent_session_id = 'native-B'
+            store.save(peer, async_=False)
+            def args(origin, dest, request):
+                preview = json.loads(bridge._rpc_sessionBackendHandoffPreview(origin.id))
+                choice, = preview['targets']
+                self.assertEqual(choice['id'], dest.id)
+                return [dest.id, origin.id, dest.backend_id, request, preview['fingerprint'], choice['checkpoint']]
+            back = args(peer, source, 'back')
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*back))['status'], 'succeeded')
+            self.assertEqual(bridge._window_guard.call_args.args, (source.id,))
+            self.assertIsNone(store.load(source.id).meta_dict()['handoffSourceId'])
+            self.assertEqual(store.load(source.id).agent_session_id, 'native-A')
+            self.assertIn('B fixed the parser', render_handoff(store.load(source.id).backend_resume))
+            source.messages.append(ChatMessage('progress-a', 'user', 'A verified the parser'))
+            store.save(source, async_=False)
+            onward = args(source, peer, 'onward')
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*onward))['status'], 'succeeded')
+            self.assertEqual(store.load(peer.id).agent_session_id, 'native-B')
+            self.assertIn('A verified the parser', render_handoff(store.load(peer.id).backend_resume))
+            self.assertEqual(len(store.list()), 2)
+            with patch.object(store, 'commit_backend_switch', side_effect=AssertionError('replayed old switch')):
+                self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*back))['status'], 'succeeded')
+                self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffStatus(peer.id, 'back', source.id))['status'], 'succeeded')
+            self.assertEqual([e['type'] for e in events], ['session_created', 'session_changed', 'session_changed'])
+
+    async def test_existing_switch_guards_target_scope_busy_and_stale_preview(self):
+        with _fixture() as (store, source, bridge, _events):
+            self.prepare(bridge, source)
+            peer = bridge._handoff_source((await self.create(bridge, source))['session']['id'])
+            preview = json.loads(bridge._rpc_sessionBackendHandoffPreview(source.id))
+            args = (peer.id, source.id, peer.backend_id, 'switch', preview['fingerprint'], preview['targets'][0]['checkpoint'])
+            bridge._has_native_session_activity.side_effect = lambda sid: sid == peer.id
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*args))['status'], 'error')
+            bridge._has_native_session_activity.side_effect = None
+            source.messages.append(ChatMessage('later', 'user', 'new requirements'))
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*args))['status'], 'error')
+            store.commit_appearance(peer.id, {'isPrivate': True}, expected_revision=0, request_id='hide')
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffPreview(source.id))['targets'], [])
+            self.assertEqual(json.loads(bridge._rpc_sessionBackendHandoffSwitch(*args))['status'], 'error')
+            self.assertFalse(store.backend_switch_state(peer.id))
+
+    async def test_preview_does_not_join_unrelated_tasks_by_title_or_directory(self):
+        with _fixture() as (store, source, bridge, _events):
+            self.prepare(bridge, source)
+            unrelated = store.load(source.id)
+            unrelated.id = 'unrelated'
+            unrelated.backend_id = 'target'
+            store.save(unrelated, async_=False)
+            preview = json.loads(bridge._rpc_sessionBackendHandoffPreview(source.id))
+            self.assertEqual(preview['targets'], [])
+            result = json.loads(bridge._rpc_sessionBackendHandoffSwitch(unrelated.id, source.id,
+                                'target', 'switch', preview['fingerprint'], 'unrelated'))
+            self.assertEqual(result['status'], 'error')
+            self.assertFalse(store.backend_switch_state(unrelated.id))
+
     async def test_stale_preview_busy_disabled_ssh_loop_and_foreign_owner(self):
         with _fixture() as (store, source, bridge, events):
             self.prepare(bridge, source)
@@ -183,6 +245,19 @@ class BackendHandoffTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HandoffModelBoundaryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_resumed_native_turn_receives_new_progress_in_actual_input(self):
+        fixture = image_bridge.HarnessImageBridgeTests()
+        fixture.setUp()
+        try:
+            fixture.config.type = BackendType.CODEX_OFFICIAL
+            fixture.session.agent_session_id = 'old-thread'
+            fixture.session.backend_resume = {'switchedAt': 1, 'userNote': 'B verified the parser'}
+            self.assertTrue(await fixture.send([], 'continue'))
+            self.assertIn('B verified the parser', fixture.bridge._async_send.call_args.args[1])
+            self.assertEqual(fixture.session.messages[0].content, 'continue')
+        finally:
+            fixture.doCleanups()
+
     async def test_handoff_reaches_send_constraints_for_both_backends_and_rejects_in_place_switch(self):
         fixture = image_bridge.HarnessImageBridgeTests()
         fixture.setUp()

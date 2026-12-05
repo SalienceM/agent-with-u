@@ -370,7 +370,7 @@ export const BackendRuntimeFields: React.FC<Props> = ({
           </select>
         </label>
         <div role="status" style={{ ...labelStyle, gridColumn: '1 / -1', lineHeight: 1.5 }}>
-          档位来自锁定的 Harness 0.2.1-rc.3 路由。候选仅为 Backend 配置，模型账号可用性未确认；可手填模型，留空继承。
+          档位用于 DeepSeek 官方 Harness 路由。可手填模型，留空继承 Backend 配置。
         </div>
       </>}
       {codex && (

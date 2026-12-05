@@ -51,7 +51,8 @@ export function createNativeImageConnection(ctx) {
       const environment = entry.fiber.ctx.get('launchEnvironment')
       // 产品 CLI 必须提供启动快照；缺失时不从 UI 或本轮 process.env 猜测。
       if (typeof environment?.get !== 'function') fail('connection_unavailable')
-      const config = module.plainOptions(entry.fiber.config)
+      // rc.5 将已生效的配置单独暴露为 effectiveConfig；不能读取待应用的 rawConfig。
+      const config = module.plainOptions('effectiveConfig' in entry.fiber ? entry.fiber.effectiveConfig : entry.fiber.config)
       const connection = module.resolveAdapterOptions(config, environment)
       const credentials = entry.fiber.ctx.get('credentials')
       let hit

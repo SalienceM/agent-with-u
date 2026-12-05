@@ -2347,8 +2347,10 @@ uses the newest created record per origin and Session pair (both directions) for
 running, applying and unknown records remain visible regardless of newer history. Missing timestamps
 never imply an ordering. Failed/finished history stays readable without becoming a permanent pending
 badge; this display rule never cancels or settles operations. `projectMergeUpdated` refreshes the
-Sidebar through its existing debounce. Main menus use one “分支与合并” entry, child menus retain
-“合并到主 Session”, and integration chat exposes “返回合并记录”.
+Sidebar through its existing debounce. Main Sessions with branches expose “分支与合并”
+inside “检查分支状态”. Child menus retain “合并到主 Session”, and integration chat exposes
+“返回合并记录”. Cross-node project send/return entries require the explicit
+`experimentalProjectTransfers` app preference, which defaults to false.
 New copy forms use `inheritSource=true` and `snapshotMode=current`: explicit allowlisted runtime
 and ability preferences are deep-copied and frozen, with ordinary permission shown in the plan.
 Creation uses a compact new-conversation form with automatic directory/branch allocation,
@@ -2411,7 +2413,9 @@ bounded stream text, original-ID approvals and native questions within the origi
 with no chat auto-continue or automatic model call. Only the origin gets interactive controls;
 legacy nodes keep their recovery entry. Stream deltas do not repeat Git inspection. Hidden views
 unsubscribe; reopening or reconnecting only reads. Advanced integration history remains available.
-`NotificationCenter` lives once in the application topbar, outside ChatPane/LOOP/engine lifetimes.
+`NotificationCenter` lives once outside ChatPane/LOOP/engine lifetimes. Its bell renders at
+the right edge of the focused composer toolbar and falls back to the topbar without a composer.
+Bulk reads use the visible Session filter and each executor's displayed snapshot boundary.
 Its `useNotifications` controller reads node-level summaries with at most two concurrent requests,
 coalesces invalidations and restores from the executor; it never polls all Sessions or mounts logs
 in the background. `notification_store.py` adds owner/executor-scoped SQLite projections and

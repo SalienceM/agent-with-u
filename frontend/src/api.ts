@@ -10,6 +10,7 @@ import { showPrivateSessions } from './utils/sessionVisibility';
  */
 
 import type { UserInteraction, InteractionResponse } from './types/userInteractions';
+import type { BrowserPointerEvent, BrowserView } from './types/sessionBrowser';
 import { interactionIndex } from './utils/userInteractions';
 import { kitDelegations, type KitDelegationReceipt } from './utils/kitDelegationFeedback';
 import { ComposerSubmissions } from './utils/composerSubmissions';
@@ -46,7 +47,7 @@ import { inputHistoryKey, inputHistoryStore } from './utils/inputHistory';
 import { LoopControlStore, controlKey, type ControlTarget, type ControlSummary } from './utils/loopControl';
 import { LoopControlTransport, requestWithReadiness } from './utils/loopControlTransport';
 import { uuid } from './utils/uuid';
-import type { PreviewIdentity } from './utils/previewLifecycle';
+import { PREVIEW_IDENTITY_EPOCH_KEY, type PreviewIdentity } from './utils/previewLifecycle';
 import { HarnessImageSubmissions, type ImageScope, type ImageInput, type ImageDraftContext, type ImageSendResult } from './utils/harnessImageSubmission';
 import { SessionFavorites, IndexedFavoriteRepository, favoriteKey, favoriteIdentityTarget, mergeFavoriteRemote, type FavoriteTarget } from './utils/sessionFavorites';
 import { SessionPrivacy, mergePrivacyRemote, type PrivacyRemote } from './utils/sessionPrivacy';
@@ -402,6 +403,7 @@ const taskWorkspaceCallbacks = new Set<(row: CollaborationSummary, executor: str
 const projectMergeCallbacks = new Set<(row: CollaborationSummary, executor: string) => void>();
 const notificationCallbacks = new Set<(executor: string) => void>();
 const permissionReadGate = new AuthoritativeReadGate();
+const browserPointerCallbacks = new Set<(data: BrowserPointerEvent, executor: string) => void>();
 const terminalCallbacks = new Set<(data: any, executor: string) => void>();
 const languageCallbacks = new Set<(data: any, executor: string) => void>();
 let assetChangedCallbacks: AssetChangedCallback[] = [];
@@ -655,7 +657,6 @@ export type ConnectionTarget =
     };
 
 const CONN_TARGET_KEY = 'awu.connectionTarget';
-const PREVIEW_IDENTITY_EPOCH_KEY = 'awu.preview-identity-epoch-v1';
 
 /** 非凭据身份域；不可把 Relay token/URL 查询参数传入文件窗口描述。 */
 export function previewExecutorRealm(target: ConnectionTarget): string {
@@ -960,6 +961,10 @@ function handleMessage(e: MessageEvent, source?: Conn) {
   if (typeof e.data !== 'string') return;
   try {
     const msg = JSON.parse(e.data);
+    if (msg.event === 'sessionBrowserPointer' && source) {
+      if (pool.get(source.key) === source && source.isOpen) browserPointerCallbacks.forEach(cb => cb(msg.data, source.key));
+      return;
+    }
     // 点对点工具回调不是广播；不能被 local/Relay 别名去重吞掉。
     if (msg.event === 'workspaceToolRequest' && source) {
       void handleWorkspaceToolRequest(msg.data, source);
@@ -1426,7 +1431,7 @@ class Conn {
   async request(method: string, params: any[], timeoutMs?: number): Promise<any> {
     const strictSession = ['codexChildDetail', 'codexChildControl', 'sessionFavoriteGet', 'sessionFavoriteSet', 'sessionPrivacyGet', 'sessionPrivacySet', 'deleteSession', 'destroySession', 'projectBufferReply', 'syncTransferCommit',
       'sessionRenew', 'sessionRenewStatus', 'sessionHistory', 'sessionNativeLogLocation',
-      'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffCreate', 'sessionBackendHandoffStatus',
+      'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffCreate', 'sessionBackendHandoffStatus', 'sessionBackendHandoffSwitch',
       'sessionArchiveRestore', 'sessionArchiveStatus', 'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus',
       'harnessImageCapabilities', 'harnessImageSubmit', 'harnessImageQueue', 'harnessImageStatus', 'composerSubmit', 'composerStatus'].includes(method);
     const deadline = Date.now() + (timeoutMs || 10000), requestEpoch = relayIdentityEpoch, socket = this.ws;
@@ -2729,8 +2734,14 @@ export const api = {
     return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffCreate',
       [request.targetBackendId, request.requestId, request.fingerprint, request.note]);
   },
-  sessionBackendHandoffStatus(sessionId: string, executor: string, requestId: string) {
-    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffStatus', [requestId]);
+  sessionBackendHandoffSwitch(source: string, executor: string, target: string, request: {
+    targetBackendId: string; requestId: string; fingerprint: string; checkpoint?: string; note: string;
+  }) {
+    return sessionHistoryCall(target, executor, 'sessionBackendHandoffSwitch',
+      [source, request.targetBackendId, request.requestId, request.fingerprint, request.checkpoint, request.note]);
+  },
+  sessionBackendHandoffStatus(sessionId: string, executor: string, requestId: string, target?: string) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffStatus', target ? [requestId, target] : [requestId]);
   },
   async sessionTrashRestore(sessionId: string, revision: number, requestId: string, execKey?: string) {
     const result = await sessionHistoryCall(sessionId, execKey, 'sessionTrashRestore', [revision, requestId]);
@@ -3559,6 +3570,14 @@ export const api = {
       ? await callOnStrict(execKey, 'migrateSession', [payload], 120_000)
       : await call('migrateSession', payload);
     try { return JSON.parse(result); } catch { return null; }
+  },
+
+  async listCodexSessionRefs(sessionId: string, executor: string, query: string, reveal: boolean): Promise<{ id: string; title: string; cwd: string }[]> {
+    if (!sessionId || !executor) return [];
+    const epoch = relayIdentityEpoch;
+    const raw = await callOnStrict(executor, 'listCodexSessionRefs', [sessionId, query, reveal], 16000);
+    const rows = JSON.parse(raw);
+    return epoch === relayIdentityEpoch && Array.isArray(rows) ? rows : [];
   },
 
   async listSessionRefs(query = '', execKey?: string): Promise<any[]> {
@@ -5106,6 +5125,14 @@ export const api = {
     return () => { interactionCallbacks.delete(callback); };
   },
   projectTransferIdentity(): string { return `${relayIdentityEpoch}:${getCurrentUserProfile().userId}`; },
+  sessionBrowser(session: string, executor: string, view: string, action: string, args: Record<string, unknown> = {}) {
+    return collaborationCall<BrowserView>(
+      executor, 'sessionBrowser', [session, view, action, JSON.stringify(args)], 20000);
+  },
+  onSessionBrowserPointer(callback: (data: BrowserPointerEvent, executor: string) => void) {
+    browserPointerCallbacks.add(callback);
+    return () => { browserPointerCallbacks.delete(callback); };
+  },
   projectTransferExecutors(): ExecutorInfo[] { return getAssignableExecutors(); },
   async projectTransferCapabilities(executor: string, session = ''): Promise<import('./types/projectTransfers').ProjectTransferCapability> {
     const result = await collaborationCall<import('./types/projectTransfers').ProjectTransferCapability>(executor, 'projectTransferCapabilities', [session]);
@@ -5176,6 +5203,9 @@ export const api = {
   },
   async notificationMarkRead(executor: string, items: Array<{ id: string; revision: number }>): Promise<void> {
     await collaborationCall(executor, 'notificationMarkRead', [JSON.stringify(items)]);
+  },
+  async notificationMarkAllRead(executor: string, readThrough: string, visibleSessions: string[]): Promise<void> {
+    await collaborationCall(executor, 'notificationMarkAllRead', [readThrough, visibleSessions]);
   },
   onNotificationUpdated(callback: (executor: string) => void): () => void {
     notificationCallbacks.add(callback); return () => { notificationCallbacks.delete(callback); };

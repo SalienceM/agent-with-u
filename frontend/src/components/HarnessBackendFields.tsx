@@ -19,7 +19,7 @@ export const HarnessBackendFields: React.FC<{
   value: HarnessConfigFields;
   onChange: (patch: Partial<HarnessConfigFields>) => void;
 }> = ({ value, onChange }) => <section aria-label="DeepSeek Harness 配置" style={{ minWidth: 0 }}>
-  <p style={hintStyle}>DeepSeek Harness 0.2.1-rc.3（预发布）· 原生文件、命令和工具执行。支持排到下一轮；尚不支持同轮引导或接管外部线程。图片须通过当前模型及执行节点的能力校验。</p>
+  <p style={hintStyle}>DeepSeek Harness 支持 0.2.2-rc.5，可使用原生文件和命令工具，也可向正在运行的轮次追加文字引导。图片能力按当前模型和执行节点核对。</p>
   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
     <label style={fieldStyle}>API Key
       <input type="password" autoComplete="off" value={value.apiKey || ''} style={inputStyle}
@@ -61,7 +61,7 @@ export const HarnessBackendFields: React.FC<{
         placeholder="Session 可指定自己的工作目录" />
     </label>
   </div>
-  <p style={hintStyle}>桌面/Web 发行包不内置 Harness 运行时。请在 Session 所属执行节点准备 Node 24（至少 24.10），执行 npm install -g @deepseek-ai/dsh@0.2.1-rc.3。支持 npm 入口或 lib/bin.js 的绝对路径；AWU 不会自动安装。源码/Docker 配套部署保留原运行方式。</p>
+  <p style={hintStyle}>在执行节点安装 Node 24（至少 24.10）和 @deepseek-ai/dsh@0.2.2-rc.5。新会话可选择该版本的 npm 入口或 lib/bin.js；桌面发行包会优先查找并行安装的新版。已有会话按绑定版本续聊。</p>
   <p style={hintStyle}>Provider：deepseek-official。模型候选由你维护，账号可用性未确认。访问策略取决于当前平台的 Harness 实现；“不询问”不会放行权限升级。查看或保存配置不启动模型。</p>
   <CodexModelOptionsEditor backendType="deepseek-harness" value={value.modelOptions} onChange={modelOptions => onChange({ modelOptions })} />
 </section>;

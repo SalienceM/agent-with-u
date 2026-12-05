@@ -1125,8 +1125,8 @@ export const Settings: React.FC<SettingsProps> = ({
           </label>
         </div>}
 
-        {/* Workspace Kits 实验特性 */}
         {activePage === 'general' && <div style={sectionStyle}>
+          <h3 style={{ ...labelStyle, margin: '0 0 10px' }}>实验功能</h3>
           <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -1138,6 +1138,15 @@ export const Settings: React.FC<SettingsProps> = ({
           </label>
           <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '6px 0 0', lineHeight: 1.5 }}>
             为每个 Session 启用标准配件、判言、Schedule、结果视图、终端控制与数据市场。
+          </p>
+          <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={config.experimentalProjectTransfers === true}
+              onChange={e => onConfigChange({ experimentalProjectTransfers: e.target.checked })}
+              style={{ accentColor: 'var(--theme-accent)' }} />
+            跨节点项目交接
+          </label>
+          <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '6px 0 0', lineHeight: 1.5 }}>
+            在会话右键菜单显示「发送项目到节点」和「回传项目成果」。每次传输都需单独确认。
           </p>
         </div>}
 

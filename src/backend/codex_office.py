@@ -22,6 +22,7 @@ from .codex_app_server import (
     CODEX_JSONL_STREAM_LIMIT,
     CodexAppServerProcess,
     CodexRequestRejected,
+    CodexThreadWriterBusy,
     local_app_server_command,
 )
 from .loop_execution_environment import ExecutionIdentity, path_identity, EnvironmentPause
@@ -32,6 +33,8 @@ from .codex_turn_events import (
     CodexCollaboration, require_id, require_text,
 )
 
+
+OFFICIAL_CODEX_BACKEND_ID = "official-codex"
 
 _PROXY_ENV_KEYS = (
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
@@ -824,6 +827,7 @@ class CodexOfficeBackend(ModelBackend):
         environment_gate=None,
         environment_observer=None,
         on_user_interaction=None,
+        browser_mcp=None,
     ) -> dict:
         """Run one turn through a local executor or SSH Codex app-server."""
         self.clear_cancelled(session_id)
@@ -882,6 +886,11 @@ class CodexOfficeBackend(ModelBackend):
             emit("diagnostic", diagnostic={"phase": "runner_start", "model": model})
             from .computer_use_gateway import TOOLS, ComputerUseGateway, split_servers, codex_mcp_config, bypass_loopback_proxy
             mcp_servers, computer_source = split_servers(self.config.mcp_servers)
+            if browser_mcp:
+                if remote_host or execution_access or sandbox_enabled or 'awu_browser' in (self.config.mcp_servers or {}):
+                    raise ValueError('会话浏览器路线不可用或 MCP 名称 awu_browser 已占用')
+                mcp_servers['awu_browser'] = browser_mcp
+                conn.env = bypass_loopback_proxy(conn.env or {})
             if computer_source:
                 if remote_host or execution_access or sandbox_enabled:
                     raise ValueError('Computer Use 仅支持所属执行节点的普通聊天；SSH 和受限自动调用不可用')
@@ -919,7 +928,14 @@ class CodexOfficeBackend(ModelBackend):
                 thread_params["model"] = model
             if thread_id:
                 thread_params["threadId"] = thread_id
-                bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
+                try:
+                    bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
+                except CodexThreadWriterBusy:
+                    # 原窗口可能刚刚退出。仅在明确拒绝后重试同一线程，尚未提交用户输入。
+                    await asyncio.sleep(1)
+                    if self.is_cancelled(session_id):
+                        raise asyncio.CancelledError
+                    bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
             else:
                 bootstrap = await conn.request("thread/start", thread_params, timeout=45)
             thread = bootstrap.get("thread", {}) if isinstance(bootstrap, dict) else {}
@@ -945,6 +961,8 @@ class CodexOfficeBackend(ModelBackend):
                 turn_params["model"] = model
             if effort:
                 turn_params["effort"] = effort
+            if self.is_cancelled(session_id):
+                raise asyncio.CancelledError
             model_requested = True
             started = await conn.request("turn/start", turn_params, timeout=45)
             emit("diagnostic", diagnostic={"phase": "turn_accepted"})
@@ -1264,6 +1282,7 @@ class CodexOfficeBackend(ModelBackend):
         environment_gate=None,
         environment_observer=None,
         on_user_interaction=None,
+        browser_mcp=None,
     ) -> dict:
         if execution_access not in (None, "read-only", "workspace-write"):
             raise ValueError("Unsupported execution access")
@@ -1287,7 +1306,10 @@ class CodexOfficeBackend(ModelBackend):
                 environment_gate=environment_gate,
                 environment_observer=environment_observer,
                 on_user_interaction=on_user_interaction,
+                browser_mcp=browser_mcp,
             )
+        if browser_mcp:
+            raise ValueError('会话浏览器需要 Codex app-server')
         from .computer_use_gateway import split_servers
         if split_servers(self.config.mcp_servers)[1]:
             raise ValueError('Computer Use 需要 Codex app-server 模式；legacy exec 不支持此授权通道')

@@ -62,8 +62,10 @@ def check_components(*, resources: bool = True, web: bool = False) -> dict[str, 
             failures.append("resource:frontend_dist/index.html")
         if getattr(sys, "frozen", False):
             try:
-                from .backend.deepseek_harness_distribution import verify_adapter
+                from .backend.deepseek_harness_distribution import current_bridge_path, verify_adapter
                 verify_adapter()
+                current_bridge_path()
+                importlib.import_module("src.vendor.dsh_rc5")
             except Exception:
                 failures.append("resource:deepseek-harness-bundle")
     from ._version import __version__

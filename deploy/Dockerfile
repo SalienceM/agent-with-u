@@ -33,6 +33,11 @@ RUN python scripts/build_docker_harness.py --source /opt/harness-source \
     --modules /opt/awu-harness/node_modules --node /usr/local/bin/node \
     && npm prune --omit=dev --prefix /opt/awu-harness
 
+FROM harness-source AS harness-current
+WORKDIR /opt/awu-harness-current
+COPY deploy/harness-current/package.json deploy/harness-current/package-lock.json ./
+RUN npm ci --omit=dev
+
 FROM python:3.11-slim-bookworm
 
 ARG AGENT_WITH_U_BUILD_ID=dev
@@ -79,12 +84,15 @@ COPY skills ./skills
 
 # 构建期准备固定 CLI + 轻量 SDK/桥，聊天时不安装、不下载，也不修改用户 Backend。
 COPY --from=harness-build /opt/awu-harness /opt/awu-harness
+COPY --from=harness-current /opt/awu-harness-current /opt/awu-harness-current
 COPY --from=harness-build /work/project/build/deepseek-harness ./build/deepseek-harness
 COPY deploy/deepseek-harness.external.json ./deploy/deepseek-harness.external.json
+COPY deploy/deepseek-harness.current.json ./deploy/deepseek-harness.current.json
+COPY tools/deepseek-harness ./tools/deepseek-harness
 ENV PATH="/opt/awu-harness/node_modules/.bin:${PATH}" \
     AGENT_WITH_U_HARNESS_EXTERNAL=1
 RUN pip install --no-index --no-deps ./build/deepseek-harness/wheels/*.whl \
-    && python -c "import src.ws_main; from src.backend.deepseek_harness_distribution import verify_adapter; verify_adapter(); from src.backend.deepseek_harness_cli import resolve_external_cli; resolve_external_cli()"
+    && python -c "import os, src.ws_main; from src.backend.deepseek_harness_distribution import verify_adapter, current_bridge_path; verify_adapter(); current_bridge_path(); from src.backend.deepseek_harness_cli import resolve_external_cli, current_external_cli; resolve_external_cli(); assert current_external_cli(None, bound_version=None, environment=os.environ)"
 
 # 数据目录（compose 里把宿主目录 bind-mount 到这里）
 ENV AGENT_WITH_U_DATA_ROOT=/app/data

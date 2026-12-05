@@ -189,16 +189,18 @@ class NotificationBridge:
         self._declare_interaction_client(1)
         return json.dumps({'version': 1, 'sessionFilter': True, 'coverage': self._notification_recovery()})
 
+    def _visible_notification_sessions(self, inventory: set[str], visible_sessions: list[str]) -> set[str]:
+        if not isinstance(visible_sessions, list) or not all(isinstance(sid, str) for sid in visible_sessions):
+            raise ValueError('通知会话范围无效')
+        return inventory.intersection(visible_sessions)
+
     async def _rpc_notificationList(self, category: str = 'action', cursor: str = '', limit: int = 30,
                                     refresh: bool = False, visible_sessions: list[str] | None = None) -> str:
         scope = self._notification_scope()
         coverage = self._notification_recovery(restart=refresh)
         inventory = set(self._notification_sessions())
-        if visible_sessions is not None and (not isinstance(visible_sessions, list)
-                or not all(isinstance(sid, str) for sid in visible_sessions)):
-            raise ValueError('通知会话范围无效')
         # 窗口可见范围只缩小本次分页和计数，不改变通知记录或 Session 访问权限。
-        allowed = inventory if visible_sessions is None else inventory.intersection(visible_sessions)
+        allowed = inventory if visible_sessions is None else self._visible_notification_sessions(inventory, visible_sessions)
         result = await asyncio.to_thread(self._notifications().list, scope, sorted(allowed), category, cursor, limit)
         titles = {row['id']: str(row.get('title') or '')[:160] for row in self._session_store.list() if row['id'] in allowed}
         for row in result['items']:
@@ -214,6 +216,16 @@ class NotificationBridge:
         if scope != self._notification_scope() or inventory != set(self._notification_sessions()):
             raise PermissionError('通知范围已变化，请重新读取')
         return json.dumps({**result, 'coverage': coverage}, ensure_ascii=False)
+
+    async def _rpc_notificationMarkAllRead(self, read_through: str, visible_sessions: list[str]) -> str:
+        scope = self._notification_scope()
+        inventory = set(self._notification_sessions())
+        allowed = self._visible_notification_sessions(inventory, visible_sessions)
+        await asyncio.to_thread(self._notifications().mark_all_read, scope, sorted(allowed), read_through)
+        if scope != self._notification_scope() or inventory != set(self._notification_sessions()):
+            raise PermissionError('通知范围已变化')
+        self._notification_changed(scope)
+        return json.dumps({'status': 'ok'})
 
     async def _rpc_notificationMarkRead(self, items_json: str) -> str:
         scope = self._notification_scope()

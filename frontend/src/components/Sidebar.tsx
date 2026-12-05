@@ -17,7 +17,7 @@ import type { FavoritePhase } from '../utils/sessionFavorites';
 
 import { SkillBindingTree } from './SkillBindingTree';
 import { InteractionBadge } from './UserInteractionsPanel';
-import { taskSessionTree, projectTaskSessions } from '../utils/taskSessionTree';
+import { backendTaskSlots, taskSessionTree, projectTaskSessions } from '../utils/taskSessionTree';
 import { SessionBranchDialog } from './SessionBranchDialog';
 import { SessionBranchStatusDialog } from './SessionBranchStatusDialog';
 import { ProjectTransferDialog } from './ProjectTransferDialog';
@@ -30,6 +30,7 @@ interface Session extends SessionViewMetadata {
   updatedAt: number;
   workingDir: string;
   backendId: string;
+  handoffSourceId?: string; handoffSelectedAt?: number; createdAt?: number; ownerId?: string;
   abilities?: { skills: string[]; prompts: string[]; constraints?: string; kitToolsMode?: 'auto' | 'on' | 'off'; workspaceToolsMode?: 'on' | 'off' };
   // ★ session 级执行节点归属（由 api.listSessions 合并时注入）
   execKey?: string;
@@ -75,6 +76,7 @@ interface Props {
   activeWorkbenchTab?: WorkbenchTab;
   activeSessionId: string | null;
   onSelectSession: (id: string) => void;
+  onSwitchBackend?: (id: string) => void;
   onRequestViewMode?: (id: string, mode: SessionViewMode) => void;
   onNewSession: () => void;
   onDeleteSession?: (id: string) => void;
@@ -95,12 +97,13 @@ interface Props {
   activeCodexRemoteHost?: string;
   activeEngineMode?: boolean;
   sessionLimit?: number;
+  experimentalProjectTransfers?: boolean;
   fileFocusRequest?: FileFocusRequest | null;
   onAttentionChange?: (context: AttentionContext | null) => void;
 }
 
 // ★ Wrap with React.memo to prevent unnecessary re-renders when parent updates
-export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab }) => {
+export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onSwitchBackend, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, experimentalProjectTransfers = false, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab }) => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const revealPrivate = useSessionVisibility();
   const shownSessions = useMemo(() => sessions.filter(row => canShowSession(row, revealPrivate)), [sessions, revealPrivate]);
@@ -120,13 +123,15 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     anchor?: HTMLElement;
   } | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<Session | null>(null);
-  const [branchDialog, setBranchDialog] = useState<{ session: Session; action: 'create' | 'manage' | 'merge' } | null>(null);
+  const [branchDialog, setBranchDialog] = useState<{ session: Session; action: 'create' | 'manage' | 'merge'; anchor?: HTMLElement } | null>(null);
   const [branchStatus, setBranchStatus] = useState<{ session: Session; anchor?: HTMLElement } | null>(null);
   const [projectTransfer, setProjectTransfer] = useState<{ session: Session; mode: 'project' | 'return'; anchor?: HTMLElement } | null>(null);
+  useEffect(() => { if (!experimentalProjectTransfers) setProjectTransfer(null); }, [experimentalProjectTransfers]);
   const [gitDialog, setGitDialog] = useState<{ session: Session; anchor?: HTMLElement } | null>(null);
   const branchParents = useMemo(() => new Set(sessions.filter(session => session.relationKind === 'task' && session.parentSessionId)
     .map(session => `${session.execKey || 'local'}:${session.parentSessionId}`)), [sessions]);
   const contextHasBranches = !!sessionContextMenu && branchParents.has(`${sessionContextMenu.session.execKey || 'local'}:${sessionContextMenu.session.id}`);
+  const canCheckBranchStatus = !!sessionContextMenu?.session.workingDir && !sessionContextMenu.session.parentSessionId;
   const [sessionToDestroy, setSessionToDestroy] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<SessionDeletionResult | null>(null);
@@ -662,26 +667,27 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
   }, [conversionGoal, conversionChoices, conversionWorkflow, converting, onSelectSession, refresh, sessionToConvert]);
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+  const slots = useMemo(() => backendTaskSlots(shownSessions, activeSessionId, activeExecKey), [shownSessions, activeSessionId, activeExecKey]);
   const [expandedSessionFamilies, setExpandedSessionFamilies] = useState<Set<string>>(new Set());
   // 子项是普通 Session，默认收在主项下；从标签页等入口切入子项时展开所属主项。
   const activeFamilyKey = useMemo(() => {
-    const family = taskSessionTree(shownSessions, new Set(), true).find(row => row.depth === 0 && row.children.some(child =>
-      child.id === activeSessionId && (!activeExecKey || (child.execKey || 'local') === activeExecKey)));
+    const family = taskSessionTree(slots.rows, new Set(), true).find(row => row.depth === 0 && row.children.some(child =>
+      slots.selected.get(child)?.id === activeSessionId && (!activeExecKey || (child.execKey || 'local') === activeExecKey)));
     return family ? `${family.item.execKey || 'local'}:${family.item.id}` : '';
-  }, [shownSessions, activeSessionId, activeExecKey]);
+  }, [slots, activeSessionId, activeExecKey]);
   useEffect(() => {
     if (activeFamilyKey) setExpandedSessionFamilies(old => old.has(activeFamilyKey) ? old : new Set(old).add(activeFamilyKey));
   }, [activeFamilyKey, activeSessionId]);
   const visibleSessions = useMemo(() => {
     const filtered = normalizedSearch
-      ? shownSessions.filter((session) => [
+      ? slots.rows.filter(anchor => slots.members.get(anchor)!.some((session) => [
           session.title,
           session.workingDir,
           session.backendId,
           session.execLabel,
           session.sessionType,
-        ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedSearch)))
-      : [...shownSessions.filter(row => row.isTrashed), ...projectTaskSessions(shownSessions.filter(row => !row.isTrashed), false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId)];
+        ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedSearch))))
+      : [...slots.rows.filter(row => row.isTrashed), ...projectTaskSessions(slots.rows.filter(row => !row.isTrashed), false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId)];
     if (normalizedSearch) {
       const seen = new Set(filtered.map(row => `${row.execKey || 'local'}:${row.id}`));
       for (let i = 0; i < filtered.length; i++) {
@@ -694,7 +700,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       }
     }
     return [...filtered].sort(sortSessionsByPriority);
-  }, [shownSessions, normalizedSearch, activeSessionId, activeExecKey]);
+  }, [slots, shownSessions, normalizedSearch, activeSessionId, activeExecKey]);
   const collapsedSessionFamilies = useMemo(() => new Set(visibleSessions
     .map(row => `${row.execKey || 'local'}:${row.id}`).filter(key => !expandedSessionFamilies.has(key))), [visibleSessions, expandedSessionFamilies]);
 
@@ -717,7 +723,8 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     const privateSessions = visibleSessions.filter(row => row.isPrivate && !row.isArchived && !row.isTrashed);
     if (privateSessions.length) map.set('__private__', { key: '__private__', label: '私密', isLocal: false, isDefault: false, sessions: privateSessions });
     const families = taskSessionTree(visibleSessions.filter(row => !row.isPrivate && !row.isArchived && !row.isTrashed), new Set(), true).filter(row => row.depth === 0);
-    const isFavorite = (row: typeof families[number]) => row.item.pinned || row.children.some(child => child.pinned);
+    const slotPinned = (row: Session) => slots.members.get(row)?.some(member => member.pinned);
+    const isFavorite = (row: typeof families[number]) => slotPinned(row.item) || row.children.some(slotPinned);
     const pinnedSessions = families.filter(isFavorite).flatMap(row => [row.item, ...row.children]);
     if (pinnedSessions.length) {
       map.set('__pinned__', {
@@ -760,7 +767,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       return a.label.localeCompare(b.label);
     });
     return arr;
-  }, [visibleSessions, normalizedSearch, maxPerNode]);
+  }, [visibleSessions, normalizedSearch, maxPerNode, slots]);
 
   const toggleGroup = useCallback((key: string) => {
     const profile = getCurrentUserProfile();
@@ -1093,17 +1100,18 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               {!isCollapsed && (
                 <div style={showGroupHeader ? groupSessionsStyle : undefined}>
                 {(isTrashGroup ? group.sessions.map(item => ({ item, depth: 0, children: [] as Session[] })) : taskSessionTree(group.sessions, collapsedSessionFamilies, !!normalizedSearch)).map(({ item: s, depth, children }) => {
-                const isRunning = streamingSessions.has(s.id);
-                const isCompleted = !isRunning && completedSessions.has(s.id);
-                const isActive = s.id === activeSessionId;
+                const member = slots.selected.get(s) || s;
+                const isRunning = streamingSessions.has(member.id);
+                const isCompleted = !isRunning && completedSessions.has(member.id);
+                const isActive = member.id === activeSessionId;
                 const attention = mergeAttention(sessions, s.id, s.execKey || 'local', streamingSessions);
                 const isContextTarget = sessionContextMenu?.session.id === s.id;
                 const familyKey = `${s.execKey || 'local'}:${s.id}`;
                 const familyExpanded = !!normalizedSearch || expandedSessionFamilies.has(familyKey);
                 // “接管既有 thread”是来源，“SSH Codex”是执行位置；两者可同时成立。
-                const isCodexAttached = s.codexThreadAttached === true
-                  || (s.codexThreadAttached === undefined && s.codexConnectionMode === 'node');
-                const isCodexSsh = s.codexConnectionMode === 'ssh';
+                const isCodexAttached = member.codexThreadAttached === true
+                  || (member.codexThreadAttached === undefined && member.codexConnectionMode === 'node');
+                const isCodexSsh = member.codexConnectionMode === 'ssh';
                 const rowBackground = getSessionRowBackground(s.sidebarColor || '', isActive);
 
                 return (
@@ -1112,7 +1120,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                   tabIndex={-1}
                   onClick={() => {
                     setSessionContextMenu(null);
-                    onSelectSession(s.id);
+                    onSelectSession(member.id);
                   }}
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -1130,7 +1138,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     ...(isRunning ? { borderColor: '#22c55e55' } : {}),
                     ...(isCompleted ? { borderColor: '#ef444455' } : {}),
                   }}
-                  title={[s.title, s.workingDir, getBackendShortLabel(s.backendId)].filter(Boolean).join('\n')}
+                  title={[s.title, s.workingDir, getBackendShortLabel(member.backendId)].filter(Boolean).join('\n')}
                 >
                   {children.length > 0 && <button type="button" aria-label={`${familyExpanded ? '收起' : '展开'} ${s.title} 的子 Session`}
                     aria-expanded={familyExpanded} disabled={!!normalizedSearch}
@@ -1156,7 +1164,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                       title="点击确认已查看"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onAcknowledgeSession?.(s.id);
+                        onAcknowledgeSession?.(member.id);
                       }}
                       style={completedDotStyle}
                     >
@@ -1188,16 +1196,12 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     </div>
                   )}
                   <div style={compactActionsStyle}>
-                    <InteractionBadge sessionId={s.id} executor={s.execKey} onOpen={() => onSelectSession(s.id)} />
-                    <span
-                      style={{
-                        ...compactBackendStyle,
-                        background: getBackendBadgeColor(s.backendId),
-                      }}
-                      title={getBackendShortLabel(s.backendId)}
-                    >
-                      {getBackendShortLabel(s.backendId)}
-                    </span>
+                    <InteractionBadge sessionId={member.id} executor={member.execKey} onOpen={() => onSelectSession(member.id)} />
+                    {onSwitchBackend && !s.isArchived && !s.isTrashed && s.sessionType !== 'loop' && s.relationKind !== 'review' && s.codexConnectionMode !== 'ssh'
+                      ? <button type="button" title={`切换 Backend · ${member.backendId}`} aria-label={`为 ${s.title} 切换 Backend`}
+                        style={{ ...compactBackendStyle, background: getBackendBadgeColor(member.backendId), border: 0, cursor: 'pointer' }}
+                        onClick={event => { event.stopPropagation(); onSwitchBackend(member.id); }}>{getBackendShortLabel(member.backendId)} ▾</button>
+                      : <span style={{ ...compactBackendStyle, background: getBackendBadgeColor(member.backendId) }}>{getBackendShortLabel(member.backendId)}</span>}
                     {s.pinned && <span style={{ color: '#f5c451', fontSize: 13 }} title="已置顶">★</span>}
                     {s.privacyStatus && <button type="button" data-privacy-status={s.privacyStatus}
                       aria-label={`私密状态：${privacyStatusLabel(s.privacyStatus)}`} title={s.privacyMessage}
@@ -1241,10 +1245,14 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       </div></div></AppModalPortal>}
 
       {branchDialog && allowed(branchDialog.session) && <SessionBranchDialog key={`${branchDialog.session.execKey || 'local'}:${branchDialog.session.id}:${branchDialog.action}`}
-        session={branchDialog.session} action={branchDialog.action} onClose={() => setBranchDialog(null)} onOpenSession={onSelectSession} />}
+        session={branchDialog.session} action={branchDialog.action} focusTarget={branchDialog.anchor} onClose={() => setBranchDialog(null)} onOpenSession={onSelectSession} />}
       {branchStatus && allowed(branchStatus.session) && <SessionBranchStatusDialog key={`${branchStatus.session.execKey || 'local'}:${branchStatus.session.id}`}
-        session={branchStatus.session} focusTarget={branchStatus.anchor} onClose={() => setBranchStatus(null)} />}
-      {projectTransfer && allowed(projectTransfer.session) && <ProjectTransferDialog key={`${projectTransfer.session.execKey || 'local'}:${projectTransfer.session.id}:${projectTransfer.mode}`}
+        session={branchStatus.session} focusTarget={branchStatus.anchor} onClose={() => setBranchStatus(null)}
+        onManage={() => {
+          setBranchDialog({ ...branchStatus, action: branchStatus.session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' });
+          setBranchStatus(null);
+        }} />}
+      {experimentalProjectTransfers && projectTransfer && allowed(projectTransfer.session) && <ProjectTransferDialog key={`${projectTransfer.session.execKey || 'local'}:${projectTransfer.session.id}:${projectTransfer.mode}`}
         session={projectTransfer.session} mode={projectTransfer.mode} focusTarget={projectTransfer.anchor} onClose={() => setProjectTransfer(null)} onOpenSession={onSelectSession} />}
       {gitDialog && allowed(gitDialog.session) && <SessionGitDialog key={`${gitDialog.session.execKey}:${gitDialog.session.id}`} session={gitDialog.session}
         focusTarget={gitDialog.anchor} onClose={() => setGitDialog(null)} />}
@@ -1269,15 +1277,20 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           {!sessionContextMenu.session.isTrashed && <>
           {!sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && !sessionContextMenu.session.workspaceId && sessionContextMenu.session.codexConnectionMode !== 'ssh' && <button type="button" role="menuitem" className="awu-session-context-item"
             onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'create' }); setSessionContextMenu(null); }}><span className="awu-session-context-icon">⑂</span><span>新建分支副本</span></button>}
-          {contextHasBranches && !sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && sessionContextMenu.session.workingDir && <button type="button" role="menuitem" className="awu-session-context-item"
-            onClick={() => { setBranchStatus({ session: sessionContextMenu.session, anchor: sessionContextMenu.anchor }); setSessionContextMenu(null); }}>
-            <span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>检查分支状态</span>
+          {contextHasBranches && !sessionContextMenu.session.relationKind && <button type="button" role="menuitem" className="awu-session-context-item"
+            onClick={() => {
+              const { session, anchor } = sessionContextMenu;
+              if (canCheckBranchStatus) setBranchStatus({ session, anchor });
+              else setBranchDialog({ session, anchor, action: session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' });
+              setSessionContextMenu(null);
+            }}>
+            <span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>{canCheckBranchStatus ? '检查分支状态' : '管理分支'}</span>
           </button>}
           {sessionContextMenu.session.relationKind === 'task' && sessionContextMenu.session.parentSessionId && <>
             <button type="button" role="menuitem" aria-label="合并到主 Session" className="awu-session-context-item" onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'merge' }); setSessionContextMenu(null); }}><span aria-hidden="true" className="awu-session-context-icon">⇄</span><span>合并到主 Session</span></button>
             <button type="button" role="menuitem" className="awu-session-context-item" onClick={() => { const parent = sessionContextMenu.session.parentSessionId!; setSessionContextMenu(null); onSelectSession(parent); }}>打开主 Session</button>
           </>}
-          {sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && !['review', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <>
+          {experimentalProjectTransfers && sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && !['review', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <>
             {!sessionContextMenu.session.parentSessionId && <button type="button" role="menuitem" className="awu-session-context-item" onClick={() => {
               setProjectTransfer({ session: sessionContextMenu.session, mode: 'project', anchor: sessionContextMenu.anchor }); setSessionContextMenu(null);
             }}><span aria-hidden="true" className="awu-session-context-icon">↗</span><span>发送项目到节点</span></button>}
@@ -1285,8 +1298,6 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               setProjectTransfer({ session: sessionContextMenu.session, mode: 'return', anchor: sessionContextMenu.anchor }); setSessionContextMenu(null);
             }}><span aria-hidden="true" className="awu-session-context-icon">↩</span><span>回传项目成果</span></button>
           </>}
-          {contextHasBranches && !['review', 'task', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <button type="button" role="menuitem" className="awu-session-context-item"
-            onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: sessionContextMenu.session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' }); setSessionContextMenu(null); }}><span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>分支与合并</span></button>}
           {sessionContextMenu.session.relationKind === 'integration' && <button type="button" role="menuitem" className="awu-session-context-item"
             onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'merge' }); setSessionContextMenu(null); }}>返回合并记录</button>}
           {sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && <button type="button" role="menuitem" className="awu-session-context-item"

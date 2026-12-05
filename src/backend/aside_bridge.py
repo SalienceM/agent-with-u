@@ -13,6 +13,7 @@ from .aside_queries import InspectionQueries
 from .aside_runner import InspectionRunner
 from .aside_runtime import runtime_evidence
 from .loop_openspec import user_intent
+from .codex_session_references import reference_ids
 
 
 class AsideInspectionBridge:
@@ -187,15 +188,22 @@ class AsideInspectionBridge:
                 validate()
                 query.budget.check_discovery()
                 return value
-            manual, facts, reference_status = '', '', ''
+            manual, facts, codex_context, reference_status = '', '', '', ''
+            operation = 'skill_reference'
             try:
+                native_ids = reference_ids(turn.question)
+                if native_ids:
+                    operation = 'codex_session_reference'
+                    codex_context = await reference(self._codex_reference_context(session, native_ids))
+                operation = 'skill_reference'
                 manual = await reference(self._skill_reference_content(turn.question, images))
                 facts = await reference(self._skill_reference_snapshot(turn.question, session, inspect_project=False)) if manual else ''
             except InspectionError as exc:
                 if exc.reason != 'answer_reserve':
                     raise
-                reference_status = '参考资料未完整取得，不能声称已核验手册或注册事实。'
-                query.sources.append({'operation': 'skill_reference', 'status': 'limit',
+                reference_status = ('未能在本次读取时限内取得 Codex 会话资料。' if operation == 'codex_session_reference'
+                                    else '参考资料未完整取得，不能声称已核验手册或注册事实。')
+                query.sources.append({'operation': operation, 'status': 'limit',
                                       'limitReason': 'answer_reserve', 'complete': False})
             backend = self._new_backend_instance(identity.backend_id)  # 失败明确返回，不静默改用主 Backend。
             kind = getattr(backend.config.type, 'value', backend.config.type)
@@ -207,6 +215,8 @@ class AsideInspectionBridge:
                 'recentQuestions': [{'question': t.question[:4000], 'answer': t.answer[:4000]} for t in related],
                 'skillReference': manual, 'registeredSkillFacts': facts, 'referenceStatus': reference_status,
                 'sessionConstraints': str(session.constraints or '')[:12000]}
+            if codex_context:
+                context['codexSessionReferences'] = codex_context
             await runner.run(context, turn.question)
         except asyncio.CancelledError:
             terminal, terminal_message = 'cancelled', '本次旁路已停止'

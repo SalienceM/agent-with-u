@@ -476,10 +476,18 @@ test('sidebar uses a single branch entry and opens the exact actionable record',
   });
   await expect(page.getByRole('button', { name: '主项目 的合并记录' })).toHaveCount(0);
   await page.locator('[aria-haspopup="menu"]').filter({ hasText: '主项目' }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: '分支与合并', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('menuitem', { name: '分支与合并', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: '分支副本与合并记录', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: '查看合并记录', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('single-branch-menu.png'), fullPage: true, animations: 'disabled' });
+  await page.getByRole('menuitem', { name: '检查分支状态', exact: true }).click();
+  await page.getByRole('dialog', { name: '分支状态', exact: true }).getByRole('button', { name: '分支与合并', exact: true }).click();
+  const manager = page.getByRole('dialog', { name: '分支副本', exact: true });
+  await expect(manager.getByLabel('当前入口')).toContainText('主干 · 主项目');
+  await manager.getByRole('button', { name: '合并记录', exact: true }).click();
+  await expect(manager.getByRole('button', { name: /^进入.+合并$/ })).toBeVisible();
+  await manager.getByRole('button', { name: '返回对话' }).click();
+  await expect(page.locator('[aria-haspopup="menu"]').filter({ hasText: '主项目' })).toBeFocused();
   expect(await page.evaluate(() => ({ merges: (window as any).taskFixture.merges, actions: (window as any).taskFixture.actions }))).toEqual({ merges: [], actions: [] });
 });
 

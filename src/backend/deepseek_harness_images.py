@@ -203,15 +203,16 @@ def image_digest(images: Sequence[ValidatedImage]) -> str:
 
 
 def admission_request(capabilities: Mapping[str, Any], identity: Mapping[str, str],
-                      images: Sequence[ValidatedImage]) -> dict[str, Any]:
+                      images: Sequence[ValidatedImage], *, current: bool = False) -> dict[str, Any]:
     """仅供实际发送使用；核心文字握手不能代替版本化图片扩展，既不探测也不启动 worker。"""
-    from .deepseek_harness_config import COMMIT, RUNTIME_VERSION
+    from .deepseek_harness_config import COMMIT, RUNTIME_VERSION, CURRENT_COMMIT, CURRENT_VERSION
+    version, commit = (CURRENT_VERSION, CURRENT_COMMIT) if current else (RUNTIME_VERSION, COMMIT)
     extension = capabilities.get("imageAdmission")
     if not isinstance(extension, Mapping):
         raise ImagePolicyError("extension_missing")
     if (type(extension.get("version")) is not int or extension["version"] != IMAGE_ADMISSION_VERSION
             or type(extension.get("bridgeVersion")) is not int or extension["bridgeVersion"] != IMAGE_BRIDGE_VERSION
-            or capabilities.get("runtimeVersion") != RUNTIME_VERSION or capabilities.get("sourceCommit") != COMMIT):
+            or capabilities.get("runtimeVersion") != version or capabilities.get("sourceCommit") != commit):
         raise ImagePolicyError("extension_mismatch")
     limits = extension.get("limits")
     if (not isinstance(limits, Mapping) or set(limits) != set(LIMITS)
@@ -224,7 +225,7 @@ def admission_request(capabilities: Mapping[str, Any], identity: Mapping[str, st
             or any(identity[key] != capabilities.get(key) for key in ("sessionId", "generation", "configFingerprint"))):
         raise ImagePolicyError("identity_mismatch")
     return {**identity, "version": IMAGE_ADMISSION_VERSION, "bridgeVersion": IMAGE_BRIDGE_VERSION,
-        "runtimeVersion": RUNTIME_VERSION, "sourceCommit": COMMIT, "limits": dict(LIMITS), "imageDigest": image_digest(images)}
+        "runtimeVersion": version, "sourceCommit": commit, "limits": dict(LIMITS), "imageDigest": image_digest(images)}
 
 
 def content_blocks(text: str, images: Sequence[ValidatedImage]) -> list[dict[str, str]]:

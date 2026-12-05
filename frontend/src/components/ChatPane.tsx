@@ -33,6 +33,9 @@ import { TokenUsageMonitor } from './TokenUsageMonitor';
 import { uuid } from '../utils/uuid';
 import { inputHistoryKey, normalizeInputHistory } from '../utils/inputHistory';
 import { useSessionRenewal } from '../hooks/useSessionRenewal';
+import { SessionBrowserPanel } from './SessionBrowserPanel';
+import { browserWorkspaceKey, useBrowserWorkspace, openBrowserWorkspace } from '../utils/sessionBrowserWorkspace';
+import { WorkflowButton } from './WorkflowControls';
 import { TrashedSessionNotice } from './TrashedSessionNotice';
 import { ArchivedSessionNotice } from './ArchivedSessionNotice';
 
@@ -138,6 +141,10 @@ const PendingAssistantBubble: React.FC = () => (
 // "哪些 session 在流式" 状态,用于侧边栏指示灯。
 
 export interface ChatPaneProps {
+  backendSwitchRequested?: boolean;
+  onBackendSwitchOpened?: () => void;
+  onBackendSwitched?: (id: string) => void;
+  notificationBellHostRef?: React.RefCallback<HTMLSpanElement>;
   paneId: number;                           // 0/1/2/3, 用于 React key
   sessionId: string | null;                 // null = 空 pane
   isFocused: boolean;                       // 是否当前焦点 pane
@@ -170,6 +177,8 @@ export interface ChatPaneProps {
 }
 
 export const ChatPane: React.FC<ChatPaneProps> = ({
+  backendSwitchRequested, onBackendSwitchOpened, onBackendSwitched,
+  notificationBellHostRef,
   paneId,
   sessionId,
   isFocused,
@@ -407,6 +416,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     chatHydrationEnabled,
   );
   const historyKey = inputHistoryKey(currentUser, activeSession?.id === sessionId ? activeSession?.execKey : null, sessionId);
+  const browserKey = browserWorkspaceKey(currentUser, activeSession?.id === sessionId ? activeSession?.execKey : undefined, sessionId);
+  const browser = useBrowserWorkspace(browserKey);
+  const browserBackend = effectiveBackends.find(item => item.id === activeBackendId);
+  const browserAvailable = isVisible && sessionMetaReady && activeSession?.execKey && !activeSession.isTrashed
+    && !activeSession.isArchived && activeSession.sessionType !== 'loop' && activeSession.relationKind !== 'review'
+    && activeSession.codexConnectionMode !== 'ssh' && !activeSession.codexRemoteHost
+    && (browserBackend?.type === 'deepseek-harness' && browserBackend.harnessPermissionMode !== 'read-only'
+      || browserBackend?.type === 'codex-office' && (activeSession.codexConnectionMode === 'node'
+        || String(browserBackend.env?.AGENTWITHU_CODEX_APP_SERVER ?? 'true').toLowerCase() !== 'false'));
+  const browserOpen = browser && browserAvailable && !browser.detached;
+  const detachedBrowser = browserAvailable && browser?.detached ? browser : undefined;
   useEffect(() => {
     if (!control.state.summary?.operation?.committed) return;
     if (sessionMetaError || chat.hydrationError) control.viewReady(sessionMetaError || chat.hydrationError);
@@ -946,7 +966,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             <button
               onClick={() => setWorkspaceKitsOpen(true)}
               title="Workspace Kits · Session 标准配件（实验）"
-              style={{ ...kitFab, position: 'static', flexShrink: 0 }}
+              style={kitButtonStyle}
             >🧰</button>
           ) : undefined}
           sessionBackendId={activeBackendId}
@@ -979,19 +999,35 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   animMsgCountRef.current = total;
 
   return (
+    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: '100%', width: '100%', minWidth: 0, minHeight: 0 }}>
     <div
       className="awu-chat-pane"
       onClick={onFocus}
       style={{
         ...paneRootStyle,
+        flex: browserOpen ? '1 1 50%' : '1 1 auto',
         border: '1px solid var(--theme-border)',
         boxShadow: isFocused ? `inset 0 0 0 1px ${themeBorderFocused}` : 'none',
         // 同上,透明,不挡背景图
         background: 'transparent',
       }}
     >
-      <TokenUsageMonitor sessionId={sessionId} placement="floating" />
-      {activeSession?.handoffSourceId && activeSession?.execKey && <BackendHandoffNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
+      <div style={detachedBrowser ? detachedToolbarStyle : undefined}>
+        {detachedBrowser && <div role="group" aria-label="独立浏览器窗口" style={paneActionGroupStyle}>
+          <WorkflowButton onClick={detachedBrowser.detach}>显示浏览器窗口</WorkflowButton>
+          <WorkflowButton onClick={detachedBrowser.dock}>收回到会话</WorkflowButton>
+        </div>}
+        <div style={detachedBrowser ? paneActionGroupStyle : undefined}>
+          <TokenUsageMonitor sessionId={sessionId} placement={detachedBrowser ? 'header' : 'floating'} />
+          {config.workspaceKitsEnabled && <button onClick={() => setWorkspaceKitsOpen(true)}
+            title="Workspace Kits · Session 标准配件（实验）"
+            style={detachedBrowser ? kitButtonStyle : floatingKitButtonStyle}>🧰</button>}
+        </div>
+      </div>
+      {detachedBrowser?.windowError && <div role="alert" style={{ padding: '0 10px 4px', overflowWrap: 'anywhere' }}>
+        {detachedBrowser.windowError}
+      </div>}
+      {(activeSession?.handoffIncomingId || activeSession?.handoffSourceId) && activeSession?.execKey && <BackendHandoffNotice key={`${historyKey}:${activeSession.handoffSelectedAt || ''}`} session={activeSession} onOpenSession={onOpenSession} />}
       {activeSession?.relationKind === 'integration' && <MergeSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
       {sessionId && !activeSession?.isTrashed && !activeSession?.isArchived && activeSession?.sessionType !== 'loop' && activeSession?.relationKind !== 'review' &&
         <SessionSchedules key={historyKey} session={sessionId} executor={activeSession?.execKey || 'local'} owner={currentUser.userId} onStop={chat.abort}
@@ -1260,8 +1296,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         {chat.messages.length > 0 && <RoleSessionNotice onReturn={activeSession.parentSessionId && onOpenSession ? () => onOpenSession(activeSession.parentSessionId) : undefined} />}
       </div> : <ChatInput
         ref={chatInputRef}
+        notificationBellHostRef={notificationBellHostRef}
         speechPanelHost={speechPanelHost}
         isVisible={isVisible}
+        onOpenSessionBrowser={browserAvailable && browserKey && sessionId ? () => {
+          const workspace = openBrowserWorkspace(browserKey, activeSession.execKey, sessionId);
+          if (workspace.detached) workspace.detach();
+        } : undefined}
         workflowTools={sessionId ? <>
           <RoleReviewPanel session={sessionId} executor={activeSession?.execKey || 'local'}
             open={reviewOpen} onOpen={() => setReviewOpen(true)} onClose={() => setReviewOpen(false)} latestRequest={latestReview}
@@ -1304,6 +1345,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         }}
         onSessionRuntimeChange={handleSessionRuntimeChange}
         backendHandoffEnabled={activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review'}
+        backendSwitchRequested={backendSwitchRequested} onBackendSwitchOpened={onBackendSwitchOpened}
+        onBackendSwitched={onBackendSwitched}
         onRefreshBackends={refreshBackends}
         voiceConversationActive={realtimeVoiceActive}
         realtimeVoice={{
@@ -1329,26 +1372,12 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         }}
       />}
 
-      {/* Session 内只保留 Session 专属工具；“俺寻思”统一从 App 顶栏进入。 */}
-      {sessionId && (
-        <>
-          {config.workspaceKitsEnabled && (
-            <button
-              onClick={() => setWorkspaceKitsOpen(true)}
-              title="Workspace Kits · Session 标准配件（实验）"
-              style={kitFab}
-            >🧰</button>
-          )}
-          {config.workspaceKitsEnabled && (
-            <WorkspaceKitsPanel
-              sessionId={sessionId}
-              open={workspaceKitsOpen}
-              onClose={() => setWorkspaceKitsOpen(false)}
-            />
-          )}
-        </>
-      )}
+      {config.workspaceKitsEnabled && <WorkspaceKitsPanel sessionId={sessionId} open={workspaceKitsOpen}
+        onClose={() => setWorkspaceKitsOpen(false)} />}
 
+    </div>
+    {browserOpen && browser && <SessionBrowserPanel key={browser.view} browser={browser} narrow={isMobile}
+      onClose={browser.close} onDetach={browser.detach} windowError={browser.windowError} />}
     </div>
   );
 };
@@ -1375,11 +1404,15 @@ const seqQueueErrorCloseStyle: React.CSSProperties = {
   border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', padding: '0 3px',
 };
 
-const paneFabStyle: React.CSSProperties = {
-  position: 'absolute',
-  top: 10,
-  right: 12,
-  zIndex: 20,
+const paneActionGroupStyle: React.CSSProperties = {
+  display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6, minWidth: 0,
+};
+const detachedToolbarStyle: React.CSSProperties = {
+  ...paneActionGroupStyle, flexShrink: 0, padding: '6px 10px',
+};
+
+const kitButtonStyle: React.CSSProperties = {
+  flexShrink: 0,
   width: 34,
   height: 34,
   borderRadius: 6,
@@ -1391,7 +1424,6 @@ const paneFabStyle: React.CSSProperties = {
   boxShadow: 'var(--ui-shadow-soft, 0 2px 8px rgba(0,0,0,0.18))',
 };
 
-const kitFab: React.CSSProperties = {
-  ...paneFabStyle,
-  right: 12,
+const floatingKitButtonStyle: React.CSSProperties = {
+  ...kitButtonStyle, position: 'absolute', top: 10, right: 12, zIndex: 20,
 };

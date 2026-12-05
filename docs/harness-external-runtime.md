@@ -4,11 +4,15 @@
 
 新的桌面/Web 冻结包不再携带大型 Harness runtime-bin。只有使用这个 Backend 时，才需要在 Session 所属执行节点安装兼容的 CLI；控制端已安装不代表远端已就绪。
 
-准备 Node 24（至少 24.10；当前实际验证基线为 24.10.0），然后手工执行：
+当前支持 DSH `0.2.2-rc.5` 和 `0.2.1-rc.3`。新会话优先使用执行节点已安装的新版。已有原生会话按首次提交时保存的版本续聊。要在 Windows 并行使用两个版本，保留旧 CLI，在 PowerShell 中用 Node 24（至少 24.10）安装新版。
 
-```shell
-npm install -g @deepseek-ai/dsh@0.2.1-rc.3
+```powershell
+npm install --prefix "$env:LOCALAPPDATA/AgentWithU/runtimes/harness-0.2.2-rc.5" @deepseek-ai/dsh@0.2.2-rc.5
 ```
+
+更新 AWU 后，在桌面端新建 DeepSeek Harness 会话并将 CLI 路径留空，即可使用上述并行安装。源码运行默认使用原配套方式，可在 Backend 填写新版 `node_modules/@deepseek-ai/dsh/lib/bin.js` 的绝对路径，或在启动 AWU 前设置 `AGENT_WITH_U_HARNESS_EXTERNAL=1`。Docker 镜像为新版和旧会话分别保留一个 npm 安装目录。
+
+rc.5 的 Python SDK 位于 `src/vendor/dsh_rc5`，与 rc.3 SDK 使用独立模块名。源码及 MIT 许可证取自官方 `dsh-v0.2.2-rc.5` 标签（提交 `9c2670d3bce5275e0d1610272958121af87787bb`）的 `python/sdk/src/deepseek_harness` 和根目录 `LICENSE`。新版适配桥加载同一 npm 安装里的协议和模型插件，资源散列可通过 `python scripts/export_harness_external_contract.py --current <npm安装目录>` 复核。
 
 Windows 自动检查常见 npm 全局目录及 PATH 中的 npm 入口，Linux 支持 PATH 符号链接。非标准目录可在既有 CLI 路径字段指定 `dsh.cmd` 或包内 `lib/bin.js` 的绝对路径。Node 必须可在该执行进程的 PATH 中找到（或与 shim 同目录）；不要填写带参数的命令字符串。
 
@@ -100,7 +104,7 @@ Codex 与 DSH 共用输入框、Seq 转换、`steerMessage` 和“当前轮引�
 连续引导按接收顺序串行投递，投递前再次核对当前轮与停止状态。DSH 的原生接收等待
 不阻断流式通知。图片支持按后端能力显示，操作流程无需因切换后端而改变。
 
-插话回归使用真实 rc.3、本地假模型与临时数据根：运行中修正进入同一轮的下一次模型请求，
+插话回归使用真实 rc.3、rc.5、本地模拟模型与临时数据目录。运行中修正进入同一轮的下一次模型请求，
 只创建一个客户端、发送一次初始 prompt，重复插话请求不重复入箱。这不等于生产模型或已安装客户端验收。
 
 压缩与错误分类回归也使用合成图片、临时 home 和 loopback 假模型，核对真实 `compaction/end`，
@@ -113,7 +117,8 @@ Codex 与 DSH 共用输入框、Seq 转换、`steerMessage` 和“当前轮引�
 
 构建准备仍可安装配套 wheel 以保持上游 SDK 的依赖元数据真实；实际冻结收集只带 SDK。PyInstaller Analysis 排除并检查本地语音及 Harness runtime，防止构建机已有安装被 hook 再次带入。两个冻结入口共用策略。
 
-源码/Docker 默认配套模式和显式旧运行时继续验证其原始资源，不自动迁移、卸载或清理用户数据；Docker 镜像瘦身不属于本次变更。
+源码的默认配套模式与显式旧运行时继续校验 rc.3 资源。Docker 中的新会话优先选择 rc.5。
+rc.5 使用独立的 `deepseek-harness.current.json` 校验运行时及适配桥，并启用 `fs-observation-policy`，编辑已有文件前需要先读取。
 
 ## 验证命令
 

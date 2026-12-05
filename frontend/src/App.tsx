@@ -214,6 +214,7 @@ export const App: React.FC = () => {
   const [layout, setLayout] = useState<Layout>(initialWorkspace.layout);
   const [paneSessions, setPaneSessions] = useState<(string | null)[]>(initialWorkspace.panes);
   const [focusedPaneIdx, setFocusedPaneIdx] = useState(initialWorkspace.focused);
+  const [backendSwitchRequest, setBackendSwitchRequest] = useState<string | null>(null);
 
   // 当前焦点 pane 对应的 sessionId(派生,不再是独立 state)
   const revealPrivate = useSessionVisibility();
@@ -282,6 +283,7 @@ export const App: React.FC = () => {
       return;
     }
     navigationCommitRef.current = true;
+    setBackendSwitchRequest(request => request === id ? request : null);
     if (id) setSuppressedSessions(previous => { if (!previous.has(id)) return previous; const next = new Set(previous); next.delete(id); return next; });
     if (id) window.dispatchEvent(new CustomEvent('awu-session-selected', { detail: { session: id } }));
     const selected = selectSessionPane(paneSessions, id, paneIdx ?? focusedPaneIdx, LAYOUT_SLOTS[layout]);
@@ -402,6 +404,7 @@ export const App: React.FC = () => {
   configRef.current = config;
   const notifiedCompletionKeysRef = useRef<Set<string>>(new Set());
   const isMobile = useIsMobile();
+  const [notificationBellHost, setNotificationBellHost] = useState<HTMLSpanElement | null>(null);
   const openExtensionTab = useCallback((tab: 'library' | 'market') => {
     if (engineSessionRef.current) return;
     navigationCommitRef.current = true;
@@ -1479,6 +1482,7 @@ export const App: React.FC = () => {
       '--theme-border': theme.border,
       '--theme-text': theme.text,
       '--theme-text-muted': theme.textMuted,
+      '--notification-unread': isLightTheme ? '#906400' : '#f4c34e',
       '--theme-accent': theme.accent,
       '--theme-accent-hover': theme.accentHover,
       '--theme-accent-bg': theme.accentBg,
@@ -1661,6 +1665,10 @@ export const App: React.FC = () => {
         isMobile={isMobile}
         activeSessionId={activeSessionId}
         onRequestViewMode={requestSessionMode}
+        onSwitchBackend={id => {
+          setSessionInPane(id); setBackendSwitchRequest(id);
+          if (isMobile) setSidebarCollapsed(true);
+        }}
         onSelectSession={(id) => {
           // 分屏架构:把选中的 session 放到当前焦点 pane,activeSessionId 自动派生过去
           setSessionInPane(id);
@@ -1696,6 +1704,7 @@ export const App: React.FC = () => {
         activeBackendId={activeBackendId}
         activeCodexRemoteHost={activeSession?.codexRemoteHost}
         sessionLimit={config.sidebarSessionLimit}
+        experimentalProjectTransfers={config.experimentalProjectTransfers}
         fileFocusRequest={fileFocusRequest}
         onAttentionChange={handleAttentionChange}
       />
@@ -1857,7 +1866,7 @@ export const App: React.FC = () => {
             </div>
           )}
           <div style={{ flex: 1 }} />
-          <NotificationCenter visibleSessions={visibleSessions} onOpenSession={id => setSessionInPane(id)} compact={isMobile} />
+          <NotificationCenter visibleSessions={visibleSessions} onOpenSession={id => setSessionInPane(id)} compact={isMobile} bellHost={notificationBellHost} />
           <button
             onClick={() => {
               setMoreMenuOpen(false);
@@ -2050,6 +2059,7 @@ export const App: React.FC = () => {
                     sessionId={sid}
                     isVisible={chatWorkspaceVisible && placed}
                     isFocused={chatWorkspaceVisible && placed && focusedPaneIdx === idx}
+                    notificationBellHostRef={chatWorkspaceVisible && placed && focusedPaneIdx === idx ? setNotificationBellHost : undefined}
                     onFocus={() => { if (placed) setSessionInPane(sid, idx); }}
                     backends={backends}
                     config={config}
@@ -2058,6 +2068,17 @@ export const App: React.FC = () => {
                     isMobile={isMobile}
                     onRequestNewSession={handleNewSession}
                     onOpenSession={id => setSessionInPane(id, idx >= 0 ? idx : undefined)}
+                    backendSwitchRequested={backendSwitchRequest === sid && chatWorkspaceVisible && placed && focusedPaneIdx === idx}
+                    onBackendSwitchOpened={() => setBackendSwitchRequest(null)}
+                    onBackendSwitched={id => {
+                      if (activeSessionId !== sid) return;
+                      if (engineWorkspace) {
+                        setToast({ type: 'info', message: '交接资料已保存。返回 Chat 后，可从侧栏打开目标 Backend 会话。' });
+                        return;
+                      }
+                      setSessionInPane(id, idx);
+                      if (!visiblePanes.slice(0, slotCount).includes(id)) dispatchWorkbench({ type: 'renewSession', source: sid, session: id });
+                    }}
                     onRenewSession={(sourceId, next) => {
                       setSessions(previous => [...previous.filter(row => row.id !== next.id), next]);
                       setSessionInPane(next.id, idx >= 0 ? idx : undefined);
@@ -3147,7 +3168,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
                   {remoteLoading
                     ? '正在读取所选执行节点的 Codex threads…'
                     : remoteError || (remoteThreads.length
-                      ? '接管后继续原生上下文；如果执行节点是家里电脑，通信仍走 AgentWithU Relay。'
+                      ? '可先查看原会话历史。若它仍在其他 Codex 客户端打开，请等任务结束并退出该会话，再从这里接着聊。'
                       : '该执行节点暂未发现可接管的 Codex thread。')}
                 </span>
               </>

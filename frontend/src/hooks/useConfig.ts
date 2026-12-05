@@ -41,6 +41,7 @@ export interface AppConfig {
   realtimeVoiceVadThreshold: number;
   realtimeVoiceBargeIn: boolean;
   workspaceKitsEnabled: boolean;
+  experimentalProjectTransfers: boolean;
   sidebarSessionLimit: number;
   desktopTaskNotifications: boolean;
 }
@@ -63,6 +64,7 @@ const DEFAULT_CONFIG: AppConfig = {
   realtimeVoiceVadThreshold: 0.018,
   realtimeVoiceBargeIn: true,
   workspaceKitsEnabled: true,
+  experimentalProjectTransfers: false,
   sidebarSessionLimit: 25,
   desktopTaskNotifications: true,
 };
@@ -223,8 +225,9 @@ export const themes: Record<ThemeType, {
 };
 
 function normalizeExecutorConfig(value: unknown): Partial<AppConfig> {
-  if (!value || typeof value !== 'object') return {};
+  if (!value || typeof value !== 'object') return { experimentalProjectTransfers: false };
   const savedConfig: any = stripClientAppearance({ ...(value as Record<string, unknown>) });
+  savedConfig.experimentalProjectTransfers = savedConfig.experimentalProjectTransfers === true;
   const sidebarLimit = Number(savedConfig.sidebarSessionLimit);
   savedConfig.sidebarSessionLimit = Number.isFinite(sidebarLimit) && sidebarLimit >= 5
     ? Math.min(500, Math.trunc(sidebarLimit))

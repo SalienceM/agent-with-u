@@ -1270,7 +1270,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                     >
                       <option value="claude-agent-sdk">Claude Agent SDK</option>
                       <option value="qwen-code-cli">Qwen Code CLI</option>
-                      <option value="deepseek-harness">DeepSeek Harness（0.2.1-rc.3）</option>
+                      <option value="deepseek-harness">DeepSeek Harness</option>
                       <option value="codex-office">Codex Office</option>
                       <option value="openai-compatible">OpenAI Compatible / Poe</option>
                       <option value="anthropic-api">Anthropic API</option>

@@ -1,4 +1,5 @@
-export type PromptReferenceKind = 'file' | 'session' | 'skill';
+export type PromptReferenceKind = 'file' | 'session' | 'codexSession' | 'skill';
+export const CODEX_SESSION_PREFIX = '@CODEXSESSION:';
 
 export interface PromptReferenceTrigger {
   kind: PromptReferenceKind;
@@ -51,6 +52,10 @@ export function detectPromptReference(
       query: token.slice(token.indexOf(':') + 1),
       expandSessionPrefix: false,
     };
+  }
+  if (token.toUpperCase().startsWith(CODEX_SESSION_PREFIX.slice(1))) {
+    return { kind: 'codexSession', start, cursor: safeCursor,
+      query: token.slice(CODEX_SESSION_PREFIX.length - 1), expandSessionPrefix: false };
   }
   return { kind: 'file', start, cursor: safeCursor, query: token, expandSessionPrefix: false };
 }

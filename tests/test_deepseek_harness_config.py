@@ -74,7 +74,7 @@ for kind in BackendType:
     backend = create_backend(ModelBackendConfig(id=kind.value, type=kind, label='test'))
     assert backend is not None
 assert isinstance(create_backend(ModelBackendConfig(id='dsh', type=BackendType.DEEPSEEK_HARNESS, label='test')), DeepSeekHarnessBackend)
-assert DeepSeekHarnessBackend(ModelBackendConfig(id='dsh', type=BackendType.DEEPSEEK_HARNESS, label='test')).follow_up_capabilities() == dict(queue=True, nativeSteer=False, interruptResume=False, steerAttachments=False)
+assert DeepSeekHarnessBackend(ModelBackendConfig(id='dsh', type=BackendType.DEEPSEEK_HARNESS, label='test')).follow_up_capabilities() == dict(queue=True, nativeSteer=True, interruptResume=False, steerAttachments=False)
 '''
         result = subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)

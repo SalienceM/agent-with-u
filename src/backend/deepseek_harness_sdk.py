@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .deepseek_harness_config import VERSION
+from .deepseek_harness_cli import ExternalHarness
 from .deepseek_harness_state import reject_links
 from .owned_process_tree import OwnedProcessTree
 from .deepseek_harness_images import MAX_FRAME_BYTES, MAX_PENDING_BYTES, check_request_budget, encode_frame
@@ -197,7 +198,10 @@ def require_locked_versions(*, runtime: bool = False) -> None:
             raise RuntimeError("Harness SDK/runtime 版本不匹配，禁止混配或自动降级")
 
 
-def create_harness_config(**kwargs: Any) -> Any:
+def create_harness_config(*, current: bool = False, **kwargs: Any) -> Any:
+    if current:
+        from ..vendor.dsh_rc5.client import HarnessConfig
+        return HarnessConfig(**kwargs)
     require_locked_versions()
     if getattr(sys, "frozen", False):
         from .deepseek_harness_distribution import verify_adapter
@@ -206,17 +210,26 @@ def create_harness_config(**kwargs: Any) -> Any:
     return HarnessConfig(**kwargs)
 
 
-def default_model() -> str:
+def default_model(*, current: bool = False) -> str:
+    if current:
+        from ..vendor.dsh_rc5.api import DeepSeekHarnessConfig
+        return DeepSeekHarnessConfig().model
     require_locked_versions()
     from deepseek_harness.api import DeepSeekHarnessConfig
     return DeepSeekHarnessConfig().model
 
 
-def create_client(*, config: Any, owner: SyncOwner, launch_args: tuple[str, ...] | None = None) -> Any:
-    require_locked_versions()
-    from deepseek_harness.client import HarnessClient
-    from deepseek_harness.errors import SdkProtocolError, TransportClosedError
-    from deepseek_harness.models import Notification
+def create_client(*, config: Any, owner: SyncOwner, launch_args: tuple[str, ...] | None = None,
+                  external: ExternalHarness | None = None) -> Any:
+    if external is not None:
+        from ..vendor.dsh_rc5.client import HarnessClient
+        from ..vendor.dsh_rc5.errors import SdkProtocolError, TransportClosedError
+        from ..vendor.dsh_rc5.models import Notification
+    else:
+        require_locked_versions()
+        from deepseek_harness.client import HarnessClient
+        from deepseek_harness.errors import SdkProtocolError, TransportClosedError
+        from deepseek_harness.models import Notification
 
     class OwnedClient(HarnessClient):
         def __init__(self) -> None:
@@ -237,6 +250,8 @@ def create_client(*, config: Any, owner: SyncOwner, launch_args: tuple[str, ...]
             env.update(self.config.env or {})
             if self._launch_args is not None:
                 args = list(self._launch_args)  # 显式内部测试接缝，不来自聊天参数。
+            elif external is not None:
+                args = list(external.argv(self.config.profile, self.config.patches))
             elif self.config.dsh_bin and Path(self.config.dsh_bin).name.startswith("deepseek-harness-sdk-runtime-"):
                 from .deepseek_harness_distribution import verify_runtime_override
                 selected = verify_runtime_override(Path(self.config.dsh_bin))

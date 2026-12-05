@@ -22,7 +22,7 @@ def interaction_capability(config: Any, session: Any) -> dict:
         return {**base, 'mode': 'stream-json', 'contractVersion': 'Qwen 0.14.0 / SDK 0.1.0rc0',
                 'notice': '当前 Qwen stream-json 不把答案传入问题工具。请在普通下一轮回答，不能自动允许空答案。'}
     if kind == 'deepseek-harness':
-        return {**base, 'mode': 'external-runtime', 'contractVersion': '0.2.1-rc.3',
+        return {**base, 'mode': 'external-runtime', 'contractVersion': '0.2.1-rc.3 / 0.2.2-rc.5',
                 'notice': '当前 Harness 契约只验证了执行审批，没有独立问题回答通道。请在普通下一轮回复。'}
     if kind in {'openai-compatible', 'anthropic-api'}:
         from .poe_api import is_poe_api_base_url

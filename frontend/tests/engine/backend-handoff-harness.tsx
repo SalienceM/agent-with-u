@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChatInput } from '../../src/components/ChatInput';
+import { Sidebar } from '../../src/components/Sidebar';
 import { BackendHandoffNotice } from '../../src/components/BackendHandoff';
 import { api } from '../../src/api';
 
@@ -12,17 +13,23 @@ export function mountHandoffFixture() {
     notice: '完整记录保留在来源 Session。', workingDir: 'C:\\fixture',
     messages: [{ id: 'goal', role: 'user', text: '保留最初目标' }, { id: 'reply', role: 'assistant', text: '完成一部分', failed: true }],
     evidence: [{ name: 'exec', status: 'done', input: 'test', output: 'actual observation' }] };
-  const source: any = { id: 'old', title: '来源任务', backendId: 'dsh', execKey: 'local' };
-  let next: any = { id: 'new', title: '来源任务', backendId: 'codex', execKey: 'local', handoffSourceId: 'old' };
-  const f = { writes: [] as any[], reads: [] as string[], opens: [] as string[], gets: 0, previews: 0, sends: 0,
+  const source: any = { id: 'old', title: '来源任务', backendId: 'dsh', execKey: 'local', workingDir: 'C:/fixture', relationKind: 'task', parentSessionId: 'parent' };
+  let next: any = { id: 'new', title: '来源任务', backendId: 'codex', execKey: 'local', workingDir: source.workingDir, handoffSourceId: 'old', createdAt: 2 };
+  const f = { writes: [] as any[], switches: [] as any[], sidebar: (_v: boolean) => {}, reads: [] as string[], opens: [] as string[], gets: 0, previews: 0, sends: 0,
     mode: 'success', status: 'succeeded', focus: (_v: boolean) => {}, select: (_id: string) => {}, finish: () => {} };
   api.listSessionSkillCommands = async () => ({ status: 'ok', commands: [] }) as any;
-  api.listSessions = async () => [source, next];
+  api.listSessions = async () => [source, next, { id: 'parent', title: '父任务', backendId: 'dsh', pinned: true, execKey: 'local' }];
+  api.getBackends = async () => backends;
   api.listPrompts = async () => [];
   api.listSkills = async () => [];
   api.peekSessionMeta = id => id === 'old' ? source : next;
   api.followupSuggestionSettings = async () => ({ version: 1, enabled: false }) as any;
-  api.sessionBackendHandoffPreview = async () => { f.previews++; return { status: 'ok', fingerprint: 'frozen', packet }; };
+  api.sessionBackendHandoffPreview = async sid => { f.previews++; return { status: 'ok', fingerprint: 'frozen', packet,
+    targets: sid === 'new' ? [{ id: 'old', backendId: 'dsh', title: '来源任务', checkpoint: 'old-rev' }] : [] }; };
+  api.sessionBackendHandoffSwitch = async (sourceId, executor, dest, request) => {
+    f.switches.push([sourceId, executor, dest, request.fingerprint, request.checkpoint]);
+    return { status: 'succeeded', session: source };
+  };
   api.sessionBackendHandoffGet = async () => { f.gets++; return { status: 'ok', packet }; };
   api.sessionBackendHandoffCreate = async (sourceId, executor, request) => {
     f.writes.push({ sourceId, executor, ...request });
@@ -39,14 +46,19 @@ export function mountHandoffFixture() {
   };
   function Fixture() {
     const [selected, setSelected] = useState('old'), [active, setActive] = useState(true);
+    const [sidebar, setSidebar] = useState(false), [switchRequest, setSwitchRequest] = useState(false);
+    f.sidebar = value => { setSelected('new'); setSidebar(value); };
     f.focus = setActive; f.select = setSelected;
     const open = (id: string) => { f.opens.push(id); setSelected(id); };
     return <main onClick={() => setSelected(selected)} style={{ maxWidth: 900, margin: 'auto', padding: 8 }}>
       <h3 data-testid="selected" data-active={active}>{selected}</h3>
+      {sidebar && <Sidebar activeSessionId={selected} activeExecKey="local" streamingSessions={new Set()} onNewSession={() => {}}
+        onSelectSession={open} onSwitchBackend={id => { open(id); setSwitchRequest(true); }} />}
       {selected === 'new' && <BackendHandoffNotice session={next} onOpenSession={open} />}
       <ChatInput key={selected} sessionId={selected} execKey="local" historyKey={`fixture:${selected}`} workingDir="C:\\fixture"
         backends={backends} activeBackendId={selected === 'old' ? 'dsh' : 'codex'} isStreaming={false} isFocused={active}
-        backendHandoffEnabled onSend={() => { f.sends++; }} onAbort={() => {}} onOpenSession={open} />
+        backendHandoffEnabled backendSwitchRequested={switchRequest} onBackendSwitchOpened={() => setSwitchRequest(false)}
+        onSend={() => { f.sends++; }} onAbort={() => {}} onOpenSession={open} />
     </main>;
   }
   (window as any).handoffFixture = f;
