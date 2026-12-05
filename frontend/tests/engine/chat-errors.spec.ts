@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
+  const origin = test.info().project.use.baseURL;
   await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
+    if (url.origin !== origin) return route.abort();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="root"></div>
       <script type="module">import R from '/@react-refresh';R.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script>` });
     return route.continue();
@@ -60,15 +61,17 @@ for (const count of [9, 100]) test(`lazy tool activity retains ${count} results 
   const summary = group.getByRole('button').first();
   await expect(group).toHaveCount(1);
   await expect(summary).toContainText(count + ' 次');
-  await expect(summary).toContainText('1 失败');
+  const shortcut = group.getByRole('button', { name: '1 失败，查看第一条失败记录' });
+  await expect(shortcut).toBeVisible();
   await expect(summary).toContainText('1 运行中');
-  await expect(group.getByRole('button')).toHaveCount(1);
+  const toggles = group.locator('button[aria-expanded]');
+  await expect(toggles).toHaveCount(1);
   await expect(group.locator('pre')).toHaveCount(0);
   await summary.focus();
   await summary.press('Enter');
-  await expect(group.getByRole('button')).toHaveCount(count + 1);
+  await expect(toggles).toHaveCount(count + 1);
   await expect(group.locator('pre')).toHaveCount(0);
-  const failed = group.getByRole('button').nth(2);
+  const failed = toggles.nth(2);
   await failed.press('Space');
   await expect(group.locator('pre')).toHaveText(['input-1', 'output-1']);
   await expect(failed).toBeFocused();
@@ -82,6 +85,10 @@ for (const count of [9, 100]) test(`lazy tool activity retains ${count} results 
   await summary.press('Enter');
   await expect(summary).toBeFocused();
   await expect(group.locator('pre')).toHaveCount(0);
+  await shortcut.press('Enter');
+  await expect(failed).toBeFocused();
+  await expect(group.locator('pre')).toHaveText(['input-1', 'output-1']);
+  await summary.click();
   const final = await page.evaluate(n => {
     const f = (window as any).errorsFixture;
     f.send('tool_result', { toolCall: { id: 'tool-' + (n - 1), output: 'last result', status: 'done' } });
@@ -90,7 +97,7 @@ for (const count of [9, 100]) test(`lazy tool activity retains ${count} results 
   }, count);
   expect(final.toolCalls.map((tool: { id: string }) => tool.id)).toEqual(saved.toolCalls.map((tool: { id: string }) => tool.id));
   await expect(page.getByRole('alert')).toContainText('轮次错误');
-  await expect(group.getByRole('button')).toHaveCount(1);
+  await expect(toggles).toHaveCount(1);
   await expect(summary).toContainText((count - 1) + ' 成功');
   await page.evaluate(message => {
     const f = (window as any).errorsFixture;
@@ -101,6 +108,13 @@ for (const count of [9, 100]) test(`lazy tool activity retains ${count} results 
   await summary.click();
   await last.click();
   await expect(group.locator('pre').last()).toHaveText('last result');
+  const exported = await page.evaluate(message => {
+    const f = (window as any).errorsFixture;
+    return { json: JSON.parse(f.mod.messagesToJson([message]))[0], markdown: f.mod.messagesToMarkdown([message]) };
+  }, final);
+  expect(exported.json.toolCalls).toEqual(final.toolCalls);
+  expect(exported.json.contentBlocks).toEqual(final.contentBlocks);
+  expect(exported.markdown).toContain('Assistant');
 });
 
 test('error-only reply remains visible and recoverable error does not end the stream', async ({ page }) => {
@@ -137,6 +151,35 @@ test('one appended text block triggers one parse, legacy history uses the last t
   await page.evaluate(() => (window as any).errorsFixture.render({ id: 'old', role: 'assistant', content: 'legacy content',
     contentBlocks: [{ type: 'text' }, { type: 'text' }] }));
   await expect(page.locator('.msg-content')).toHaveText(['legacy content']);
+});
+
+test('new calls preserve selection while text and identity delimit tool groups', async ({ page }) => {
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.send('tool_start', { toolCall: { id: 'one', name: 'Read', input: 'first input' } });
+    f.send('tool_result', { toolCall: { id: 'one', output: 'first output' } });
+  });
+  const groups = page.locator('[data-tool-activity]');
+  await groups.first().getByRole('button').click();
+  const firstRow = groups.first().getByRole('button').nth(1);
+  await firstRow.click();
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.send('tool_start', { toolCall: { id: 'two', name: 'Write' } });
+    f.send('text_delta', { text: 'separate groups' });
+    f.send('tool_start', { toolCall: { id: 'three', name: 'Read' } });
+    f.snapshot = f.send('done');
+  });
+  await expect(groups).toHaveCount(2);
+  await expect(firstRow).toBeFocused();
+  await expect(groups.first()).toContainText('工具活动');
+  await expect(groups.first().locator('pre')).toHaveText(['first input', 'first output']);
+  await expect(groups.last().getByRole('button')).toHaveCount(1);
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.render(f.snapshot, { executor: 'new-node' });
+  });
+  await expect(groups.first().getByRole('button')).toHaveCount(1);
 });
 
 test('diagnostics survive stream handoff but cannot leak to another node or new reply', async ({ page }) => {

@@ -815,28 +815,52 @@ function ToolActivityGroup({ indices, tools, execKey, owner }: {
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusFailure = useRef(false);
+  useEffect(() => {
+    if (focusFailure.current) {
+      listRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+      focusFailure.current = false;
+    }
+  }, [open, selected]);
   const toggleRow = useCallback((index: number) => setSelected(current => current === index ? null : index), []);
   const firstName = tools[indices[0]].name;
   let name = firstName;
   const counts = new Map<string, number>();
+  let firstFailure: number | undefined;
   for (const index of indices) {
     const tool = tools[index];
     if (tool.name !== firstName) name = '工具活动';
     const label = statusLabel(tool.status);
+    if (label === '失败') firstFailure ??= index;
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return <div style={sectionBox} data-tool-activity="">
-    <button type="button" style={toolHeaderButtonStyle} aria-expanded={open} onClick={() => {
-      if (open) setSelected(null);
-      setOpen(!open);
-    }}>
-      <span aria-hidden="true" style={{ ...chevron, transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
-      <strong>{name}</strong> · {indices.length} 次
-      {Array.from(counts, ([label, count]) => <span key={label} style={label === '失败' ? { color: 'var(--theme-error)' } : undefined}>
-        · {count} {label}
-      </span>)}
-    </button>
-    {open && <div style={sectionBody}>
+    <div style={{ display: 'flex', alignItems: 'stretch' }}>
+      <button type="button" style={{ ...toolHeaderButtonStyle, flex: 1 }} aria-expanded={open} onClick={() => {
+        if (open) setSelected(null);
+        setOpen(!open);
+      }}>
+        <span aria-hidden="true" style={{ ...chevron, transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
+        <strong>{name}</strong> · {indices.length} 次
+        {Array.from(counts, ([label, count]) => label !== '失败' && <span key={label}>
+          · {count} {label}
+        </span>)}
+      </button>
+      {firstFailure !== undefined && <button type="button" title="查看第一条失败记录"
+        aria-label={`${counts.get('失败')} 失败，查看第一条失败记录`}
+        style={{ ...toolHeaderButtonStyle, width: 'auto', color: 'var(--theme-error)' }}
+        onClick={() => {
+          if (open && selected === firstFailure) {
+            listRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+            return;
+          }
+          focusFailure.current = true;
+          setSelected(firstFailure);
+          setOpen(true);
+        }}>{counts.get('失败')} 失败</button>}
+    </div>
+    {open && <div ref={listRef} style={sectionBody}>
       {indices.map(index => <ActivityRow key={index} tc={tools[index]} execKey={execKey} owner={owner}
         index={index} selected={selected === index} toggle={toggleRow} />)}
     </div>}
