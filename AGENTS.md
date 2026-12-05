@@ -367,8 +367,9 @@ Identity, generation, config, current native turn and cancellation signal are ch
 before insertion. One SDK stdout reader remains authoritative; independent response
 waiters do not consume notifications. Receipt loss triggers at most one read-only
 `awu/steerStatus`, never a write retry. Pending receipt work holds normal worker exit.
-The composer offers **引导当前轮** / Ctrl-or-Cmd+Enter for capable running backends;
-Enter still queues. Text attachments work; DSH images remain queue-only. Composer
+The composer has no separate steer button: Ctrl-or-Cmd+Enter is the steer
+entry for capable running backends, and Enter still queues; the placeholder
+states both. Text attachments work; DSH images remain queue-only. Composer
 receipts persist before submission and clear only the accepted matching draft revision.
 New Seq conversions persist a request ID; unknown/restart conversions stay interrupted
 with visible context rather than auto-requeue. Real rc.3 plus loopback fake-model tests
@@ -1961,6 +1962,12 @@ independent bounded WebSocket reader for partial/final results. Do not restore t
 threaded Recognition SDK queue or mutate its global API settings. Stop flushes
 `finish-task`, preserves final plus unfinished text, and bounds connection cleanup;
 Flash refinement remains separate. Log frame/byte/event counts, not transcript content.
+DashScope WebSockets default to **direct** (`proxy=None`): websockets ≥15 otherwise
+reads the Windows/system proxy and adds ~4–5 s to the first handshake for the domestic
+endpoint. `AGENT_WITH_U_DASHSCOPE_PROXY` overrides this (proxy URL, `auto`/`system`
+for the old behavior, `direct`/`none` to disable fallback); a transport-level direct
+failure retries once through the system proxy, while auth/protocol errors are never
+retried.
 Inactive ChatInput microphones never react to another stream's disconnect; one retry
 without a text event is the limit. Frontend audio/events require the bound executor,
 with no home fallback while disconnected. See `tests/test_stt_realtime.py` and

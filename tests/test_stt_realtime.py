@@ -13,8 +13,10 @@ from src.backend.stt_service import (
     _FUN_ASR_FLASH_DEFAULT,
     _FUN_ASR_REALTIME_DEFAULT,
     _append_transcript,
+    _connect_dashscope_websocket,
     _dashscope_http_base_url,
     _dashscope_inference_url,
+    _dashscope_proxy_attempts,
     _parse_fun_asr_flash_response,
     transcribe_fun_asr_flash,
 )
@@ -252,6 +254,80 @@ class FunAsrRealtimeSessionTests(unittest.IsolatedAsyncioTestCase):
                 too_long_pcm,
                 api_key="key",
             )
+
+
+class DashScopeConnectTests(unittest.IsolatedAsyncioTestCase):
+    def test_proxy_attempts_default_to_direct_then_system_proxy(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("AGENT_WITH_U_DASHSCOPE_PROXY", None)
+            self.assertEqual(_dashscope_proxy_attempts(), [None, True])
+
+    def test_proxy_attempts_honor_explicit_overrides(self):
+        cases = {
+            "auto": [True],
+            "system": [True],
+            "direct": [None],
+            "none": [None],
+            "off": [None],
+            "http://127.0.0.1:7897": ["http://127.0.0.1:7897"],
+        }
+        for raw, expected in cases.items():
+            with patch.dict(os.environ, {"AGENT_WITH_U_DASHSCOPE_PROXY": raw}):
+                self.assertEqual(_dashscope_proxy_attempts(), expected, raw)
+
+    async def test_connect_tries_direct_first_and_falls_back_to_proxy(self):
+        calls = []
+
+        async def fake_connect(url, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                raise OSError("direct blocked")
+            return "connected"
+
+        with (
+            patch.dict(os.environ, {}, clear=False),
+            patch.object(stt_service, "_websockets_accepts_proxy", return_value=True),
+            patch("websockets.connect", side_effect=fake_connect),
+        ):
+            os.environ.pop("AGENT_WITH_U_DASHSCOPE_PROXY", None)
+            result = await _connect_dashscope_websocket("wss://dashscope.test/realtime", {"A": "b"})
+
+        self.assertEqual(result, "connected")
+        self.assertEqual([item["proxy"] for item in calls], [None, True])
+        self.assertEqual(calls[0]["additional_headers"], {"A": "b"})
+
+    async def test_old_websockets_without_proxy_support_tries_once(self):
+        calls = []
+
+        async def fake_connect(url, **kwargs):
+            calls.append(kwargs)
+            raise OSError("offline")
+
+        with (
+            patch.object(stt_service, "_websockets_accepts_proxy", return_value=False),
+            patch("websockets.connect", side_effect=fake_connect),
+        ):
+            with self.assertRaises(OSError):
+                await _connect_dashscope_websocket("wss://dashscope.test/realtime", {})
+
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("proxy", calls[0])
+
+    async def test_auth_failure_is_not_retried_through_proxy(self):
+        calls = []
+
+        async def fake_connect(url, **kwargs):
+            calls.append(kwargs)
+            raise RuntimeError("HTTP 401")
+
+        with (
+            patch.object(stt_service, "_websockets_accepts_proxy", return_value=True),
+            patch("websockets.connect", side_effect=fake_connect),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "401"):
+                await _connect_dashscope_websocket("wss://dashscope.test/realtime", {})
+
+        self.assertEqual(len(calls), 1)
 
 
 class BridgeSttFlowTests(unittest.IsolatedAsyncioTestCase):
