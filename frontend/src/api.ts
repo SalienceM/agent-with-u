@@ -41,7 +41,7 @@ import { AuthoritativeReadGate } from './utils/authoritativeReadGate';
 import { WorkspaceTerminals, terminalResources } from './utils/workspaceTerminals';
 import { WorkspaceLanguages, languageResources } from './utils/workspaceLanguages';
 import { rankFileSearchPaths } from './utils/fileSearch';
-import { mergeExecutorSessionBatches, selectExactExecutor } from './utils/executorSessions';
+import { findCachedSession, mergeExecutorSessionBatches, selectExactExecutor } from './utils/executorSessions';
 import { executeWorkspaceRequest, type WorkspaceToolRequest, type WorkspaceNode } from './utils/workspaceTools';
 import { inputHistoryKey, inputHistoryStore } from './utils/inputHistory';
 import { LoopControlStore, controlKey, type ControlTarget, type ControlSummary } from './utils/loopControl';
@@ -1562,7 +1562,7 @@ function mergeSessionFlags(current: any, incoming: any): any {
 function projectFavorite(value: any, conn?: Conn): any {
   const connection = conn || pool.get(value?.execKey || sessionExec.get(value?.id) || '');
   if (!value?.id || !connection) return value ? { ...value, privacyKnown: false } : value;
-  const observed = (sessionListCache.get(connection.key) || []).find(row => row.id === value.id);
+  const observed = findCachedSession(sessionListCache.get(connection.key), value.id);
   const target = favoriteTarget(connection, value.id);
   const projected = sessionPrivacy.project(target, sessionFavorites.project(target, mergeSessionFlags(observed, value)));
   return unavailableSessionMetadata.has(favoriteKey(target)) ? { ...projected, privacyKnown: false } : projected;
@@ -2961,7 +2961,7 @@ export const api = {
           && !confirmedSessionDeletions.has(favoriteKey(favoriteTarget(c, row.id)))) : [];
         const previous = sessionListCache.get(c.key) || [];
         interactionIndex.replaceSessions(c.key, normalized, interactionRevision);
-        sessionListCache.set(c.key, normalized.map(row => mergeSessionFlags(previous.find(item => item.id === row.id), row)));
+        sessionListCache.set(c.key, normalized.map(row => mergeSessionFlags(findCachedSession(previous, row.id), row)));
         persistSessionListCache();
         return { c, list: normalized, stale: false };
       } catch (error) {

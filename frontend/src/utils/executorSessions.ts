@@ -6,6 +6,22 @@ export interface ExecutorSessionBatch {
   sessions: any[];
 }
 
+// 每个节点以新数组发布清单或增量修订，旧数组释放时连同它的索引一起回收。
+const firstById = new WeakMap<readonly any[], Map<string, any>>();
+export function findCachedSession(rows: readonly any[] | undefined, id: string) {
+  if (!rows?.length) return undefined;
+  let index = firstById.get(rows);
+  if (!index) {
+    index = new Map();
+    for (const row of rows) {
+      const key = row?.id;
+      if (key && !index.has(key)) index.set(key, row);
+    }
+    firstById.set(rows, index);
+  }
+  return index.get(id);
+}
+
 /**
  * 选择显式指定的执行节点。
  *
