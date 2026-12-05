@@ -230,13 +230,13 @@ export function processStreamDelta(sessionId: string, delta: any): {
       const tid = delta.toolCall?.id || '';
       if (inputDelta) {
         // ★ 按 id 精确定位；父/子 agent 交织时不能用数组末尾
-        let target: ToolCall | undefined;
-        if (tid) target = state.toolCalls.find((t) => t.id === tid);
-        if (!target && state.toolCalls.length > 0) {
-          target = state.toolCalls[state.toolCalls.length - 1];
-        }
-        if (target) {
-          target.input = (target.input || '') + inputDelta;
+        let index = tid ? state.toolCalls.findIndex(tool => tool.id === tid) : -1;
+        if (index < 0) index = state.toolCalls.length - 1;
+        if (index >= 0) {
+          const updated = state.toolCalls.slice();
+          const tool = updated[index];
+          updated[index] = { ...tool, input: (tool.input || '') + inputDelta };
+          state.toolCalls = updated;
         }
       }
       break;

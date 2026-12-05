@@ -700,22 +700,15 @@ export function useChat(
 
       // ★ 流式中间帧：快照当前状态，交给 RAF 节流渲染（≤60fps，不阻塞输入）
       const scheduleStreamingUpdate = (extra: Partial<ChatMessage> = {}) => {
-        // 立即快照，避免异步执行时 state 已被下一个 delta 修改
-        const snap = {
-          text: state.text,
-          error: state.error,
-          thinking: state.thinking,
-          isStreaming: state.isStreaming,
-          toolCalls: [...state.toolCalls],
-          contentBlocks: [...state.contentBlocks],
-        };
+        // 累积器以替换方式更新工具和文本块，帧快照只需保留这两份数组的引用。
+        const snap = { ...state };
         scheduleUpdate(() => {
           setMessages((prev) => {
             const existing = prev.find(m => m.id === mid);
             if (existing) {
               return prev.map(m =>
                 m.id === mid
-                  ? buildStreamingMessage(snap as any, { ...m, ...extra })
+                  ? buildStreamingMessage(snap, { ...m, ...extra })
                   : m
               );
             }

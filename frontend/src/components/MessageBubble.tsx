@@ -491,6 +491,7 @@ const SubagentCard: React.FC<{
  * Markdown，因此采用 fail-closed 判定不会影响正常图片直出。
  */
 function extractImagesFromOutput(output: string): { images: Array<{src: string; alt: string}>; text: string } {
+  if (!/^\s*!\[/.test(output)) return { images: [], text: output };
   const images: Array<{src: string; alt: string}> = [];
   // Match markdown image: ![alt](url)
   const regex = /!\[([^\]]*)\]\(([^)]+)\)/g;
@@ -515,6 +516,17 @@ function extractImagesFromOutput(output: string): { images: Array<{src: string; 
     return { images: [], text: output };
   }
   return { images, text: '' };
+}
+
+// 完成态成果图与打开的工具详情共用识别结果，记录释放时缓存一并释放。
+const toolOutputCache = new WeakMap<ToolCall, { output: string; parsed: ReturnType<typeof extractImagesFromOutput> }>();
+function readToolOutput(tc: ToolCall) {
+  const output = tc.output || '';
+  const cached = toolOutputCache.get(tc);
+  if (cached?.output === output) return cached.parsed;
+  const parsed = extractImagesFromOutput(output);
+  toolOutputCache.set(tc, { output, parsed });
+  return parsed;
 }
 
 const ToolOutputImage: React.FC<{
@@ -594,13 +606,14 @@ interface ToolCallBlockProps {
   owner?: string;
 }
 
+function formatDuration(ms?: number) {
+  if (ms === undefined) return null;
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
 const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock({
   tc, allTools, live = false, onAgent, execKey, owner,
 }) {
-  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
-  const screenshots = (tc.images || []).filter(img => /^\/api\/skill-images\/cua-[0-9a-f]{64}\.(png|jpg|webp)$/.test(img.src)).slice(0, 4);
-  // ★ 从 tool output 中提取 markdown 图片，支持 generate-image 等 skill 结果
-  const { text: outputText } = tc.output ? extractImagesFromOutput(tc.output) : { text: '' };
 
   // ★ Task（子 agent 派发器）默认展开，让用户看到子 agent 正在干什么
   const isTask = tc.name === 'Task';
@@ -634,16 +647,6 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
   const color = STATUS_COLOR[tc.status] || '#888';
   const isRunning = tc.status === 'running';
 
-  // ★ 优先用后端注入的 diff，否则从 input JSON 中解析
-  const diffData: DiffData | null = tc.diff || tryParseDiffFromInput(tc);
-
-  // Format duration for display
-  const formatDuration = (ms?: number) => {
-    if (ms === undefined) return null;
-    if (ms < 1000) return `${ms}ms`;
-    return `${(ms / 1000).toFixed(1)}s`;
-  };
-
   // Task 工具:子 agent 派发器。这种情况下整个卡片要做得更醒目,head/body 都
   // 走专门的路径,让用户一眼看出「这是一个子 agent 工作流,不是一次普通工具调用」。
   // 普通工具仍走原渲染。
@@ -658,7 +661,8 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
 
   return (
     <div style={taskBoxStyle}>
-      <div onClick={() => setExpanded(!expanded)} style={sectionHeader}>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        style={toolHeaderButtonStyle}>
         <span style={{ ...chevron, transform: expanded ? 'rotate(90deg)' : 'none' }}>▶</span>
         {isTask ? (
           <>
@@ -707,7 +711,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
           {tc.status}
           {tc.duration !== undefined && ` · ${formatDuration(tc.duration)}`}
         </span>
-      </div>
+      </button>
       {expanded && (
         <div style={sectionBody}>
           {/* ★ Task 子 agent:富信息卡片(描述 / 状态 / 工具时间线 / 小结) */}
@@ -719,64 +723,134 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
               formatDuration={formatDuration}
             />
           )}
-          {/* ★ Edit/Write 工具优先展示 Diff 视图，支持后端注入和前端解析两种来源 */}
-          {diffData ? (
-            <DiffView diff={diffData} />
-          ) : (
-            tc.input && !isTask && (
-              <div style={{ marginBottom: 6 }}>
-                <div style={labelStyle}>INPUT</div>
-                <pre style={codeBlock}>{tc.input}</pre>
+          <ToolCallDetails tc={tc} execKey={execKey} owner={owner}>
+            {childTools.length > 0 && (
+              <div style={{ marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${taskAccent}66` }}>
+                <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
+                {childTools.map((child, i) => (
+                  <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools}
+                    live={live} onAgent={onAgent} execKey={execKey} owner={owner} />
+                ))}
               </div>
-            )
-          )}
-          {/* ★ 子 agent 内部工具:缩进嵌套卡片;时间线 chip 行由 SubagentCard 渲染 */}
-          {childTools.length > 0 && (
-            <div
-              style={{
-                marginTop: 6,
-                paddingLeft: 12,
-                borderLeft: `2px solid ${taskAccent}66`,
-              }}
-            >
-              <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
-              {childTools.map((child, i) => (
-                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools}
-                  live={live} onAgent={onAgent} execKey={execKey} owner={owner} />
-              ))}
-            </div>
-          )}
-          {outputText && (
-            <div style={{ marginTop: diffData ? 6 : 0 }}>
-              <div style={labelStyle}>OUTPUT</div>
-              {/* ★ 如果 output 中包含 markdown 图片（如 generate-image skill 结果），优先渲染图片 */}
-              {/* 剩余文本（进度提示等非图片内容） */}
-              {outputText && (
-                <pre
-                  style={{
-                    ...codeBlock,
-                    color: tc.status === 'error' ? 'var(--theme-error, #cf222e)' : 'var(--theme-text, #1f2328)',
-                    maxHeight: 300,
-                  }}
-                >
-                  {outputText}
-                </pre>
-              )}
-            </div>
-          )}
-          {screenshots.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-            {screenshots.map(img => <ToolOutputImage key={img.src} src={img.src} alt={img.alt} onOpen={setScreenshotPreview} execKey={execKey} owner={owner} />)}
-          </div>}
-          {screenshotPreview && <ImageLightbox src={screenshotPreview} onClose={() => setScreenshotPreview(null)} />}
-          {isRunning && !tc.output && (
-            <div style={{ fontSize: 11, color: 'var(--theme-text, #1f2328)', padding: '4px 0' }}>
-              Waiting for result...
-            </div>
-          )}
+            )}
+          </ToolCallDetails>
         </div>
       )}
     </div>
   );
+});
+
+function ToolCallDetails({ tc, execKey, owner, children }: React.PropsWithChildren<Pick<ToolCallBlockProps, 'tc' | 'execKey' | 'owner'>>) {
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const screenshots = (tc.images || []).filter(img => /^\/api\/skill-images\/cua-[0-9a-f]{64}\.(png|jpg|webp)$/.test(img.src)).slice(0, 4);
+  const diffData = tc.diff || tryParseDiffFromInput(tc);
+  const outputText = tc.output && readToolOutput(tc).text;
+  return <>
+    {diffData ? <DiffView diff={diffData} /> : tc.input && tc.name !== 'Task' && (
+      <div style={{ marginBottom: 6 }}>
+        <div style={labelStyle}>INPUT</div>
+        <pre style={codeBlock}>{tc.input}</pre>
+      </div>
+    )}
+    {children}
+    {outputText && <div style={{ marginTop: diffData ? 6 : 0 }}>
+      <div style={labelStyle}>OUTPUT</div>
+      <pre style={{ ...codeBlock, color: tc.status === 'error' ? 'var(--theme-error, #cf222e)' : 'var(--theme-text, #1f2328)', maxHeight: 300 }}>
+        {outputText}
+      </pre>
+    </div>}
+    {screenshots.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+      {screenshots.map(img => <ToolOutputImage key={img.src} src={img.src} alt={img.alt}
+        onOpen={setScreenshotPreview} execKey={execKey} owner={owner} />)}
+    </div>}
+    {screenshotPreview && <ImageLightbox src={screenshotPreview} onClose={() => setScreenshotPreview(null)} />}
+    {tc.status === 'running' && !tc.output && <div style={{ fontSize: 11, padding: '4px 0' }}>Waiting for result...</div>}
+  </>;
+}
+
+type ActivityBlock = ContentBlock | { type: 'group'; indices: number[] };
+
+function groupToolActivity(blocks: ContentBlock[], tools: ToolCall[]): ActivityBlock[] {
+  const result: ActivityBlock[] = [];
+  for (const block of blocks) {
+    const index = block.toolIndex;
+    const tool = index === undefined ? undefined : tools[index];
+    if (block.type !== 'tool' || index === undefined || !tool || tool.parentToolUseId
+      || tool.name === 'Task' || tool.name === '子代理活动' || tool.subagent) {
+      result.push(block);
+      continue;
+    }
+    const last = result[result.length - 1];
+    if (last?.type === 'group') last.indices.push(index);
+    else result.push({ type: 'group', indices: [index] });
+  }
+  return result;
+}
+
+const toolStatusLabels: Record<string, string> = {
+  done: '成功', completed: '成功', running: '运行中', inProgress: '运行中',
+  error: '失败', failed: '失败', errored: '失败', interrupted: '已中断', stopped: '已停止',
+};
+
+function statusLabel(status: string) {
+  return Object.prototype.hasOwnProperty.call(toolStatusLabels, status) ? toolStatusLabels[status] : status || '未知';
+}
+
+const ActivityRow = memo(function ActivityRow({ tc, index, selected, toggle, execKey, owner }: {
+  tc: ToolCall; index: number; selected: boolean; toggle: (index: number) => void; execKey: string; owner?: string;
+}) {
+  return <div>
+    <button type="button" style={toolHeaderButtonStyle} aria-expanded={selected} onClick={() => toggle(index)}>
+      <span aria-hidden="true">{selected ? '▾' : '▸'}</span>{tc.name}
+      <span style={{ marginLeft: 'auto', color: STATUS_COLOR[tc.status] }}>
+        {statusLabel(tc.status)}{tc.duration !== undefined && ` · ${formatDuration(tc.duration)}`}
+      </span>
+    </button>
+    {selected && <div style={sectionBody}><ToolCallDetails tc={tc} execKey={execKey} owner={owner} /></div>}
+  </div>;
+});
+
+function ToolActivityGroup({ indices, tools, execKey, owner }: {
+  indices: number[]; tools: ToolCall[]; execKey: string; owner?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const toggleRow = useCallback((index: number) => setSelected(current => current === index ? null : index), []);
+  const firstName = tools[indices[0]].name;
+  let name = firstName;
+  const counts = new Map<string, number>();
+  for (const index of indices) {
+    const tool = tools[index];
+    if (tool.name !== firstName) name = '工具活动';
+    const label = statusLabel(tool.status);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return <div style={sectionBox} data-tool-activity="">
+    <button type="button" style={toolHeaderButtonStyle} aria-expanded={open} onClick={() => {
+      if (open) setSelected(null);
+      setOpen(!open);
+    }}>
+      <span aria-hidden="true" style={{ ...chevron, transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
+      <strong>{name}</strong> · {indices.length} 次
+      {Array.from(counts, ([label, count]) => <span key={label} style={label === '失败' ? { color: 'var(--theme-error)' } : undefined}>
+        · {count} {label}
+      </span>)}
+    </button>
+    {open && <div style={sectionBody}>
+      {indices.map(index => <ActivityRow key={index} tc={tools[index]} execKey={execKey} owner={owner}
+        index={index} selected={selected === index} toggle={toggleRow} />)}
+    </div>}
+  </div>;
+}
+
+const MessageText = memo(function MessageText({ text, markdown, onClick }: {
+  text: string; markdown: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
+}) {
+  const html = useMemo(() => markdown && text ? markdownToHtml(text) : '', [markdown, text]);
+  if (!text) return null;
+  return html
+    ? <div className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+    : <div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>;
 });
 
 // ═══════════════════════════════════════
@@ -1159,16 +1233,6 @@ const BubbleActionMenu: React.FC<{
   );
 };
 
-const MessageText = memo(function MessageText({ text, markdown, onClick }: {
-  text: string; markdown: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
-}) {
-  const html = useMemo(() => markdown && text ? markdownToHtml(text) : '', [markdown, text]);
-  if (!text) return null;
-  return html
-    ? <div className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
-    : <div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>;
-});
-
 function MessageBubbleInner({
   message,
   currentUser,
@@ -1539,11 +1603,16 @@ function MessageBubbleInner({
     return () => observer.disconnect();
   }, [enhanceFileLink, message.id, renderMarkdown]);
 
-  // ★ system 消息独立渲染
-  if (message.role === 'system') {
-    return <SystemMessage message={message} renderMarkdown={renderMarkdown} />;
-  }
+  const ordered = !!message.contentBlocks?.length;
+  const activity = useMemo(() => {
+    const tools = message.toolCalls ?? [];
+    const blocks = message.contentBlocks?.length ? message.contentBlocks : tools.flatMap(
+      (tool, toolIndex): ContentBlock[] => tool.parentToolUseId ? [] : [{ type: 'tool', toolIndex }],
+    );
+    return groupToolActivity(blocks, tools);
+  }, [message.contentBlocks, message.toolCalls]);
 
+  if (message.role === 'system') return <SystemMessage message={message} renderMarkdown={renderMarkdown} />;
   const isUser = message.role === 'user';
   const userInitial = (
     currentUser?.displayName || currentUser?.username || 'U'
@@ -1558,29 +1627,29 @@ function MessageBubbleInner({
     && !message.content
     && (!!thinkingContent || !!message.waitingForFirstDelta);
 
-  // ★ useMemo 避免每次渲染重新解析 Markdown（message.content 不变则复用缓存）
-  const orderedTextBlockText = useMemo(() => {
-    const blocks = message.contentBlocks || [];
-    const hasExplicitText = blocks.some(
-      (block) => block.type === 'text' && typeof block.text === 'string',
-    );
-    let legacyFallbackIndex = -1;
-    if (!hasExplicitText) {
-      for (let i = blocks.length - 1; i >= 0; i -= 1) {
-        if (blocks[i].type === 'text') {
-          legacyFallbackIndex = i;
-          break;
-        }
-      }
+  // 早期历史仅保存完整正文，在最后一个无 text 的文本块展示一次。
+  const legacyText = activity.some(block => block.type === 'text' && typeof block.text === 'string')
+    ? -1 : activity.reduce((last, block, i) => block.type === 'text' ? i : last, -1);
+  const renderActivity = (block: ActivityBlock, i: number) => {
+    const tools = message.toolCalls;
+    if (block.type === 'group' && tools) {
+      const first = block.indices[0];
+      return <ToolActivityGroup key={JSON.stringify([scope, first, tools[first].id])}
+        indices={block.indices} tools={tools} execKey={node} owner={currentUser?.userId} />;
     }
-    return blocks.map((block, index) => {
-      if (block.type !== 'text') return '';
-      if (typeof block.text === 'string') return block.text;
-      return index === legacyFallbackIndex ? message.content : '';
-    });
-  }, [message.content, message.contentBlocks]);
-
-
+    if (block.type === 'tool' && tools && block.toolIndex !== undefined) {
+      const tc = tools[block.toolIndex];
+      return tc && <ToolCallBlock key={`special-${block.toolIndex}`} tc={tc} allTools={tools}
+        live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} />;
+    }
+    if (block.type === 'thinking' && (thinkingContent || isThinkingPhase)) {
+      return <ThinkingBlock key={`thinking-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
+    }
+    if (block.type === 'text') return <MessageText key={`text-${i}`}
+      text={typeof block.text === 'string' ? block.text : i === legacyText ? message.content : ''}
+      markdown={renderMarkdown} onClick={handleContentClick} />;
+    return null;
+  };
 
   // 最后一道显示防线：兼容旧版本已经写入的空 Assistant 记录。运行中的
   // Thinking 占位仍然保留，只有 finalized 且完全无载荷的消息会被隐藏。
@@ -1804,22 +1873,8 @@ function MessageBubbleInner({
         )}
 
         {/* ★ 按 contentBlocks 顺序交替渲染 thinking / tool / text */}
-        {!isUser && message.contentBlocks && message.contentBlocks.length > 0 ? (
-          message.contentBlocks.map((block, i) => {
-            if (block.type === 'thinking' && (thinkingContent || isThinkingPhase)) {
-              return <ThinkingBlock key={`blk-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
-            }
-            if (block.type === 'tool' && message.toolCalls && block.toolIndex !== undefined) {
-              const tc = message.toolCalls[block.toolIndex];
-              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls}
-                live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} /> : null;
-            }
-            if (block.type === 'text') {
-              const blockText = orderedTextBlockText[i] || '';
-              return <MessageText key={`blk-${i}`} text={blockText} markdown={renderMarkdown} onClick={handleContentClick} />;
-            }
-            return null;
-          })
+        {!isUser && ordered ? (
+          activity.map(renderActivity)
         ) : (
           /* Fallback：历史消息没有 contentBlocks 时保持原有顺序 */
           <>
@@ -1828,12 +1883,7 @@ function MessageBubbleInner({
             )}
             {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
               <div style={{ marginBottom: message.content ? 8 : 0 }}>
-                {message.toolCalls
-                  .filter((tc) => !tc.parentToolUseId)
-                  .map((tc, i) => (
-                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls}
-                      live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} />
-                  ))}
+                {activity.map(renderActivity)}
               </div>
             )}
             <MessageText text={message.content} markdown={!isUser && renderMarkdown} onClick={handleContentClick} />
@@ -1854,7 +1904,7 @@ function MessageBubbleInner({
           const seen = new Set<string>();
           for (const tc of message.toolCalls) {
             if (tc.output && tc.status !== 'error') {
-              const { images } = extractImagesFromOutput(tc.output);
+              const { images } = readToolOutput(tc);
               for (const img of images) {
                 if (message.content?.includes(img.src) || seen.has(img.src)) continue;
                 seen.add(img.src);
@@ -1870,6 +1920,8 @@ function MessageBubbleInner({
                   key={idx}
                   src={img.src}
                   alt={img.alt}
+                  execKey={node}
+                  owner={currentUser?.userId}
                   onOpen={setLightboxSrc}
                 />
               ))}
@@ -2055,6 +2107,11 @@ const sectionBody: React.CSSProperties = {
   borderTop: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   fontSize: 12,
   lineHeight: 1.5,
+};
+
+const toolHeaderButtonStyle: React.CSSProperties = {
+  ...sectionHeader, width: '100%', border: 0, background: 'transparent',
+  textAlign: 'left', fontFamily: 'inherit', flexWrap: 'wrap',
 };
 
 const chevron: React.CSSProperties = {

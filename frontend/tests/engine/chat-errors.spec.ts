@@ -44,6 +44,65 @@ test('partial Markdown cannot swallow error; done and saved reload preserve it',
   await expect(page.getByRole('alert')).toContainText('回复不完整');
 });
 
+for (const count of [9, 100]) test(`lazy tool activity retains ${count} results and keyboard selection`, async ({ page }) => {
+  const saved = await page.evaluate(n => {
+    const f = (window as any).errorsFixture;
+    for (let i = 0; i < n; i++) {
+      const id = 'tool-' + i;
+      f.send('tool_start', { toolCall: { id, name: 'PowerShell', input: 'input-' + i } });
+      if (i < n - 1) f.send('tool_result', { toolCall: {
+        id, status: i === 1 ? 'error' : 'done', output: 'output-' + i, duration: 42,
+      } });
+    }
+    return f.send('tool_input', { toolCall: { id: 'tool-' + (n - 1), inputDelta: '-part' } });
+  }, count);
+  const group = page.locator('[data-tool-activity]');
+  const summary = group.getByRole('button').first();
+  await expect(group).toHaveCount(1);
+  await expect(summary).toContainText(count + ' 次');
+  await expect(summary).toContainText('1 失败');
+  await expect(summary).toContainText('1 运行中');
+  await expect(group.getByRole('button')).toHaveCount(1);
+  await expect(group.locator('pre')).toHaveCount(0);
+  await summary.focus();
+  await summary.press('Enter');
+  await expect(group.getByRole('button')).toHaveCount(count + 1);
+  await expect(group.locator('pre')).toHaveCount(0);
+  const failed = group.getByRole('button').nth(2);
+  await failed.press('Space');
+  await expect(group.locator('pre')).toHaveText(['input-1', 'output-1']);
+  await expect(failed).toBeFocused();
+  const last = group.getByRole('button').last();
+  await last.press('Enter');
+  await expect(group.locator('pre')).toHaveText(['input-' + (count - 1) + '-part']);
+  await page.evaluate(n => (window as any).errorsFixture.send('tool_input', {
+    toolCall: { id: 'tool-' + (n - 1), inputDelta: '-more' },
+  }), count);
+  await expect(group.locator('pre')).toHaveText(['input-' + (count - 1) + '-part-more']);
+  await summary.press('Enter');
+  await expect(summary).toBeFocused();
+  await expect(group.locator('pre')).toHaveCount(0);
+  const final = await page.evaluate(n => {
+    const f = (window as any).errorsFixture;
+    f.send('tool_result', { toolCall: { id: 'tool-' + (n - 1), output: 'last result', status: 'done' } });
+    f.send('error', { error: '轮次错误' });
+    return f.send('done');
+  }, count);
+  expect(final.toolCalls.map((tool: { id: string }) => tool.id)).toEqual(saved.toolCalls.map((tool: { id: string }) => tool.id));
+  await expect(page.getByRole('alert')).toContainText('轮次错误');
+  await expect(group.getByRole('button')).toHaveCount(1);
+  await expect(summary).toContainText((count - 1) + ' 成功');
+  await page.evaluate(message => {
+    const f = (window as any).errorsFixture;
+    f.mod.clearAllStreamStates();
+    f.render({ ...message, contentBlocks: undefined });
+  }, final);
+  await expect(summary).toContainText(count + ' 次');
+  await summary.click();
+  await last.click();
+  await expect(group.locator('pre').last()).toHaveText('last result');
+});
+
 test('error-only reply remains visible and recoverable error does not end the stream', async ({ page }) => {
   const active = await page.evaluate(() => (window as any).errorsFixture.send('error', { error: '<img src=x onerror=alert(1)>' }));
   expect(active.streaming).toBe(true);

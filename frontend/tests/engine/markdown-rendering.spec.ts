@@ -189,6 +189,30 @@ test('generated image loads by RPC, retains metadata and opens the image viewer'
 });
 
 for (const ordered of [true, false]) {
+  test(`ordinary screenshots stay lazy and deliverable images survive ${ordered ? 'ordered' : 'legacy'} grouping`, async ({ page }) => {
+    await mount(page);
+    await page.evaluate(ordered => {
+      const f = (window as any).mdFixture;
+      const shot = 'cua-' + 'b'.repeat(64) + '.png';
+      f.update({ content: '', streaming: false, toolCalls: [
+        { id: 'deliver', name: 'PowerShell', status: 'done', output: '![成果](/api/skill-images/final.png)' },
+        { id: 'shot', name: 'PowerShell', status: 'done', images: [{ src: '/api/skill-images/' + shot, alt: '按需截图' }] },
+        { id: 'copy', name: 'PowerShell', status: 'done', output: '![重复成果](/api/skill-images/final.png)' },
+      ], contentBlocks: ordered ? [0, 1, 2].map(toolIndex => ({ type: 'tool', toolIndex })) : undefined });
+    }, ordered);
+    await expect(page.getByRole('img', { name: '成果', exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: '重复成果' })).toHaveCount(0);
+    const group = page.locator('[data-tool-activity]');
+    await group.getByRole('button').click();
+    expect(await page.evaluate(() => (window as any).mdFixture.images)).toEqual(['final.png']);
+    await group.getByRole('button').nth(2).click();
+    await expect(group.getByRole('img', { name: '按需截图' })).toBeVisible();
+    await group.getByRole('button').first().click();
+    await expect(group.locator('img')).toHaveCount(0);
+    await group.getByRole('button').first().click();
+    await expect(group.locator('img')).toHaveCount(0);
+  });
+
   test(`tool screenshots and child activity share the executor in ${ordered ? 'ordered' : 'legacy'} messages`, async ({ page }) => {
     await mount(page);
     await page.evaluate(async ({ ordered, image }) => {
