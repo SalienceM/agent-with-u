@@ -42,14 +42,14 @@ export const AimeinPreparation: React.FC<{
     <AimeinSetupWorld panelOnly step={step} onStep={next} complete={[true, goalReady, reviewersReady, false]} title={titles[step]} hint={hints[step]}>
       <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {step === 0 && <>
-          <div style={{ ...setupHint, padding: 14, border: '1px solid #456654', borderRadius: 12 }}><b style={{ color: '#d9eac5' }}>✓ 工坊已创建</b><p style={{ overflowWrap: 'anywhere' }}>{props.workingDir || '已使用此会话的工作目录'}</p></div>
+          <div style={{ ...setupHint, padding: 14, border: '1px solid #456654', borderRadius: 'var(--ui-radius-lg, 3px)' }}><b style={{ color: '#d9eac5' }}>✓ 工坊已创建</b><p style={{ overflowWrap: 'anywhere' }}>{props.workingDir || '已使用此会话的工作目录'}</p></div>
           <button type="button" style={{ ...setupPrimary, marginTop: 18 }} onClick={() => next(1)}>去点亮目标 →</button>
         </>}
         {step === 1 && <>
           <div data-testid="aimein-goal-target" style={goalReady ? { ...setupHighlight, borderColor: '#86ac83' } : setupHighlight}>
             <label htmlFor={`aimein-goal-${props.sessionId}`} style={{ fontSize: 12, color: goalReady ? '#c4d69b' : '#efaaa0' }}>{goalReady ? '目标已保存 · 可以继续调整' : '02 · 在这里写下你的目标'}</label>
             <textarea id={`aimein-goal-${props.sessionId}`} aria-label="AIMEIN 建设目标" rows={6} value={goal} onChange={event => { setGoal(event.target.value); setGoalDirty(true); }} placeholder="例如：做一个可以记录灵感、分类整理，并随时找回内容的小工具。"
-              style={{ marginTop: 10, width: '100%', boxSizing: 'border-box', resize: 'vertical', minHeight: 150, border: '1px solid #527363', borderRadius: 8, padding: 12, background: '#0e241e', color: '#e2eedf', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.8 }} />
+              style={{ marginTop: 10, width: '100%', boxSizing: 'border-box', resize: 'vertical', minHeight: 150, border: '1px solid #527363', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12, background: '#0e241e', color: '#e2eedf', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.8 }} />
           </div>
           <button type="button" style={{ ...setupPrimary, marginTop: 18, width: '100%', opacity: !goal.trim() ? .5 : 1 }} disabled={!goal.trim()} onClick={() => goalReady ? next(2) : void save('goal')}>
             {pending ? '正在保存目标…' : goalReady ? '下一步，邀请评委 →' : '保存目标，下一步 →'}

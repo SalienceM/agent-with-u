@@ -130,7 +130,7 @@ function _cleanHeaders(h: Record<string, string> | undefined): Record<string, st
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: 'var(--ui-field-padding, 10px 12px)',
   background: 'var(--theme-input-bg)',
-  border: '1px solid var(--theme-border)', borderRadius: 6,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)', fontSize: 13, outline: 'none',
   boxSizing: 'border-box',
 };
@@ -176,7 +176,7 @@ const McpServersEditor: React.FC<{
   };
 
   return (
-    <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+    <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
       <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--theme-text)', display: 'block', marginBottom: 6 }}>
         MCP Servers（可选）
       </label>
@@ -944,7 +944,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
           marginBottom: 14,
           padding: '10px 12px',
           border: '1px solid var(--theme-border)',
-          borderRadius: 8,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           background: 'var(--theme-input-bg)',
         }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -986,7 +986,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
           <div style={{
             marginBottom: 12,
             padding: '8px 10px',
-            borderRadius: 7,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             fontSize: 12,
             lineHeight: 1.5,
             color: loadError || operationMessage?.kind === 'error'
@@ -1016,7 +1016,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                 setIsEditingMcp(false);
               }}
               style={{
-                padding: '5px 14px', borderRadius: '6px 6px 0 0', fontSize: 13, cursor: 'pointer',
+                padding: '5px 14px', borderRadius: '2px 2px 0 0', fontSize: 13, cursor: 'pointer',
                 border: 'none', background: activeTab === tab ? 'rgba(99,102,241,0.2)' : 'transparent',
                 color: activeTab === tab ? 'rgba(165,168,255,0.95)' : 'var(--theme-text-muted)',
                 fontWeight: activeTab === tab ? 600 : 400, transition: 'all 0.15s',
@@ -1061,7 +1061,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                         <span style={{
                           fontSize: 10,
                           padding: '1px 6px',
-                          borderRadius: 999,
+                          borderRadius: 'var(--ui-radius-sm, 2px)',
                           color: backend.enabled === false ? 'var(--theme-text-muted)' : 'rgba(74,222,128,0.95)',
                           background: backend.enabled === false ? 'rgba(148,163,184,0.12)' : 'rgba(34,197,94,0.12)',
                         }}>
@@ -1181,7 +1181,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
           <>
             {copySourceLabel && (
               <div style={{
-                marginBottom: 14, padding: '9px 11px', borderRadius: 8,
+                marginBottom: 14, padding: '9px 11px', borderRadius: 'var(--ui-radius-sm, 2px)',
                 color: 'var(--theme-accent)', background: 'var(--theme-accent-bg)',
                 border: '1px solid var(--theme-accent)', fontSize: 11.5, lineHeight: 1.55,
               }}>
@@ -1192,7 +1192,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
             <div style={{
               marginBottom: 16,
               padding: '12px 14px',
-              borderRadius: 8,
+              borderRadius: 'var(--ui-radius-sm, 2px)',
               background: formData.enabled === false ? 'rgba(148,163,184,0.08)' : 'rgba(34,197,94,0.08)',
               border: `1px solid ${formData.enabled === false ? 'rgba(148,163,184,0.2)' : 'rgba(34,197,94,0.22)'}`,
               display: 'flex',
@@ -1283,7 +1283,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── Claude Agent SDK 专属配置 ── */}
             {formData.type === 'claude-agent-sdk' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>Claude Agent SDK 配置</label>
 
                 {/* ANTHROPIC_AUTH_TOKEN：手动填入 */}
@@ -1360,7 +1360,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                       const isNetwork = tool === 'WebSearch' || tool === 'WebFetch';
                       return (
                         <label key={tool} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
-                          padding: '3px 8px', borderRadius: 4, fontSize: 11,
+                          padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11,
                           background: checked ? (isNetwork ? 'rgba(34,197,94,0.15)' : 'rgba(99,102,241,0.15)') : 'rgba(255,255,255,0.05)',
                           border: `1px solid ${checked ? (isNetwork ? 'rgba(34,197,94,0.4)' : 'rgba(99,102,241,0.4)') : 'rgba(255,255,255,0.12)'}`,
                           color: checked ? 'var(--theme-text)' : 'var(--theme-text-muted)',
@@ -1407,7 +1407,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── Claude Code 官方账户 专属配置 ── */}
             {formData.type === 'claude-code-official' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>Claude Code 官方账户配置</label>
                 <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '0 0 12px 0', lineHeight: 1.6 }}>
                   凭证自动从 <code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>~/.claude/.credentials.json</code> 读取（需先运行 <code style={{ fontSize: 10 }}>claude login</code>）。
@@ -1417,7 +1417,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
                 {/* 一键登录卡片 */}
                 <div style={{
-                  marginBottom: 14, padding: 12, borderRadius: 8,
+                  marginBottom: 14, padding: 12, borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.3)',
                 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(165,168,255,0.95)', marginBottom: 6 }}>
@@ -1435,7 +1435,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                     onClick={handleOpenLoginTerminal}
                     disabled={loginLaunching}
                     style={{
-                      fontSize: 12, padding: '7px 16px', borderRadius: 6,
+                      fontSize: 12, padding: '7px 16px', borderRadius: 'var(--ui-radius-sm, 2px)',
                       border: '1px solid rgba(99,102,241,0.5)',
                       background: loginLaunching ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.35)',
                       color: 'rgba(200,201,255,0.95)', fontWeight: 500,
@@ -1454,7 +1454,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
                 {/* 模型状态 + 换模型卡片 */}
                 <div style={{
-                  marginBottom: 14, padding: 12, borderRadius: 8,
+                  marginBottom: 14, padding: 12, borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)',
                 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(110,231,183,0.9)', marginBottom: 6 }}>
@@ -1476,7 +1476,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                     onClick={handleOpenModelTerminal}
                     disabled={modelLaunching}
                     style={{
-                      fontSize: 12, padding: '7px 16px', borderRadius: 6,
+                      fontSize: 12, padding: '7px 16px', borderRadius: 'var(--ui-radius-sm, 2px)',
                       border: '1px solid rgba(16,185,129,0.4)',
                       background: modelLaunching ? 'rgba(16,185,129,0.1)' : 'rgba(16,185,129,0.2)',
                       color: 'rgba(110,231,183,0.9)', fontWeight: 500,
@@ -1530,7 +1530,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                       const isNetwork = tool === 'WebSearch' || tool === 'WebFetch';
                       return (
                         <label key={tool} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
-                          padding: '3px 8px', borderRadius: 4, fontSize: 11,
+                          padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11,
                           background: checked ? (isNetwork ? 'rgba(34,197,94,0.15)' : 'rgba(99,102,241,0.15)') : 'rgba(255,255,255,0.05)',
                           border: `1px solid ${checked ? (isNetwork ? 'rgba(34,197,94,0.4)' : 'rgba(99,102,241,0.4)') : 'rgba(255,255,255,0.12)'}`,
                           color: checked ? 'var(--theme-text)' : 'var(--theme-text-muted)',
@@ -1576,7 +1576,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
             {formData.type === 'deepseek-harness' && <HarnessBackendFields value={formData}
               onChange={patch => setFormData(previous => ({ ...previous, ...patch }))} />}
             {formData.type === 'qwen-code-cli' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>Qwen Code CLI 配置</label>
                 <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '0 0 12px 0', lineHeight: 1.6 }}>
                   基于 <code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>qwen</code> CLI 子进程 + stream-json 解析。
@@ -1616,7 +1616,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                   marginBottom: 12,
                   padding: 10,
                   border: '1px solid var(--theme-border)',
-                  borderRadius: 7,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: 'var(--theme-bg-tertiary, rgba(127,127,127,.055))',
                 }}>
                   <div style={{ fontSize: 11, fontWeight: 650, color: 'var(--theme-text)', marginBottom: 8 }}>
@@ -1936,7 +1936,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                       const isNetwork = tool === 'WebSearch' || tool === 'WebFetch';
                       return (
                         <label key={tool} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
-                          padding: '3px 8px', borderRadius: 4, fontSize: 11,
+                          padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11,
                           background: checked ? (isNetwork ? 'rgba(34,197,94,0.15)' : 'rgba(99,102,241,0.15)') : 'rgba(255,255,255,0.05)',
                           border: `1px solid ${checked ? (isNetwork ? 'rgba(34,197,94,0.4)' : 'rgba(99,102,241,0.4)') : 'rgba(255,255,255,0.12)'}`,
                           color: checked ? 'var(--theme-text)' : 'var(--theme-text-muted)',
@@ -1980,7 +1980,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── Codex Office 专属配置 ── */}
             {formData.type === 'codex-office' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>Codex Office 配置</label>
                 <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '0 0 12px 0', lineHeight: 1.6 }}>
                   基于 <code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>codex exec --json</code> 非交互模式。
@@ -2113,7 +2113,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── OpenAI Compatible 专属配置 ── */}
             {formData.type === 'openai-compatible' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
                   <div>
                     <label style={{ ...labelStyle, marginBottom: 4 }}>OpenAI Compatible 配置</label>
@@ -2181,7 +2181,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
                 {isPoeBackend && (
                   <div style={{
-                    marginBottom: 12, padding: 11, borderRadius: 8,
+                    marginBottom: 12, padding: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
                     border: '1px solid rgba(99,102,241,.28)',
                     background: 'rgba(99,102,241,.07)',
                   }}>
@@ -2209,7 +2209,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                     )}
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 9 }}>
-                      <div style={{ padding: '8px 9px', borderRadius: 7, background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)' }}>
+                      <div style={{ padding: '8px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)' }}>
                         <div style={{ fontSize: 10, color: 'var(--theme-text-muted)' }}>当前可用积分</div>
                         <div style={{ marginTop: 2, fontSize: 18, fontWeight: 700, color: 'var(--theme-text)' }}>
                           {poeOverview?.currentPointBalance != null
@@ -2222,7 +2222,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                           </div>
                         )}
                       </div>
-                      <div style={{ padding: '8px 9px', borderRadius: 7, background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)' }}>
+                      <div style={{ padding: '8px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)' }}>
                         <div style={{ fontSize: 10, color: 'var(--theme-text-muted)' }}>API 可用模型 / Bot</div>
                         <div style={{ marginTop: 2, fontSize: 18, fontWeight: 700, color: 'var(--theme-text)' }}>
                           {poeOverview ? poeOverview.modelCount.toLocaleString() : '—'}
@@ -2251,7 +2251,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                         <div style={{ marginBottom: 5, fontSize: 10, fontWeight: 600, color: 'var(--theme-text-muted)' }}>
                           {normalizedPoeQuery ? `搜索结果（显示前 ${poeVisibleModels.length} 项）` : '最新上架（按 Poe created 时间）'}
                         </div>
-                        <div style={{ maxHeight: 250, overflowY: 'auto', border: '1px solid var(--theme-border)', borderRadius: 7 }}>
+                        <div style={{ maxHeight: 250, overflowY: 'auto', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                           {poeVisibleModels.length === 0 ? (
                             <div style={{ padding: 12, textAlign: 'center', color: 'var(--theme-text-muted)', fontSize: 11 }}>没有匹配项</div>
                           ) : poeVisibleModels.map((item) => (
@@ -2322,7 +2322,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── Anthropic API 专属配置 ── */}
             {formData.type === 'anthropic-api' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>Anthropic API 配置</label>
                 <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '0 0 12px 0' }}>
                   直接调用 Anthropic Messages API，不依赖 CLI。
@@ -2394,7 +2394,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
             {/* ── DashScope 图像生成与编辑专属配置 ── */}
             {formData.type === 'dashscope-image' && (
-              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 8 }}>
+              <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-bg-secondary)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 <label style={{ ...labelStyle, marginBottom: 8 }}>DashScope 图像生成与编辑配置</label>
                 <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '0 0 12px 0', lineHeight: 1.6 }}>
                   同一类型可创建多个独立 Backend：保留现有 Wan 2.7，再新增一个选择
@@ -2439,7 +2439,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                         type="button"
                         onClick={() => setFormData({ ...formData, model: item.id })}
                         style={{
-                          padding: '4px 8px', borderRadius: 5, fontSize: 10, cursor: 'pointer',
+                          padding: '4px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, cursor: 'pointer',
                           border: `1px solid ${formData.model === item.id ? 'var(--theme-accent)' : 'var(--theme-border)'}`,
                           color: formData.model === item.id ? 'var(--theme-accent)' : 'var(--theme-text-muted)',
                           background: formData.model === item.id ? 'var(--theme-accent-bg)' : 'transparent',
@@ -2511,7 +2511,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                 </div>
 
                 {isQwenImage3Model(formData.model) && (
-                  <div style={{ margin: '12px 0', padding: 10, border: '1px solid var(--theme-border)', borderRadius: 7 }}>
+                  <div style={{ margin: '12px 0', padding: 10, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                     <div style={{ fontSize: 11, fontWeight: 650, color: 'var(--theme-text)', marginBottom: 9 }}>
                       Qwen Image 3.0 参数
                     </div>
@@ -2605,7 +2605,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                   </div>
                 )}
 
-                <div style={{ marginBottom: 10, padding: 10, border: '1px solid var(--theme-border)', borderRadius: 7 }}>
+                <div style={{ marginBottom: 10, padding: 10, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                   <div style={{ fontSize: 11, fontWeight: 650, color: 'var(--theme-text)', marginBottom: 8 }}>
                     业务空间专属域名（推荐）
                   </div>
@@ -2736,7 +2736,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
             {mcpSaveMsg && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'rgba(34,197,94,0.85)', textAlign: 'center' }}>{mcpSaveMsg}</div>
             )}
-            <div style={{ marginTop: 14, padding: 10, borderRadius: 8, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: 1.7 }}>
+            <div style={{ marginTop: 14, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: 1.7 }}>
               💡 推荐：<code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>@modelcontextprotocol/server-github</code>（GitHub 操作）、
               <code style={{ fontSize: 10, background: 'rgba(255,255,255,0.08)', padding: '1px 4px', borderRadius: 3 }}>@modelcontextprotocol/server-puppeteer</code>（浏览器自动化）。
               配置后重启应用生效。
@@ -2831,7 +2831,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
               </div>
 
               <div style={{
-                marginBottom: 10, padding: '8px 10px', borderRadius: 7,
+                marginBottom: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
                 border: '1px solid rgba(245,158,11,0.25)', background: 'rgba(245,158,11,0.08)',
                 color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.55,
               }}>
@@ -2841,7 +2841,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
               {operationMessage?.kind === 'error' && (
                 <div style={{
-                  marginBottom: 10, padding: '8px 10px', borderRadius: 7,
+                  marginBottom: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
                   border: '1px solid rgba(239,68,68,.28)', background: 'rgba(239,68,68,.1)',
                   color: 'rgba(248,113,113,.98)', fontSize: 11, lineHeight: 1.5,
                 }}>
@@ -2877,7 +2877,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
 
               <div style={{
                 maxHeight: 'min(42vh, 360px)', overflowY: 'auto', marginBottom: 12,
-                border: '1px solid var(--theme-border)', borderRadius: 8,
+                border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
               }}>
                 {transferState.mode === 'export' ? backends.map((backend) => (
                   <label key={backend.id} style={transferRowStyle}>
@@ -2916,7 +2916,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
                       <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, color: 'var(--theme-text)', fontSize: 12, fontWeight: 600 }}>
                         {item.label}
                         <span style={{
-                          padding: '1px 6px', borderRadius: 999, fontSize: 9.5, fontWeight: 500,
+                          padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9.5, fontWeight: 500,
                           color: item.protected ? 'rgba(251,191,36,.95)' : item.conflict ? 'rgba(248,113,113,.95)' : 'rgba(74,222,128,.95)',
                           background: item.protected ? 'rgba(245,158,11,.12)' : item.conflict ? 'rgba(239,68,68,.12)' : 'rgba(34,197,94,.12)',
                         }}>
@@ -2936,7 +2936,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
               )) && (
                 <fieldset style={{
                   margin: '0 0 12px', padding: '9px 10px 10px', border: '1px solid var(--theme-border)',
-                  borderRadius: 8, color: 'var(--theme-text)',
+                  borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)',
                 }}>
                   <legend style={{ padding: '0 5px', fontSize: 11, color: 'var(--theme-text-muted)' }}>同 ID 项如何处理</legend>
                   <label style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 11.5, cursor: 'pointer', marginBottom: 7 }}>
@@ -3001,7 +3001,7 @@ export const BackendManager: React.FC<BackendManagerProps> = ({
               <p style={{ fontSize: 13, color: 'var(--theme-text)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
                 后端 <strong style={{ color: 'rgba(255,100,100,0.9)' }}>{backendToDelete.label}</strong> 当前被以下会话引用：
               </p>
-              <div style={{ maxHeight: 150, overflowY: 'auto', marginBottom: 16, background: 'rgba(0,0,0,0.2)', borderRadius: 8, padding: 12 }}>
+              <div style={{ maxHeight: 150, overflowY: 'auto', marginBottom: 16, background: 'rgba(0,0,0,0.2)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12 }}>
                 {dependentSessions.slice(0, 8).map((s) => (
                   <div key={s.id} style={{ fontSize: 12, color: 'var(--theme-text)', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ flex: 1 }}>{s.title || s.workingDir}</span>
@@ -3088,7 +3088,7 @@ const overlayStyle: React.CSSProperties = {
 };
 
 const panelStyle: React.CSSProperties = {
-  background: 'var(--theme-bg-tertiary)', border: '1px solid var(--theme-border)', borderRadius: 12,
+  background: 'var(--theme-bg-tertiary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: 'var(--ui-space-xl, 24px)', width: '90%', maxWidth: 520,
   maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto',
   overscrollBehavior: 'contain', boxSizing: 'border-box',
@@ -3102,7 +3102,7 @@ const closeBtnStyle: React.CSSProperties = {
 const backendItemStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 'var(--ui-space-md, 12px)',
   padding: 'var(--ui-space-md, 12px)', marginBottom: 'var(--ui-space-sm, 8px)',
-  background: 'rgba(255,255,255,0.05)', borderRadius: 8,
+  background: 'rgba(255,255,255,0.05)', borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer', transition: 'all 0.15s',
 };
 
@@ -3114,21 +3114,21 @@ const deleteBtnStyle: React.CSSProperties = {
 };
 
 const copyBtnStyle: React.CSSProperties = {
-  padding: '4px 7px', borderRadius: 6,
+  padding: '4px 7px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)',
   color: 'var(--theme-text-muted)', fontSize: 11, cursor: 'pointer',
   whiteSpace: 'nowrap',
 };
 
 const addBtnStyle: React.CSSProperties = {
-  width: '100%', padding: 12, borderRadius: 8,
+  width: '100%', padding: 12, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.3)',
   color: 'rgba(34,197,94,0.9)', fontSize: 14, fontWeight: 500,
   cursor: 'pointer',
 };
 
 const transferBtnStyle: React.CSSProperties = {
-  padding: '10px 11px', borderRadius: 8,
+  padding: '10px 11px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)',
   color: 'var(--theme-text)', fontSize: 12, fontWeight: 500,
   cursor: 'pointer', whiteSpace: 'nowrap',
@@ -3148,7 +3148,7 @@ const labelStyle: React.CSSProperties = {
 const selectStyle: React.CSSProperties = {
   width: '100%', padding: 'var(--ui-field-padding, 10px 12px)',
   background: 'var(--theme-bg-tertiary)',
-  border: '1px solid var(--theme-border)', borderRadius: 6,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)', fontSize: 13, outline: 'none', cursor: 'pointer',
   boxSizing: 'border-box',
   fontFamily: 'inherit',
@@ -3162,19 +3162,19 @@ const selectWrapperStyle: React.CSSProperties = {
 };
 
 const saveBtnStyle: React.CSSProperties = {
-  flex: 1, padding: 10, borderRadius: 8,
+  flex: 1, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(99,102,241,0.8)', border: 'none',
   color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer',
 };
 
 const cancelBtnStyle: React.CSSProperties = {
-  flex: 1, padding: 10, borderRadius: 8,
+  flex: 1, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)',
   color: 'var(--theme-text)', fontSize: 14, cursor: 'pointer',
 };
 
 const confirmBtnStyle: React.CSSProperties = {
-  flex: 1, padding: 10, borderRadius: 8,
+  flex: 1, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(239,68,68,0.8)', border: 'none',
   color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer',
 };
@@ -3203,7 +3203,7 @@ const TargetBackendSelector: React.FC<TargetBackendSelectorProps> = ({
 
   if (remainingBackends.length === 0) {
     return (
-      <div style={{ padding: 12, background: 'rgba(239,68,68,0.2)', borderRadius: 6, color: 'rgba(255,100,100,0.9)', fontSize: 13 }}>
+      <div style={{ padding: 12, background: 'rgba(239,68,68,0.2)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'rgba(255,100,100,0.9)', fontSize: 13 }}>
         没有其他可用的后端。删除此后端前，请先创建新的后端配置。
       </div>
     );

@@ -26,7 +26,7 @@ const ClickRing: React.FC<{ mark: ClickMark }> = ({ mark }) => {
     background: '#a579ff30', boxShadow: '0 0 0 2px white, inset 0 0 0 1px white' }} /> : null;
 };
 
-const fieldStyle: React.CSSProperties = { flex: 1, minWidth: 60, padding: '6px 8px', borderRadius: 6,
+const fieldStyle: React.CSSProperties = { flex: 1, minWidth: 60, padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' };
 const barStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px' };
 const keys = new Set(['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp']);

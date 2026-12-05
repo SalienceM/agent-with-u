@@ -5,7 +5,7 @@ import { AppModalPortal } from './AppModalPortal';
 import { WorkflowButton, workflowNoticeStyle } from './WorkflowControls';
 
 const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px',
-  color: 'var(--theme-text)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 6, font: 'inherit' };
+  color: 'var(--theme-text)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', font: 'inherit' };
 
 const Packet: React.FC<{ packet: any }> = ({ packet }) => <div style={{ fontSize: 12, lineHeight: 1.65 }}>
   <p style={workflowNoticeStyle}>包含 {packet.includedMessages} / {packet.messageCount} 条可见对话摘录
@@ -134,7 +134,7 @@ export const BackendHandoffDialog: React.FC<Props> = (props) => {
           if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { event.preventDefault(); last.focus(); }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
         }
-      }} style={{ width: 'min(560px, 100%)', maxHeight: '82dvh', overflowY: 'auto', padding: 20, boxSizing: 'border-box', borderRadius: 12,
+      }} style={{ width: 'min(560px, 100%)', maxHeight: '82dvh', overflowY: 'auto', padding: 20, boxSizing: 'border-box', borderRadius: 'var(--ui-radius-lg, 3px)',
         border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <h2 id="backend-handoff-title" style={{ margin: 0, flex: 1, fontSize: 16 }}>切换任务 Backend</h2>
@@ -177,7 +177,7 @@ export const BackendHandoffNotice: React.FC<{ session: any; onOpenSession?: (id:
     } catch (e: any) { if (turn === generation.current) setError(e.message || '无法读取交接资料'); }
     finally { if (turn === generation.current) reading.current = false; }
   };
-  return <details onClick={event => event.stopPropagation()} style={{ margin: '8px 16px', padding: '8px 12px', border: '1px solid var(--theme-border)', borderRadius: 8, fontSize: 12 }}
+  return <details onClick={event => event.stopPropagation()} style={{ margin: '8px 16px', padding: '8px 12px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12 }}
     onToggle={event => { if (event.currentTarget.open) void load(); }}>
     <summary style={{ cursor: 'pointer', color: 'var(--theme-text-muted)' }}>来自「{session.handoffIncomingTitle || session.handoffSourceTitle || '其他会话'}」的 Backend 交接 · 查看资料</summary>
     {packet && <Packet packet={packet} />}{error && <p role="alert">{error}</p>}

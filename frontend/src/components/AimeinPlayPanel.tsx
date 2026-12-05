@@ -56,7 +56,7 @@ export const AimeinPlayPanel: React.FC<{
   const summary = current?.aimeinSummary;
   const title = { inspect: '拿起来看', assemble: '阶段装配', probe: '成果与验证', reviewers: '评委席' }[play.tool];
   if (play.tool === 'inspect' && !target) return null;
-  return <section aria-label={title} style={{ padding: 16, marginBottom: 14, border: '1px solid #647c65', background: 'linear-gradient(145deg, #203c35, #152d2d)', color: '#e0ebd9', borderRadius: 12 }}>
+  return <section aria-label={title} style={{ padding: 16, marginBottom: 14, border: '1px solid #647c65', background: 'linear-gradient(145deg, #203c35, #152d2d)', color: '#e0ebd9', borderRadius: 'var(--ui-radius-lg, 3px)' }}>
     <div style={{ font: '10px monospace', letterSpacing: 2, color: '#a7b797' }}>WORKSHOP / {play.tool.toUpperCase()} / #{current?.seq || '—'}</div>
     <h3 style={{ margin: '6px 0 12px', fontSize: 20 }}>{title}</h3>
     {historical && <p style={{ ...small, color: '#e1c68d' }}>正在回看历史。返回最新阶段后再提交或开工。</p>}
@@ -101,7 +101,7 @@ export const AimeinPlayPanel: React.FC<{
     {play.tool === 'reviewers' && <>
       <AimeinReviewSummary summary={summary} detail={current?.aimeinRun} />
       <p style={{ ...small, color: '#bfd0bd' }}>每位评委都有自己的模型、口味和聚焦。先看判断依据，再调下一次的理解。</p>
-      {(summary?.reviews || []).map((review, i) => <div key={review.id} style={{ padding: 12, marginBottom: 8, background: '#0e2424', border: '1px solid #4d685a', borderRadius: 7 }}>
+      {(summary?.reviews || []).map((review, i) => <div key={review.id} style={{ padding: 12, marginBottom: 8, background: '#0e2424', border: '1px solid #4d685a', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
         <b style={{ fontSize: 13 }}>{i + 1} · {review.profileName || review.model}</b><p style={{ fontSize: 12, color: review.status === 'passed' ? '#b6d79c' : '#e0c18b' }}>{review.error || review.summary || '等待独立核对'}</p>
         <div style={{ display: 'flex', gap: 7 }}><button style={button} onClick={() => onReview(review.id)}>查看依据</button><button style={button} onClick={() => onCalibrate(review.id)}>校准这位评委</button></div>
       </div>)}

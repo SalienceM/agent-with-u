@@ -749,36 +749,36 @@ const floatShell: React.CSSProperties = {
   position: 'fixed', zIndex: 32000, top: 62, right: 18, bottom: 18, maxWidth: 'calc(100vw - 24px)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   background: 'var(--theme-panel-bg, var(--theme-bg))', border: '1px solid var(--theme-border)',
-  borderRadius: 16, boxShadow: '0 24px 80px rgba(0,0,0,.38)', backdropFilter: 'blur(20px)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', boxShadow: '0 24px 80px rgba(0,0,0,.38)', backdropFilter: 'blur(20px)',
 };
 const resizeHandle: React.CSSProperties = { position: 'absolute', left: -3, top: 0, bottom: 0, width: 6, cursor: 'col-resize', zIndex: 2 };
 const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 9, padding: '12px 14px 10px', borderBottom: '1px solid var(--theme-border)' };
-const brandMark: React.CSSProperties = { width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center', fontSize: 18, background: 'linear-gradient(135deg, var(--theme-accent-bg), var(--theme-bg-tertiary))', border: '1px solid var(--theme-border)' };
-const iconButton: React.CSSProperties = { width: 30, height: 30, borderRadius: 8, border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' };
+const brandMark: React.CSSProperties = { width: 34, height: 34, borderRadius: 'var(--ui-radius-lg, 3px)', display: 'grid', placeItems: 'center', fontSize: 18, background: 'linear-gradient(135deg, var(--theme-accent-bg), var(--theme-bg-tertiary))', border: '1px solid var(--theme-border)' };
+const iconButton: React.CSSProperties = { width: 30, height: 30, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' };
 const activeIconButton: React.CSSProperties = { color: 'var(--theme-accent)', borderColor: 'var(--theme-accent)', background: 'var(--theme-accent-bg)' };
-const attentionCard: React.CSSProperties = { margin: '11px 12px 8px', padding: '11px 12px', borderRadius: 12, border: '1px solid color-mix(in srgb, var(--theme-accent) 35%, var(--theme-border))', background: 'linear-gradient(135deg, var(--theme-accent-bg), transparent 72%)', color: 'var(--theme-text)' };
-const followingBadge: React.CSSProperties = { fontSize: 9.5, padding: '1px 5px', borderRadius: 999, color: 'var(--theme-accent)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', flexShrink: 0 };
+const attentionCard: React.CSSProperties = { margin: '11px 12px 8px', padding: '11px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid color-mix(in srgb, var(--theme-accent) 35%, var(--theme-border))', background: 'linear-gradient(135deg, var(--theme-accent-bg), transparent 72%)', color: 'var(--theme-text)' };
+const followingBadge: React.CSSProperties = { fontSize: 9.5, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-accent)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', flexShrink: 0 };
 const attentionDetail: React.CSSProperties = { marginTop: 2, fontSize: 10.5, color: 'var(--theme-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const contextControls: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, marginTop: 9 };
-const contextSelect: React.CSSProperties = { flex: 1, minWidth: 0, padding: '5px 7px', fontSize: 11, borderRadius: 7, border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
-const followButton: React.CSSProperties = { padding: '5px 8px', borderRadius: 7, border: '1px solid var(--theme-accent)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', fontSize: 10.5, cursor: 'pointer' };
+const contextSelect: React.CSSProperties = { flex: 1, minWidth: 0, padding: '5px 7px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
+const followButton: React.CSSProperties = { padding: '5px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-accent)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', fontSize: 10.5, cursor: 'pointer' };
 const snapshotLine: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 8, color: 'var(--theme-text-muted)', fontSize: 9.5 };
 const modelBar: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, padding: '3px 13px 8px', color: 'var(--theme-text-muted)', fontSize: 10.5, borderBottom: '1px solid var(--theme-border)' };
-const modelSelect: React.CSSProperties = { maxWidth: 210, padding: '3px 6px', borderRadius: 6, border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', fontSize: 10.5 };
-const quietButton: React.CSSProperties = { padding: '3px 7px', borderRadius: 6, border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)', fontSize: 10.5, cursor: 'pointer' };
+const modelSelect: React.CSSProperties = { maxWidth: 210, padding: '3px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', fontSize: 10.5 };
+const quietButton: React.CSSProperties = { padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)', fontSize: 10.5, cursor: 'pointer' };
 const listStyle: React.CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 13px 16px' };
-const emptyStyle: React.CSSProperties = { margin: '18px 4px', padding: 16, borderRadius: 12, border: '1px dashed var(--theme-border)', color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.7 };
+const emptyStyle: React.CSSProperties = { margin: '18px 4px', padding: 16, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px dashed var(--theme-border)', color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.7 };
 const turnStyle: React.CSSProperties = { padding: '11px 2px 13px', borderBottom: '1px solid var(--theme-border)' };
 const questionStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12.5, color: 'var(--theme-text)' };
 const answerStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 9, fontSize: 12.5, lineHeight: 1.65, color: 'var(--theme-text)' };
-const questionTag: React.CSSProperties = { flexShrink: 0, padding: '1px 5px', borderRadius: 4, fontSize: 9.5, fontWeight: 700, background: 'var(--theme-accent)', color: '#fff' };
-const answerTag: React.CSSProperties = { flexShrink: 0, padding: '1px 5px', borderRadius: 4, fontSize: 9.5, fontWeight: 700, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', border: '1px solid var(--theme-border)' };
+const questionTag: React.CSSProperties = { flexShrink: 0, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9.5, fontWeight: 700, background: 'var(--theme-accent)', color: '#fff' };
+const answerTag: React.CSSProperties = { flexShrink: 0, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9.5, fontWeight: 700, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', border: '1px solid var(--theme-border)' };
 const actionRow: React.CSSProperties = { display: 'flex', gap: 6, marginTop: 7, marginLeft: 27 };
-const backgroundBusy: React.CSSProperties = { marginTop: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--theme-accent-bg)', color: 'var(--theme-text-muted)', fontSize: 11 };
-const errorStyle: React.CSSProperties = { margin: '0 13px 7px', padding: '7px 9px', borderRadius: 7, background: 'rgba(239,68,68,.1)', color: 'var(--theme-error, #ef4444)', fontSize: 11 };
+const backgroundBusy: React.CSSProperties = { marginTop: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-text-muted)', fontSize: 11 };
+const errorStyle: React.CSSProperties = { margin: '0 13px 7px', padding: '7px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(239,68,68,.1)', color: 'var(--theme-error, #ef4444)', fontSize: 11 };
 const composerStyle: React.CSSProperties = { flexShrink: 0, padding: '8px 12px 12px', borderTop: '1px solid var(--theme-border)', background: 'var(--theme-bg)' };
-const textareaStyle: React.CSSProperties = { width: '100%', minHeight: 48, maxHeight: 150, resize: 'vertical', padding: 9, borderRadius: 10, border: '1px solid var(--theme-border)', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 12.5, lineHeight: 1.5, fontFamily: 'inherit', boxSizing: 'border-box' };
-const sendButton: React.CSSProperties = { minWidth: 58, height: 40, padding: '0 12px', borderRadius: 10, border: 'none', background: 'var(--theme-accent)', color: '#fff', fontWeight: 650, cursor: 'pointer' };
-const stopButton: React.CSSProperties = { width: 42, height: 40, borderRadius: 10, border: '1px solid rgba(239,68,68,.4)', background: 'rgba(239,68,68,.1)', color: '#ef4444', cursor: 'pointer' };
-const thumbnailStyle: React.CSSProperties = { width: 46, height: 46, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--theme-border)' };
-const thumbnailClose: React.CSSProperties = { position: 'absolute', right: -5, top: -5, width: 17, height: 17, borderRadius: '50%', border: 0, padding: 0, background: '#1f2937', color: '#fff', fontSize: 9, cursor: 'pointer' };
+const textareaStyle: React.CSSProperties = { width: '100%', minHeight: 48, maxHeight: 150, resize: 'vertical', padding: 9, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 12.5, lineHeight: 1.5, fontFamily: 'inherit', boxSizing: 'border-box' };
+const sendButton: React.CSSProperties = { minWidth: 58, height: 40, padding: '0 12px', borderRadius: 'var(--ui-radius-lg, 3px)', border: 'none', background: 'var(--theme-accent)', color: '#fff', fontWeight: 650, cursor: 'pointer' };
+const stopButton: React.CSSProperties = { width: 42, height: 40, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(239,68,68,.4)', background: 'rgba(239,68,68,.1)', color: '#ef4444', cursor: 'pointer' };
+const thumbnailStyle: React.CSSProperties = { width: 46, height: 46, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)' };
+const thumbnailClose: React.CSSProperties = { position: 'absolute', right: -5, top: -5, width: 17, height: 17, borderRadius: 'var(--ui-radius-sm, 2px)', border: 0, padding: 0, background: '#1f2937', color: '#fff', fontSize: 9, cursor: 'pointer' };

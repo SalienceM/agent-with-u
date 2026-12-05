@@ -21,7 +21,7 @@ export const AbilityLibraryRow: React.FC<Props> = ({ name, label, icon, subtitle
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
       <button type="button" aria-label={openLabel} aria-expanded={expanded} onClick={onOpen}
         style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, padding: '10px 2px', border: 0, background: 'transparent', color: 'var(--theme-text)', textAlign: 'left', cursor: 'pointer' }}>
-        <span aria-hidden="true" style={{ width: 32, height: 32, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 8, background: 'var(--theme-bg-secondary)', fontSize: 18 }}>{icon}</span>
+        <span aria-hidden="true" style={{ width: 32, height: 32, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', fontSize: 18 }}>{icon}</span>
         <span style={{ minWidth: 0, flex: 1 }}>
           <span title={name} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, fontWeight: 600, lineHeight: '20px' }}>{name}</span>
           <span title={subtitle} style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: '18px' }}>{subtitle}</span>
@@ -39,7 +39,7 @@ export const AbilityLibraryRow: React.FC<Props> = ({ name, label, icon, subtitle
 
 export const libraryActionStyle: React.CSSProperties = {
   border: '1px solid var(--theme-border)', background: 'transparent', color: 'var(--theme-text)',
-  borderRadius: 6, padding: '6px 10px', minHeight: 32, fontSize: 12, cursor: 'pointer', flexShrink: 0,
+  borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px', minHeight: 32, fontSize: 12, cursor: 'pointer', flexShrink: 0,
 };
 export const libraryManualStyle: React.CSSProperties = { ...libraryActionStyle, borderColor: 'transparent', padding: '6px', color: 'var(--theme-text-muted)' };
-const rowStyle: React.CSSProperties = { minWidth: 0, padding: '0 10px', border: '1px solid var(--theme-border)', borderRadius: 9, background: 'var(--theme-bg)', boxSizing: 'border-box' };
+const rowStyle: React.CSSProperties = { minWidth: 0, padding: '0 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg)', boxSizing: 'border-box' };

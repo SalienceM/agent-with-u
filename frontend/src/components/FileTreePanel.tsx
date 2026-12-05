@@ -3657,7 +3657,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
           setEditorCommand({ id: ++editorCommandId.current, relativePath: preview.rel, source: preview.source, type }); }} />, documentHost)}
       {documentHost && !preview && createPortal(<div style={{ display: 'flex', flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', padding: 24, overflow: 'auto' }}>
         <div style={{ maxWidth: 330, width: '100%', fontSize: 12, color: 'var(--theme-text-muted)' }}>
-          <div style={{ display: 'inline-flex', padding: 12, borderRadius: 10, background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}><WorkbenchIcon name="code" size={28} /></div>
+          <div style={{ display: 'inline-flex', padding: 12, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}><WorkbenchIcon name="code" size={28} /></div>
           <h3 style={{ fontSize: 16, fontWeight: 500, color: 'var(--theme-text)', margin: '18px 0 8px' }}>打开文件，开始工作</h3>
           <p style={{ lineHeight: 1.8, margin: '0 0 20px' }}>代码直接编辑，文档默认预览。文件会保留在这里，随时与右侧对话协作。</p>
           {!filesVisible && <WorkbenchButton icon="files" onClick={onBrowseFiles}>显示文件目录</WorkbenchButton>}
@@ -3743,7 +3743,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
                   aria-pressed={documentView === view} onClick={() => changeDocumentView(view)}>{view === 'preview' ? '预览' : view === 'source' ? '源码' : '并排'}</button>)}
               </div>}
               {!documentHost && !editing && (preview.isMarkdown || preview.isHtml) && !preview.loading && !preview.error && (
-                <div style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 6, overflow: 'hidden', marginRight: 4 }}>
+                <div style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', marginRight: 4 }}>
                   <button style={{ ...segBtnStyle, ...(!mdRaw ? segActiveStyle : {}) }} onClick={() => setMdRaw(false)}>{preview.isHtml ? '🌐 页面' : '👁 预览'}</button>
                   <button style={{ ...segBtnStyle, ...(mdRaw ? segActiveStyle : {}) }} onClick={() => setMdRaw(true)}>{'</> 源码'}</button>
                 </div>
@@ -3992,7 +3992,7 @@ const pvOverlay: React.CSSProperties = {
 const pvBox: React.CSSProperties = {
   width: '82vw', maxWidth: 1100, height: '82vh',
   background: 'var(--theme-bg-secondary, #161b22)', color: 'var(--theme-text, #c9d1d9)',
-  border: '1px solid var(--theme-border, rgba(255,255,255,0.12))', borderRadius: 10,
+  border: '1px solid var(--theme-border, rgba(255,255,255,0.12))', borderRadius: 'var(--ui-radius-lg, 3px)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 18px 56px rgba(0,0,0,0.55)',
 };
@@ -4015,7 +4015,7 @@ const gitModalOverlayStyle: React.CSSProperties = {
 };
 const gitModalBoxStyle: React.CSSProperties = {
   width: '82vw', maxWidth: 1200, height: '82vh',
-  background: '#161b22', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)',
+  background: '#161b22', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(255,255,255,0.1)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
 };
@@ -4052,7 +4052,7 @@ const gitModalStatusBadge = (status: string): React.CSSProperties => {
   };
   return {
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    width: 18, height: 18, borderRadius: 4, fontSize: 10, fontWeight: 700,
+    width: 18, height: 18, borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, fontWeight: 700,
     background: (colors[status] || '#8b949e') + '22',
     color: colors[status] || '#8b949e', flexShrink: 0,
   };
@@ -4061,38 +4061,38 @@ const gitCheckboxStyle: React.CSSProperties = {
   width: 14, height: 14, accentColor: '#3fb950', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalStageBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(63,185,80,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(63,185,80,0.3)',
   background: 'rgba(63,185,80,0.1)', color: '#3fb950', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalUnstageBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(248,81,73,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(248,81,73,0.3)',
   background: 'rgba(248,81,73,0.1)', color: '#f85149', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalIgnoreBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(139,148,158,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(139,148,158,0.3)',
   background: 'rgba(139,148,158,0.1)', color: '#8b949e', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalStageAllBtn: React.CSSProperties = {
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
 const gitModalCloseBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 13, borderRadius: 4,
+  padding: '3px 8px', fontSize: 13, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none', background: 'transparent', color: '#8b949e', cursor: 'pointer',
 };
 const gitModalTextareaStyle: React.CSSProperties = {
   width: '100%', padding: '8px 10px', fontSize: 12, lineHeight: 1.5,
   background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
-  borderRadius: 6, color: '#c9d1d9', fontFamily: 'inherit',
+  borderRadius: 'var(--ui-radius-sm, 2px)', color: '#c9d1d9', fontFamily: 'inherit',
 };
 const gitModalCommitBtn: React.CSSProperties = {
-  padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 6,
+  padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(9,105,218,0.5)', background: 'linear-gradient(135deg, #2188ff, #0969da)',
   color: '#fff', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
 };
 const gitModalAiBtn: React.CSSProperties = {
-  padding: '4px 10px', fontSize: 11, borderRadius: 4,
+  padding: '4px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(88,166,255,0.3)', background: 'rgba(88,166,255,0.1)',
   color: '#58a6ff', cursor: 'pointer',
 };
@@ -4102,7 +4102,7 @@ const gitBatchBarStyle: React.CSSProperties = {
   borderBottom: '1px solid rgba(255,255,255,0.06)',
 };
 const gitBatchBtn = (color: string): React.CSSProperties => ({
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid ' + color + '44', background: color + '18',
   color, cursor: 'pointer',
 });
@@ -4115,7 +4115,7 @@ const diffOverlayStyle: React.CSSProperties = {
 };
 const diffBoxStyle: React.CSSProperties = {
   width: '90vw', height: '85vh',
-  background: '#1e1e1e', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)',
+  background: '#1e1e1e', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(255,255,255,0.1)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
 };
@@ -4125,12 +4125,12 @@ const diffTopBarStyle: React.CSSProperties = {
   background: '#252526', flexShrink: 0,
 };
 const diffNavBtn: React.CSSProperties = {
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
 const diffCloseBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 13, borderRadius: 4,
+  padding: '3px 8px', fontSize: 13, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none', background: 'transparent', color: '#8b949e', cursor: 'pointer',
 };
 
@@ -4188,27 +4188,27 @@ const compactExecutorStyle: React.CSSProperties = {
 const compactSummaryButtonStyle: React.CSSProperties = {
   flexShrink: 1, minWidth: 0, maxWidth: 105, height: 22, padding: '1px 5px',
   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  border: 0, borderRadius: 4, background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 10,
+  border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 10,
 };
 const compactFilterButtonStyle: React.CSSProperties = {
-  flexShrink: 0, height: 21, padding: '1px 5px', borderRadius: 4,
+  flexShrink: 0, height: 21, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-accent-border)', background: 'var(--theme-accent-bg)',
   color: 'var(--theme-accent)', cursor: 'pointer', fontSize: 9.5,
 };
 const compactIconButtonStyle: React.CSSProperties = {
   width: 23, height: 23, padding: 0, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  border: 0, borderRadius: 4, background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 13,
+  border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 13,
 };
 const toolBodyStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 8, padding: 8, minWidth: 0, color: 'var(--theme-text)', fontSize: 11.5,
 };
 const scanRuleEditorStyle: React.CSSProperties = {
   display: 'block', width: '100%', boxSizing: 'border-box', resize: 'vertical', marginTop: 4,
-  padding: 6, borderRadius: 4, border: '1px solid var(--theme-border)',
+  padding: 6, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', fontFamily: 'monospace', fontSize: 12,
 };
 const toolCodeStyle: React.CSSProperties = {
-  display: 'block', overflowWrap: 'anywhere', padding: '5px 7px', borderRadius: 4,
+  display: 'block', overflowWrap: 'anywhere', padding: '5px 7px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5,
 };
 const toolMutedStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.5 };
@@ -4334,40 +4334,40 @@ const transferBoxStyle: React.CSSProperties = {
   color: 'var(--theme-text)', fontSize: 10.5,
 };
 const transferTrackStyle: React.CSSProperties = {
-  height: 5, overflow: 'hidden', borderRadius: 6, background: 'rgba(127,127,127,.22)',
+  height: 5, overflow: 'hidden', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(127,127,127,.22)',
 };
 const transferFillStyle: React.CSSProperties = {
-  height: '100%', borderRadius: 6, background: 'linear-gradient(90deg, #0969da, #58a6ff)',
+  height: '100%', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'linear-gradient(90deg, #0969da, #58a6ff)',
   transition: 'width .12s linear',
 };
 const transferCancelStyle: React.CSSProperties = {
-  border: '1px solid rgba(248,81,73,.35)', borderRadius: 5, background: 'rgba(248,81,73,.1)',
+  border: '1px solid rgba(248,81,73,.35)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(248,81,73,.1)',
   color: '#f85149', fontSize: 10, padding: '2px 7px', cursor: 'pointer',
 };
 
 const contextMenuStyle: React.CSSProperties = {
   position: 'fixed', zIndex: 10100, width: 215, padding: 5,
   background: 'var(--theme-bg-secondary, #1b2028)', color: 'var(--theme-text, #c9d1d9)',
-  border: '1px solid var(--theme-border, rgba(255,255,255,.14))', borderRadius: 8,
+  border: '1px solid var(--theme-border, rgba(255,255,255,.14))', borderRadius: 'var(--ui-radius-sm, 2px)',
   boxShadow: '0 10px 30px rgba(0,0,0,.45)',
 };
 const contextItemStyle: React.CSSProperties = {
   display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '7px 9px',
-  border: 'none', borderRadius: 5, background: 'transparent', color: 'inherit',
+  border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'inherit',
   fontSize: 11.5, textAlign: 'left', cursor: 'pointer',
 };
 const contextDisabledStyle: React.CSSProperties = { opacity: .4, cursor: 'not-allowed' };
 const contextSeparatorStyle: React.CSSProperties = { height: 1, margin: '4px 5px', background: 'var(--theme-border, rgba(255,255,255,.1))' };
 
 const localDirButtonStyle: React.CSSProperties = {
-  padding: '2px 7px', borderRadius: 5, flexShrink: 0, cursor: 'pointer', fontSize: 10,
+  padding: '2px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0, cursor: 'pointer', fontSize: 10,
   background: 'var(--theme-accent-bg, rgba(88,166,255,0.1))',
   color: 'var(--theme-accent, #58a6ff)',
   border: '1px solid var(--theme-accent-border, rgba(88,166,255,0.25))',
 };
 
 const tagStyle: React.CSSProperties = {
-  fontSize: 10, padding: '1px 6px', borderRadius: 8,
+  fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(88,166,255,0.15)', color: '#58a6ff',
   border: '1px solid rgba(88,166,255,0.25)', marginLeft: 4,
   minWidth: 0, maxWidth: 100, flexShrink: 1,
@@ -4375,7 +4375,7 @@ const tagStyle: React.CSSProperties = {
 };
 
 const gitBranchBadgeStyle: React.CSSProperties = {
-  fontSize: 10, padding: '1px 6px', borderRadius: 8,
+  fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(63,185,80,0.12)', color: '#3fb950',
   border: '1px solid rgba(63,185,80,0.25)', marginLeft: 4,
   minWidth: 0, maxWidth: 110, flexShrink: 1,
@@ -4385,7 +4385,7 @@ const gitBranchBadgeStyle: React.CSSProperties = {
 const hdrIconStyle: React.CSSProperties = {
   width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   border: 'none', background: 'transparent', color: 'var(--theme-text-muted, #8b949e)',
-  cursor: 'pointer', borderRadius: 4, fontSize: 13, flexShrink: 0,
+  cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 13, flexShrink: 0,
 };
 
 const gitToolbarStyle: React.CSSProperties = {
@@ -4404,7 +4404,7 @@ const gitActionRowStyle: React.CSSProperties = {
 };
 
 const gitMiniBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 10.5, borderRadius: 4,
+  padding: '3px 8px', fontSize: 10.5, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.04)',
   color: 'var(--theme-text, #c9d1d9)', cursor: 'pointer',
   display: 'inline-flex', alignItems: 'center', gap: 3,
@@ -4487,10 +4487,10 @@ const feedbackSummaryStyle: React.CSSProperties = {
   border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left', fontSize: 'inherit',
 };
 const feedbackCountStyle: React.CSSProperties = {
-  flexShrink: 0, padding: '0 4px', borderRadius: 8, background: 'var(--theme-hover)', color: 'var(--theme-text-muted)',
+  flexShrink: 0, padding: '0 4px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-hover)', color: 'var(--theme-text-muted)',
 };
 const feedbackCancelStyle: React.CSSProperties = {
-  flexShrink: 0, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--theme-border)',
+  flexShrink: 0, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   background: 'transparent', color: 'var(--theme-text)', cursor: 'pointer', fontSize: 10,
 };
 const feedbackRowStyle: React.CSSProperties = {

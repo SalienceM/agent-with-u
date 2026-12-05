@@ -14,7 +14,7 @@ export function focusUserInteraction(sessionId: string): void {
   focusSession = sessionId;
   window.dispatchEvent(new Event('awu-focus-user-interaction'));
 }
-const button: React.CSSProperties = { padding: '6px 10px', borderRadius: 6, cursor: 'pointer', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
+const button: React.CSSProperties = { padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
 
 export const InteractionBadge: React.FC<{ sessionId: string; executor?: string; onOpen: () => void }> = ({ sessionId, executor, onOpen }) => {
   useSyncExternalStore(interactionIndex.subscribe, interactionIndex.snapshot);
@@ -57,7 +57,7 @@ const InteractionCard: React.FC<{ row: UserInteraction; scope: string; respond: 
       setUncertain(true); setError(`${cause instanceof Error ? cause.message : '提交失败'}。请核对状态；未自动重发答案。`);
     } finally { setSubmitting(false); }
   };
-  return <details open={pending || row.status === 'responding'} style={{ border: '1px solid var(--theme-border)', borderRadius: 10, padding: 12, marginTop: 10, background: 'var(--theme-bg, #fff)' }}>
+  return <details open={pending || row.status === 'responding'} style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', padding: 12, marginTop: 10, background: 'var(--theme-bg, #fff)' }}>
     <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600, lineHeight: 1.6 }}>{row.title || (row.kind === 'question' ? 'Agent 需要你的回答' : '执行审批')} · {labels[row.status]}</summary>
     {row.notice && <p role="status" style={workflowNoticeStyle}>{row.notice}</p>}
     {row.detail && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 180, overflow: 'auto' }}>{row.detail}</pre>}
@@ -65,14 +65,14 @@ const InteractionCard: React.FC<{ row: UserInteraction; scope: string; respond: 
       <fieldset disabled={!pending || submitting || uncertain} style={{ border: 0, padding: 0, minWidth: 0 }}>
         {row.questions.map((q, index) => <fieldset key={q.id} data-question-index={index} style={{ border: 0, padding: '10px 0', minWidth: 0 }}>
           <legend>{q.header && <strong>{q.header} · </strong>}{q.question}{q.required && ' *'}{q.multiple && '（可多选）'}</legend>
-          {q.options.map(option => <label key={option.id} style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '6px 0', padding: '7px 9px', borderRadius: 7, border: '1px solid var(--theme-border)', cursor: 'pointer', overflowWrap: 'anywhere', background: (answers[q.id] || []).includes(option.id) ? 'var(--theme-accent-bg, #4b82f014)' : 'transparent' }}>
+          {q.options.map(option => <label key={option.id} style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '6px 0', padding: '7px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', cursor: 'pointer', overflowWrap: 'anywhere', background: (answers[q.id] || []).includes(option.id) ? 'var(--theme-accent-bg, #4b82f014)' : 'transparent' }}>
             <input type={q.multiple ? 'checkbox' : 'radio'} name={`${draftKey}:${q.id}`} checked={(answers[q.id] || []).includes(option.id)}
               onChange={event => change(q.id, q.multiple ? event.target.checked ? [...(answers[q.id] || []), option.id] : (answers[q.id] || []).filter(v => v !== option.id) : [option.id])} />
             {option.label}{option.description && <span style={{ opacity: .7 }}> — {option.description}</span>}
           </label>)}
           {q.allowOther && <label style={{ display: 'block' }}>{q.options.length ? '其他回答' : '你的回答'}
             <input type={q.secret ? 'password' : 'text'} autoComplete="off" maxLength={8000} value={other[q.id] ?? (answers[q.id] || []).filter(value => !q.options.some(option => option.id === value)).join('\n')}
-              style={{ width: '100%', boxSizing: 'border-box', padding: 8, background: 'var(--theme-input-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 6 }}
+              style={{ width: '100%', boxSizing: 'border-box', padding: 8, background: 'var(--theme-input-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}
               onChange={event => {
                 const value = event.target.value; setOther(old => ({ ...old, [q.id]: value }));
                 change(q.id, [...(q.multiple ? (answers[q.id] || []).filter(v => q.options.some(o => o.id === v)) : []), ...(value.trim() ? [value] : [])]);

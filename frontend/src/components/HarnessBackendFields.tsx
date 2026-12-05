@@ -68,4 +68,4 @@ export const HarnessBackendFields: React.FC<{
 
 const hintStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.6 };
 const fieldStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', minWidth: 0, gap: 6, color: 'var(--theme-text)', fontSize: 12 };
-const inputStyle: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '10px 12px', border: '1px solid var(--theme-border)', borderRadius: 6, background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontFamily: 'inherit' };
+const inputStyle: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '10px 12px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontFamily: 'inherit' };

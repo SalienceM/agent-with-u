@@ -87,7 +87,7 @@ export const DirectorySyncReviewPanel: React.FC<DirectorySyncReviewProps> = prop
         } });
     } catch (e) { setActionError(e instanceof Error ? e.message : 'review_failed'); }
   };
-  const button: React.CSSProperties = { minHeight: 36, padding: '6px 10px', borderRadius: 5, color: 'var(--theme-text)',
+  const button: React.CSSProperties = { minHeight: 36, padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)',
     border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', cursor: 'pointer' };
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 10060, background: 'rgba(0,0,0,.5)', display: 'flex', padding: narrow ? 4 : 20 }}>
     <div ref={root} role="dialog" aria-modal="true" aria-label="目录同步审阅" onKeyDown={e => {
@@ -100,7 +100,7 @@ export const DirectorySyncReviewPanel: React.FC<DirectorySyncReviewProps> = prop
       }
     }} style={{ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: 1500, margin: 'auto', height: '100%', maxHeight: 950,
       overflow: 'hidden', background: 'var(--theme-panel-solid, #151922)', opacity: 1,
-      color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 10 }}>
+      color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)' }}>
       <header style={{ padding: 10, borderBottom: '1px solid var(--theme-border)', display: 'flex', gap: 10, alignItems: 'center' }}>
         <strong style={{ flex: 1 }}>目录同步审阅 · {review.queue.entries.findIndex(e => e.path === review.queue.selected) + 1}/{review.queue.entries.length}</strong>
         <button style={button} onClick={() => setListOpen(v => !v)}>{listOpen ? '收起列表' : '文件列表'}</button>
@@ -117,7 +117,7 @@ export const DirectorySyncReviewPanel: React.FC<DirectorySyncReviewProps> = prop
           display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--theme-border)', overflow: 'hidden' }}>
           <input aria-label="筛选差异文件" aria-invalid={!!filter.error} aria-describedby={regex ? 'sync-review-regex-hint' : undefined}
             placeholder={regex ? '如 ^src/.*\\.(ts|tsx)$' : '筛选文件名'} value={search} onChange={e => { setSearch(e.target.value); setPage(0); }}
-            style={{ margin: 6, minWidth: 0, minHeight: 32, boxSizing: 'border-box', border: '1px solid var(--theme-border)', borderRadius: 4,
+            style={{ margin: 6, minWidth: 0, minHeight: 32, boxSizing: 'border-box', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
               padding: '4px 8px', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)' }} />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12, padding: '0 8px' }}>
             <label><input type="checkbox" checked={pendingOnly} onChange={e => { setPendingOnly(e.target.checked); setPage(0); }} />只看未处理</label>

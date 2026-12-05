@@ -7,7 +7,7 @@ const phases: Record<string, string> = {
   committing: '正在提交控制权切换', recovery: '正在核对上次转交',
 };
 const buttonStyle: React.CSSProperties = { padding: '6px 10px', border: '1px solid var(--theme-border)',
-  borderRadius: 6, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', minHeight: 32 };
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', minHeight: 32 };
 
 export const LoopControlStatus: React.FC<{
   sessionId: string; execKey?: string; onReload?: () => void; onQueue?: () => void; onChat?: () => void;

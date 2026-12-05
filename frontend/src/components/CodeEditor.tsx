@@ -80,7 +80,7 @@ const sizing = EditorView.theme({
   '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--theme-accent-bg)' },
   '.cm-cursor': { borderLeftColor: 'var(--theme-text)' },
   '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--theme-popover-bg)', color: 'var(--theme-text)', borderColor: 'var(--theme-border)' },
-  '.cm-textfield, .cm-button': { background: 'var(--theme-panel-solid)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: '4px' },
+  '.cm-textfield, .cm-button': { background: 'var(--theme-panel-solid)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' },
 });
 
 export default function CodeEditor({ value, ext, dark, onChange, onSave, onSaveAll, documentKey,

@@ -5,7 +5,7 @@ import { AppModalPortal, AppModalVisibilityContext } from './AppModalPortal';
 export const workbenchButtonStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
   minHeight: 'var(--ui-control-height, 30px)', padding: '4px 8px', boxSizing: 'border-box',
-  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-md, 6px)',
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-sidebar-solid, var(--theme-bg-secondary))', color: 'var(--theme-text)',
   fontFamily: 'inherit', fontSize: 12, lineHeight: '18px', cursor: 'pointer', flexShrink: 0,
 };
@@ -104,7 +104,7 @@ export const WorkbenchPopover: React.FC<{
       onClick={() => setOpen(!open)}><WorkbenchIcon name={icon} />{trigger}</button>}
     {open && visible && <AppModalPortal><div ref={panel} id={id} role="dialog" aria-label={label} tabIndex={-1}
       className="awu-wb-popover" style={{ position: 'fixed', zIndex: 10020, ...position, width: Math.min(width, window.innerWidth - 16),
-        boxSizing: 'border-box', overflow: 'auto', padding: 8, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 8px)',
+        boxSizing: 'border-box', overflow: 'auto', padding: 8, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
         background: 'var(--theme-popover-bg, var(--theme-bg-secondary))', color: 'var(--theme-text)', boxShadow: 'var(--ui-shadow-float)', fontSize: 12, outline: 'none' }}
       onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }

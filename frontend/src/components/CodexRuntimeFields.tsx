@@ -1,16 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppModalPortal } from './AppModalPortal';
-import { api, type PoeModelInfo } from '../api';
+import { api, type ModelRuntime, type PoeModelInfo } from '../api';
 import { resolveCodexModelOptions } from '../utils/codexModelOptions';
-import { normalizeReasoningEffort } from '../utils/codexReasoning';
+import { isServiceTierId, normalizeReasoningEffort, serviceTierLabel } from '../utils/codexReasoning';
 import { useCodexReasoning } from '../hooks/useCodexReasoning';
 export { CODEX_MODELS } from '../utils/codexModelOptions';
 
-export interface ModelRuntime {
-  model?: string;
-  reasoningEffort?: string;
-}
-
+export type { ModelRuntime } from '../api';
 
 export function isCodexBackend(backend: any): boolean {
   return backend?.type === 'codex-office';
@@ -53,6 +49,7 @@ export function normalizeModelRuntime(raw?: ModelRuntime | null): ModelRuntime {
     : '';
   if (model) runtime.model = model;
   if (normalizeReasoningEffort(effort)) runtime.reasoningEffort = effort;
+  if (isServiceTierId(raw?.serviceTier)) runtime.serviceTier = raw.serviceTier;
   return runtime;
 }
 
@@ -63,18 +60,19 @@ export function resolveModelRuntime(
 ): ModelRuntime {
   const base = normalizeModelRuntime(inherited);
   const own = normalizeModelRuntime(explicit);
+  const envModel = backend?.env?.OPENAI_MODEL || (!isCodexBackend(backend) && backend?.env?.QWEN_MODEL);
   return {
-    model: own.model || base.model || backend?.model
-      || (!isHarnessBackend(backend) && (backend?.env?.OPENAI_MODEL || backend?.env?.QWEN_MODEL)) || undefined,
+    model: own.model || base.model || backend?.model || (!isHarnessBackend(backend) && envModel) || undefined,
     reasoningEffort: isCodexBackend(backend) || isHarnessBackend(backend)
       ? own.reasoningEffort || base.reasoningEffort || undefined
       : undefined,
+    serviceTier: isCodexBackend(backend) ? own.serviceTier || base.serviceTier : undefined,
   };
 }
 
 export function formatRuntimeLabel(backend: any, runtime?: ModelRuntime | null): string {
   const resolved = resolveModelRuntime(backend, runtime);
-  return [resolved.model || 'auto', resolved.reasoningEffort].filter(Boolean).join(' · ');
+  return [resolved.model || 'auto', resolved.reasoningEffort, resolved.serviceTier && serviceTierLabel(resolved.serviceTier)].filter(Boolean).join(' · ');
 }
 
 interface Props {
@@ -86,6 +84,7 @@ interface Props {
   inheritLabel?: string;
   sessionId?: string;
   execKey?: string;
+  showServiceTier?: boolean;
 }
 
 const PoeBotPicker: React.FC<{
@@ -278,6 +277,7 @@ export const BackendRuntimeFields: React.FC<Props> = ({
   inheritLabel = '跟随 Backend / Codex 默认',
   sessionId,
   execKey,
+  showServiceTier = false,
 }) => {
   const listId = `codex-models-${useId().replace(/:/g, '')}`;
   const catalog = useCodexReasoning(backend, sessionId, execKey);
@@ -317,10 +317,17 @@ export const BackendRuntimeFields: React.FC<Props> = ({
   const inheritedResolved = resolveModelRuntime(backend, undefined, inherited);
   const capability = catalog.rows.find(item => item.model === resolved.model);
   const efforts = capability?.supportedReasoningEfforts || [];
+  const tierModel = resolved.model || catalog.resolvedServiceTierModel;
+  const tierCapability = catalog.serviceTierCapabilities.find(item => item.model === tierModel);
+  const tiers = tierCapability?.serviceTiers || [];
+  const selectedTier = tiers.find(tier => tier.id === own.serviceTier);
+  const oldTier = own.serviceTier && !selectedTier;
+  const speedDisabled = !own.serviceTier && !tiers.length;
   const unlistedEffort = own.reasoningEffort && !efforts.some(item => item.reasoningEffort === own.reasoningEffort);
   const patch = (next: Partial<ModelRuntime>) => {
     const normalized = normalizeModelRuntime({ ...own, ...next });
     if (!codex && !harness) delete normalized.reasoningEffort;
+    if (!codex) delete normalized.serviceTier;
     onChange(normalized);
   };
 
@@ -345,7 +352,7 @@ export const BackendRuntimeFields: React.FC<Props> = ({
         ) : (
           <input
             value={own.model || ''}
-            onChange={(e) => patch({ model: e.target.value || undefined })}
+            onChange={(e) => patch({ model: e.target.value || undefined, serviceTier: undefined })}
             aria-label={codex ? 'Codex 模型' : harness ? 'Harness 模型覆盖' : 'Qwen 模型'}
             list={codex || harness ? listId : undefined}
             placeholder={resolved.model ? `继承：${resolved.model}` : '跟随默认'}
@@ -369,6 +376,12 @@ export const BackendRuntimeFields: React.FC<Props> = ({
             {['off', 'low', 'high', 'max'].map(effort => <option key={effort} value={effort}>{effort}</option>)}
           </select>
         </label>
+        {showServiceTier && <label style={fieldStyle}>
+          <span style={labelStyle}>推理速度</span>
+          <select aria-label="推理速度" style={disabledInputStyle} disabled>
+            <option>当前 DSH 不支持调整速度</option>
+          </select>
+        </label>}
         <div role="status" style={{ ...labelStyle, gridColumn: '1 / -1', lineHeight: 1.5 }}>
           档位用于 DeepSeek 官方 Harness 路由。可手填模型，留空继承 Backend 配置。
         </div>
@@ -391,6 +404,24 @@ export const BackendRuntimeFields: React.FC<Props> = ({
             ))}
           </select>
         </label>
+        {showServiceTier && <label style={fieldStyle}>
+          <span style={labelStyle}>推理速度</span>
+          <select aria-label="推理速度" value={own.serviceTier || ''}
+            disabled={speedDisabled}
+            style={speedDisabled ? disabledInputStyle : inputStyle}
+            onChange={e => patch({ serviceTier: e.target.value || undefined })}>
+            <option value="">{catalog.loading ? '正在读取速度选项…'
+              : tiers.length || own.serviceTier ? '跟随 Codex 配置'
+              : tierModel ? '当前节点未提供此模型的速度选项' : '选择模型后查看速度选项'}</option>
+            {oldTier && <option value={own.serviceTier} disabled>{own.serviceTier} · 原配置（未确认支持）</option>}
+            {tiers.map(tier => <option key={tier.id} value={tier.id} title={tier.description}>
+              {serviceTierLabel(tier.id, tier.name)}
+            </option>)}
+          </select>
+          {selectedTier?.description && (
+            <span style={labelStyle}>{selectedTier.description}</span>
+          )}
+        </label>}
         <div role="status" style={{ ...labelStyle, gridColumn: '1 / -1', fontSize: 10, lineHeight: 1.4 }}>
           {catalog.loading ? '正在读取 Codex 档位…' : catalog.error || (capability
             ? efforts.length ? '来源：当前执行节点 Codex。继承时仍由 Codex 配置决定。' : 'Codex 未提供可选档位，使用默认。'
@@ -430,22 +461,25 @@ export const CodexRuntimeFields = BackendRuntimeFields;
 const fieldStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
 const labelStyle: React.CSSProperties = { fontSize: 11, color: 'var(--theme-text-muted)' };
 const inputStyle: React.CSSProperties = {
-  width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 9px', borderRadius: 7,
+  width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 9px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'var(--theme-input-bg)',
   color: 'var(--theme-text)', fontSize: 12, fontFamily: 'inherit', outline: 'none',
+};
+const disabledInputStyle: React.CSSProperties = {
+  ...inputStyle, color: 'var(--theme-text-muted)', opacity: 0.65, cursor: 'not-allowed',
 };
 
 const poePickerMenuStyle: React.CSSProperties = {
   position: 'fixed', zIndex: 10000, boxSizing: 'border-box',
   display: 'flex', flexDirection: 'column', maxHeight: 340, padding: 8,
-  border: '1px solid var(--theme-border)', borderRadius: 9,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
   background: 'var(--theme-popover-bg, var(--theme-bg-secondary))',
   color: 'var(--theme-text)', fontFamily: 'var(--ui-font, inherit)',
   boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
 };
 
 const poeOptionStyle = (active: boolean, selected: boolean): React.CSSProperties => ({
-  display: 'block', width: '100%', padding: '7px 8px', border: 0, borderRadius: 6,
+  display: 'block', width: '100%', padding: '7px 8px', border: 0, borderRadius: 'var(--ui-radius-sm, 2px)',
   textAlign: 'left', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer',
   color: 'var(--theme-text)',
   background: selected

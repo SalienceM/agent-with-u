@@ -35,9 +35,9 @@ export const MetricBar: React.FC<{ state: LoopStateT }> = ({ state }) => {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: 8 }}>
       {[['最佳评分', observed && Number.isFinite(state.bestScore) ? state.bestScore.toFixed(0) : '未评审'], ['最近评分', observed && Number.isFinite(state.latestScore) ? state.latestScore.toFixed(0) : '未评审'],
         ['本轮预算', `${state.roundLoopCount ?? '?'} / ${state.effectiveMaxLoops ?? '?'}`], ['风险系数', Number.isFinite(state.riskCoefficient) ? risk.toFixed(2) : '未知']].map(([label, value]) =>
-        <div key={label} style={{ border: '1px solid var(--theme-border)', borderRadius: 9, background: 'var(--theme-bg-secondary)', padding: '8px 12px' }}>
+        <div key={label} style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', padding: '8px 12px' }}>
           <div style={{ fontSize: 11, color: 'var(--theme-text-muted)' }}>{label}</div><div style={{ fontSize: 20, fontWeight: 700, fontFamily: 'monospace' }}>{value}</div>
-          {label === '风险系数' && <div style={{ height: 3, background: 'var(--theme-border)', borderRadius: 3 }}><div style={{ height: '100%', width: `${Math.min(1, risk) * 100}%`, background: risk >= .7 ? '#f87171' : '#bf8700' }} /></div>}
+          {label === '风险系数' && <div style={{ height: 3, background: 'var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden' }}><div style={{ height: '100%', width: `${Math.min(1, risk) * 100}%`, background: risk >= .7 ? '#f87171' : '#bf8700' }} /></div>}
         </div>)}
     </div>
     <div style={{ marginTop: 5, fontSize: 11, color: 'var(--theme-text-muted)' }}>第 {state.round} 轮诊断 · 评分不是任务验收，预算结束不代表完成。</div>
@@ -49,7 +49,7 @@ export const LoopTimeline: React.FC<{ state: LoopStateT; selected: number | null
   return <nav aria-label="Loop 轮次时间轴" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10, marginBottom: 8 }}>
     {state.loops.map(loop => <button key={loop.seq} onClick={() => onSelect(loop.seq)} aria-pressed={selected === loop.seq}
       className={active === loop.seq ? 'awu-pulse' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left',
-        flexShrink: 0, maxWidth: 240, padding: '10px 12px', borderRadius: 10, cursor: 'pointer', color: 'var(--theme-text)',
+        flexShrink: 0, maxWidth: 240, padding: '10px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', cursor: 'pointer', color: 'var(--theme-text)',
         border: `1px solid ${selected === loop.seq ? 'var(--theme-accent)' : 'var(--theme-border)'}`,
         background: selected === loop.seq ? 'var(--theme-accent-bg)' : 'var(--theme-bg-secondary)' }}>
       <ScoreRing score={loop.analysis && loop.analysis.scoreObserved !== false && !loop.blockerSummary?.status ? loop.analysis.score : null} pending={active === loop.seq} />

@@ -3,7 +3,7 @@ import { repairActive, type RepairEligibility } from '../types/loopContract';
 import type { RepairFeedback } from '../utils/loopContractController';
 
 const buttonStyle: React.CSSProperties = { background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)',
-  border: '1px solid var(--theme-border)', borderRadius: 6, padding: '6px 10px', fontSize: 12, cursor: 'pointer' };
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px', fontSize: 12, cursor: 'pointer' };
 
 export const LoopContractRepair: React.FC<{
   supported: boolean; eligibility?: RepairEligibility; feedback: RepairFeedback; available: boolean; current: boolean;
@@ -14,7 +14,7 @@ export const LoopContractRepair: React.FC<{
   const labels: Record<string, string> = { accepted: '修复请求已接收，尚未完成', running: '正在只读修复任务映射',
     unknown: '修复结果待确认', succeeded: '映射已修复，尚未运行', blocked: '需要用户核对原始依据', failed: '修复失败，原记录已保留',
     cancelled: '修复已停止', stale: '问题已变化，未提交旧结果' };
-  return <section aria-label="任务映射修复" style={{ padding: 12, border: '1px solid var(--theme-border)', borderRadius: 8, marginBottom: 12, fontSize: 12 }}>
+  return <section aria-label="任务映射修复" style={{ padding: 12, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', marginBottom: 12, fontSize: 12 }}>
     <strong>{labels[receipt?.status || ''] || '显式修复任务映射'}</strong>
     <p>仅核对并修复任务映射，不运行项目步骤、不解除真实阻塞、不启用 Auto。</p>
     {receipt?.status && <p role="status">{receipt.reason} · 本次修复调用 {receipt.attemptCount || 0}/2</p>}

@@ -80,5 +80,5 @@ const HtmlPreview: React.FC<Props> = ({ source, rel, root, nodeLabel, hidden, fr
           style={{ width: '100%', flex: 1, minHeight: 0, border: 0, background: '#fff' }} />}
   </div>;
 };
-const buttonStyle: React.CSSProperties = { minHeight: 36, cursor: 'pointer', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 4, color: 'var(--theme-text)', padding: '3px 6px', fontSize: 11 };
+const buttonStyle: React.CSSProperties = { minHeight: 36, cursor: 'pointer', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)', padding: '3px 6px', fontSize: 11 };
 export default HtmlPreview;

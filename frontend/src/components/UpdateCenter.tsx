@@ -691,7 +691,7 @@ export const UpdateCenter: React.FC = () => {
 };
 
 const cardStyle: React.CSSProperties = {
-  marginBottom: 12, padding: 14, border: '1px solid var(--theme-border)', borderRadius: 5,
+  marginBottom: 12, padding: 14, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'color-mix(in srgb, var(--theme-bg-secondary) 74%, transparent)',
 };
 const headingRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 };
@@ -701,7 +701,7 @@ const descriptionStyle: React.CSSProperties = { marginTop: 4, color: 'var(--them
 const feedGridStyle: React.CSSProperties = { display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 12 };
 const fieldStyle: React.CSSProperties = { flex: '1 1 300px', display: 'grid', gap: 5, color: 'var(--theme-text-muted)', fontSize: 10.5 };
 const inputStyle: React.CSSProperties = {
-  minWidth: 0, padding: '7px 9px', boxSizing: 'border-box', borderRadius: 4,
+  minWidth: 0, padding: '7px 9px', boxSizing: 'border-box', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'var(--theme-input-bg)', color: 'var(--theme-text)',
   fontSize: 11, outline: 'none', fontFamily: 'inherit',
 };
@@ -710,7 +710,7 @@ const checkStyle: React.CSSProperties = { display: 'flex', alignItems: 'center',
 const buttonRowStyle: React.CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginTop: 10 };
 const smallButtonStyle: React.CSSProperties = {
   minHeight: 29, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-  padding: '6px 9px', border: '1px solid var(--theme-border)', borderRadius: 4,
+  padding: '6px 9px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 10.5, cursor: 'pointer', fontFamily: 'inherit',
 };
 const activeBusyButtonStyle: React.CSSProperties = {
@@ -724,20 +724,20 @@ const spinnerStyle: React.CSSProperties = {
 const feedbackBadgeStyle: React.CSSProperties = {
   maxWidth: 230, minHeight: 24, display: 'inline-flex', alignItems: 'center', gap: 5,
   boxSizing: 'border-box', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  padding: '4px 8px', border: '1px solid', borderRadius: 999, fontSize: 9.5, fontWeight: 650,
+  padding: '4px 8px', border: '1px solid', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9.5, fontWeight: 650,
 };
 const primaryButtonStyle: React.CSSProperties = {
   ...smallButtonStyle, background: 'var(--theme-accent-bg)', borderColor: 'var(--theme-accent)', color: 'var(--theme-accent)', fontWeight: 650,
 };
 const nodePrimaryButtonStyle: React.CSSProperties = { ...primaryButtonStyle, whiteSpace: 'nowrap' };
-const nodeListStyle: React.CSSProperties = { marginTop: 12, border: '1px solid var(--theme-border)', borderRadius: 4, overflow: 'hidden' };
+const nodeListStyle: React.CSSProperties = { marginTop: 12, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden' };
 const nodeRowStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap',
   padding: '10px 11px', borderBottom: '1px solid var(--theme-border)', background: 'var(--theme-input-bg)',
 };
 const nodeMainStyle: React.CSSProperties = { flex: '1 1 320px', minWidth: 0 };
 const nodeTitleRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' };
-const tagStyle: React.CSSProperties = { padding: '1px 5px', border: '1px solid var(--theme-border)', borderRadius: 999, color: 'var(--theme-text-muted)', fontSize: 8.5 };
+const tagStyle: React.CSSProperties = { padding: '1px 5px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text-muted)', fontSize: 8.5 };
 const metaStyle: React.CSSProperties = { marginTop: 4, color: 'var(--theme-text-muted)', fontSize: 9.5, lineHeight: 1.4, overflowWrap: 'anywhere' };
 const nodeActionsStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' };
 const linkStyle: React.CSSProperties = { color: 'var(--theme-accent)', fontSize: 10, textDecoration: 'none', padding: '5px 2px' };

@@ -28,12 +28,28 @@ async function usageFixture(page: Page, events: UsageEvent[]) {
   let captureEnabled = false;
   let cleared = false;
   let failDetail = false;
+  let rateReads = 0;
+  const rates = {
+    response: { status: 'ok', backendId: 'qa-primary', fetchedAt: new Date().toISOString(), windows: [
+      { kind: 'primary', limitId: 'codex', usedPercent: 24, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 },
+      { kind: 'secondary', limitId: 'codex', usedPercent: 100, windowDurationMins: 10080, resetsAt: null },
+    ] } as Record<string, unknown>,
+    backend: null as Record<string, unknown> | null,
+    hold: false, delayed: [] as Array<() => void>,
+  };
   await page.routeWebSocket(/.*/, socket => {
     sockets.add(socket);
     const server = socket.connectToServer();
     socket.onMessage(message => {
       const frame = JSON.parse(String(message));
-      if (frame.method === 'getSessionTokenUsage') {
+      if (frame.method === 'getBackends' && rates.backend) {
+        socket.send(JSON.stringify({ id: frame.id, result: JSON.stringify([rates.backend]) }));
+      } else if (frame.method === 'codexSessionRateLimits') {
+        rateReads++;
+        const reply = JSON.stringify({ id: frame.id, result: JSON.stringify(rates.response) });
+        if (rates.hold) rates.delayed.push(() => socket.send(reply));
+        else socket.send(reply);
+      } else if (frame.method === 'getSessionTokenUsage') {
         reads++;
         sessionId = frame.params[0];
         socket.send(JSON.stringify({ id: frame.id, result: JSON.stringify({ ...summary(events), captureEnabled }) }));
@@ -58,6 +74,7 @@ async function usageFixture(page: Page, events: UsageEvent[]) {
     });
   });
   return {
+    rates, rateReads: () => rateReads,
     reads: () => reads,
     detailReads: () => detailReads,
     failNextDetail: () => { failDetail = true; },
@@ -69,18 +86,107 @@ async function usageFixture(page: Page, events: UsageEvent[]) {
   };
 }
 
+async function selectUsageSession(page: Page, loop = false, index = 0) {
+  const opener = page.getByRole('button', { name: '打开会话列表', exact: true });
+  await expect(page.locator('.awu-sidebar:visible').or(opener).first()).toBeVisible();
+  if (!await page.locator('.awu-sidebar').isVisible()) await opener.click();
+  await page.locator('.awu-sidebar').getByText(loop ? '首页交付 Loop 1' : /^客户工作会话 \d+$/, { exact: true }).nth(index).click();
+  return page.locator('[data-session-tab-panel]:visible').getByRole('button', { name: /累计.*Token/ });
+}
+
 async function openMonitor(page: Page, loop = false) {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: '返回工作总览', exact: true })).toBeVisible();
-  if (!await page.locator('.awu-sidebar').isVisible()) {
-    await page.getByRole('button', { name: '打开会话列表', exact: true }).click();
-  }
-  await page.locator('.awu-sidebar').getByText(loop ? '首页交付 Loop 1' : /^客户工作会话 \d+$/, { exact: true }).first().click();
-  await page.locator('[data-session-tab-panel]:visible').getByRole('button', { name: /累计.*Token/ }).click();
+  const trigger = await selectUsageSession(page, loop);
+  await trigger.click();
   const dialog = page.getByRole('dialog', { name: '本会话 Token 使用情况' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
+
+test('Codex account windows and session tokens are visible before opening details', async ({ page }, info) => {
+  const fixture = await usageFixture(page, [{ id: 'chat-1', inputTokens: 1000, outputTokens: 300 }]);
+  await page.goto('/');
+  const trigger = await selectUsageSession(page);
+  await expect(trigger).toContainText('5 小时 76%');
+  await expect(trigger).toContainText('7 天 0%');
+  await expect(trigger).toContainText('会话累计 1,300 Token');
+  expect(await trigger.evaluate(node => {
+    const bounds = node.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+  })).toBe(true);
+  await page.screenshot({ path: info.outputPath('codex-usage-strip.png') });
+  const before = fixture.rateReads();
+  fixture.push([{ id: 'chat-2', inputTokens: 1800, outputTokens: 450 }]);
+  await expect(trigger).toContainText('2,250 Token');
+  expect(fixture.rateReads()).toBe(before);
+  await trigger.click();
+  const account = page.getByRole('region', { name: 'Codex 账户额度' });
+  await expect(account).toContainText('剩余 76%');
+  await expect(account).toContainText('重置时间未知');
+  fixture.rates.response = { status: 'error', code: 'forbidden' };
+  await account.getByRole('button', { name: '刷新额度' }).click();
+  await expect(account).toContainText('仅执行节点本机或 Relay 主用户可查看账户额度');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toContainText('暂不可用');
+  await expect(trigger).toContainText('2,250 Token');
+  await expect(trigger).not.toContainText('76%');
+});
+
+test('late Codex quota responses cannot replace the visible session’s quota', async ({ page }) => {
+  const fixture = await usageFixture(page, []);
+  fixture.rates.hold = true;
+  await page.goto('/');
+  await selectUsageSession(page);
+  await expect.poll(() => fixture.rates.delayed.length).toBeGreaterThan(0);
+  fixture.rates.hold = false;
+  fixture.rates.response = { ...fixture.rates.response, windows: [
+    { kind: 'primary', limitId: 'codex', usedPercent: 3, windowDurationMins: 90 },
+  ] };
+  const trigger = await selectUsageSession(page, false, 1);
+  await expect(trigger).toContainText('90 分钟 97%');
+  for (const finish of fixture.rates.delayed) finish();
+  await trigger.click();
+  const account = page.getByRole('region', { name: 'Codex 账户额度' });
+  await expect(account).toContainText('剩余 97%');
+  await expect(account).not.toContainText('76%');
+});
+
+test('Codex login configuration changes discard the preceding account read', async ({ page }) => {
+  const fixture = await usageFixture(page, []);
+  fixture.rates.backend = { id: 'qa-primary', label: 'QA Codex', type: 'codex-office', enabled: true, env: { CODEX_HOME: '/qa/one' } };
+  fixture.rates.hold = true;
+  await page.goto('/');
+  const trigger = await selectUsageSession(page);
+  await expect.poll(() => fixture.rates.delayed.length).toBeGreaterThan(0);
+  fixture.rates.backend.env = { CODEX_HOME: '/qa/two' };
+  fixture.rates.hold = false;
+  fixture.rates.response = { status: 'error', code: 'auth' };
+  await page.evaluate(async () => {
+    const { backendCatalog } = await import('/src/backendCatalog.ts');
+    const { getSessionExecKey } = await import('/src/api.ts');
+    const sid = document.querySelector('[data-session-tab-panel]:not([hidden])')?.getAttribute('data-session-tab-panel');
+    backendCatalog.publish(getSessionExecKey(sid), 'qa-primary');
+  });
+  await expect(trigger).toContainText('暂不可用');
+  for (const finish of fixture.rates.delayed) finish();
+  await trigger.click();
+  const account = page.getByRole('region', { name: 'Codex 账户额度' });
+  await expect(account).toContainText('登录状态');
+  await expect(account).not.toContainText('76%');
+});
+
+test('other backends keep session token details without querying a Codex account', async ({ page }) => {
+  const fixture = await usageFixture(page, [{ id: 'other-1', inputTokens: 300, outputTokens: 45 }]);
+  fixture.rates.backend = { id: 'qa-primary', label: 'QA 其他模型', type: 'openai-compatible', enabled: true };
+  await page.goto('/');
+  await selectUsageSession(page);
+  const pane = page.locator('[data-session-tab-panel]:visible');
+  await pane.getByRole('button', { name: /上下文/ }).click();
+  const dialog = page.getByRole('dialog', { name: '本会话 Token 使用情况' });
+  await expect(dialog.getByLabel('累计输入统计')).toContainText('300');
+  await expect(dialog.getByRole('region', { name: 'Codex 账户额度' })).toHaveCount(0);
+  expect(fixture.rateReads()).toBe(0);
+});
 
 for (const theme of ['dark', 'light']) {
   test(`${theme}: input/output statistics, independently scaled lines and exact call details`, async ({ page }, info) => {

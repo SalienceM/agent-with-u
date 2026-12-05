@@ -109,7 +109,7 @@ export const DetachedTextDocument: React.FC<{
       {preview.isMarkdown && !editing && <button style={{ ...button, borderColor: 'rgba(63,185,80,.38)' }} disabled={!doc && preview.truncated} onClick={() => void exportGeneratedText(
         buildStandaloneMarkdownHtml(preview.name, markdownToHtml(text)), markdownHtmlFilename(preview.name), 'text/html;charset=utf-8',
       ).then(result => setNotice(result.mode === 'cancelled' ? '已取消导出' : 'HTML 已导出。')).catch(error => setNotice(String(error)))}>⇩ HTML 另存为</button>}
-      <div role="group" aria-label="文档显示方式" style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 6, overflow: 'hidden', marginRight: 4 }}>
+      <div role="group" aria-label="文档显示方式" style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', marginRight: 4 }}>
         <button style={{ ...previewSegmentStyle, ...(view === 'preview' ? previewSegmentActiveStyle : {}) }} aria-pressed={view === 'preview'}
           onClick={() => { setView('preview'); setEditing(false); }}>{preview.isHtml ? '🌐 页面' : '👁 预览'}</button>
         <button style={{ ...previewSegmentStyle, ...(view === 'source' ? previewSegmentActiveStyle : {}) }} disabled={loading}

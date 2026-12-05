@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { foldedReviewRows, type ReviewDiff } from '../utils/syncReviewDiff';
 
 const ROW = 24;
-const controlStyle: React.CSSProperties = { minHeight: 32, padding: '4px 8px', border: '1px solid var(--theme-border)', borderRadius: 4,
+const controlStyle: React.CSSProperties = { minHeight: 32, padding: '4px 8px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' };
 export const DirectorySyncDiff: React.FC<{ diff: Extract<ReviewDiff, { status: 'ok' }>; narrow: boolean; localMissing?: boolean; remoteMissing?: boolean }> = ({ diff, narrow, localMissing, remoteMissing }) => {
   const [expanded, setExpanded] = useState<Set<number>>(new Set()), [top, setTop] = useState(0);

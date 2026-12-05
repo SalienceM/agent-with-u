@@ -239,7 +239,7 @@ export const RepoPanel: React.FC<Props> = (props) => {
     <label title="与市场安装节点一致时，才会显示相应 Skill" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '8px 12px', fontSize: 12, flexShrink: 0 }}>
       能力库所在节点
       <select aria-label="能力库所在节点" value={execKey} disabled={busy} onChange={event => setExecKey(event.target.value)}
-        style={{ background: 'var(--theme-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 4, padding: '3px 6px', maxWidth: '100%', minWidth: 0, flex: '0 1 auto' }}>
+        style={{ background: 'var(--theme-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '3px 6px', maxWidth: '100%', minWidth: 0, flex: '0 1 auto' }}>
         {!executors.some(item => item.key === execKey) && <option value={execKey}>{execKey}（离线）</option>}
         {executors.map(item => <option key={item.key} value={item.key}>{skillInstallTargetLabel(item.key, item, isTauri())}{item.connected ? '' : '（离线）'}</option>)}
       </select>
@@ -592,7 +592,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
           {/* 包安装 skill 的锁状态栏 */}
           {(editingSkillItem?.manifest || editingSkillItem?.source) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8,
-              padding: '5px 10px', borderRadius: 6,
+              padding: '5px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
               background: editingLocked ? 'rgba(99,102,241,0.08)' : 'rgba(234,197,95,0.08)',
               border: `1px solid ${editingLocked ? 'rgba(99,102,241,0.2)' : 'rgba(234,197,95,0.25)'}` }}>
               <span style={{ fontSize: 13 }}>{editingLocked ? '🔒' : '🔓'}</span>
@@ -606,7 +606,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
               {editingSkillItem?.hasSecretsSchema && (
                 <button
                   onClick={() => { closeEditor(); openSecretsDialog(editingName); }}
-                  style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 4,
+                  style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)',
                     background: 'rgba(234,197,95,0.12)', border: '1px solid rgba(234,197,95,0.3)',
                     color: 'rgba(234,197,95,0.9)' }}
                 >🔑 凭据</button>
@@ -614,7 +614,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
               {!editingLocked && editingContent !== editingOrigContent && (
                 <button
                   onClick={() => setEditingContent(editingOrigContent)}
-                  style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 4,
+                  style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)',
                     background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)',
                     color: 'rgba(239,68,68,0.8)' }}
                   title="恢复原始内容"
@@ -622,7 +622,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
               )}
               <button
                 onClick={() => setEditingLocked(l => !l)}
-                style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 4,
+                style={{ fontSize: 11, padding: '2px 8px', cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: editingLocked ? 'rgba(99,102,241,0.12)' : 'rgba(255,255,255,0.06)',
                   border: `1px solid ${editingLocked ? 'rgba(99,102,241,0.3)' : 'rgba(255,255,255,0.12)'}`,
                   color: editingLocked ? 'rgba(99,102,241,0.9)' : 'var(--theme-text-muted)' }}
@@ -767,7 +767,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                 if (preset.backendType && matchingBackends.length === 0) return null;
                 return (
                   <div key={preset.id} style={{
-                    padding: '10px 12px', borderRadius: 8,
+                    padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
                     border: '1px solid var(--theme-border)', background: 'var(--theme-bg)',
                     transition: 'all 0.12s',
                   }}
@@ -777,7 +777,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                       <span style={{ fontSize: 18 }}>{preset.icon}</span>
                       <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--theme-text)' }}>{preset.label}</span>
-                      <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}>
+                      <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}>
                         {preset.builtin ? '内置' : '系统增强'}
                       </span>
                     </div>
@@ -793,7 +793,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                             setTimeout(() => { setEditingName(name); setEditingContent(content); }, 0);
                           }}
                           style={{
-                            padding: '4px 10px', fontSize: 11, borderRadius: 5, cursor: 'pointer',
+                            padding: '4px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                             border: '1px solid var(--theme-accent)', background: 'var(--theme-accent-bg)',
                             color: 'var(--theme-accent)', transition: 'all 0.12s',
                           }}
@@ -810,7 +810,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                             setTimeout(() => { setEditingName(name); setEditingContent(content); }, 0);
                           }}
                           style={{
-                            padding: '4px 10px', fontSize: 11, borderRadius: 5, cursor: 'pointer',
+                            padding: '4px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                             border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)',
                             color: 'var(--theme-text)', transition: 'all 0.12s',
                           }}
@@ -825,7 +825,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
               {/* 自定义 Skill */}
               <div
                 style={{
-                  padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
+                  padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                   border: '1px dashed var(--theme-border)', background: 'var(--theme-bg)',
                   transition: 'all 0.12s',
                 }}
@@ -909,7 +909,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
             </p>
             {secretsPresence.length > 0 && (
               <div style={{ fontSize: 11, color: 'rgba(34,197,94,0.8)', marginBottom: 12,
-                background: 'rgba(34,197,94,0.08)', padding: '5px 10px', borderRadius: 6 }}>
+                background: 'rgba(34,197,94,0.08)', padding: '5px 10px', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                 已配置：{secretsPresence.join(', ')}（留空则保留原值）
               </div>
             )}
@@ -925,7 +925,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                     placeholder={field.placeholder || (secretsPresence.includes(field.key) ? '（留空保留原值）' : '')}
                     style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', height: 72,
                       background: 'var(--theme-bg)', border: '1px solid var(--theme-border)',
-                      borderRadius: 6, color: 'var(--theme-text)', fontSize: 13,
+                      borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)', fontSize: 13,
                       fontFamily: 'monospace', resize: 'vertical' }}
                   />
                 ) : (
@@ -937,7 +937,7 @@ const RepoPanelContent: React.FC<Props & { execKey: string; onBusyChange: (busy:
                     autoComplete="off"
                     style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px',
                       background: 'var(--theme-bg)', border: '1px solid var(--theme-border)',
-                      borderRadius: 6, color: 'var(--theme-text)', fontSize: 13 }}
+                      borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)', fontSize: 13 }}
                   />
                 )}
               </div>
@@ -1023,7 +1023,7 @@ const nameInputStyle: React.CSSProperties = {
   fontWeight: 600,
   background: 'var(--theme-input-bg)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)',
   padding: '6px 10px',
   outline: 'none',
@@ -1035,7 +1035,7 @@ const backendSelectStyle: React.CSSProperties = {
   fontSize: 12,
   background: 'var(--theme-input-bg)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)',
   padding: '4px 8px',
   outline: 'none',
@@ -1049,7 +1049,7 @@ const contentTextareaStyle: React.CSSProperties = {
   lineHeight: 1.6,
   background: 'var(--theme-input-bg)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)',
   padding: '10px 12px',
   outline: 'none',
@@ -1059,7 +1059,7 @@ const contentTextareaStyle: React.CSSProperties = {
 
 const saveBtnStyle: React.CSSProperties = {
   padding: '6px 16px',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none',
   background: 'var(--theme-accent)',
   color: '#fff',
@@ -1070,7 +1070,7 @@ const saveBtnStyle: React.CSSProperties = {
 
 const cancelBtnStyle: React.CSSProperties = {
   padding: '6px 16px',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',
   background: 'transparent',
   color: 'var(--theme-text-muted)',
@@ -1081,7 +1081,7 @@ const cancelBtnStyle: React.CSSProperties = {
 const iconBtnStyle: React.CSSProperties = {
   width: 36,
   height: 36,
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg)',
   fontSize: 20,
@@ -1102,7 +1102,7 @@ const iconPickerStyle: React.CSSProperties = {
   padding: 6,
   background: 'var(--theme-bg-secondary)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
   zIndex: 100,
 };
@@ -1110,7 +1110,7 @@ const iconPickerStyle: React.CSSProperties = {
 const iconOptionStyle: React.CSSProperties = {
   width: 30,
   height: 30,
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none',
   fontSize: 16,
   cursor: 'pointer',
@@ -1129,21 +1129,21 @@ const deleteOverlayStyle: React.CSSProperties = {
 const deleteDialogStyle: React.CSSProperties = {
   background: 'var(--theme-bg-secondary, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  borderRadius: 10,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: '20px 24px',
   width: 320,
   boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
 };
 
 const deleteCancelBtnStyle: React.CSSProperties = {
-  padding: '7px 16px', borderRadius: 6,
+  padding: '7px 16px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
   background: 'transparent',
   color: 'var(--theme-text)', fontSize: 13, cursor: 'pointer',
 };
 
 const deleteConfirmBtnStyle: React.CSSProperties = {
-  padding: '7px 16px', borderRadius: 6,
+  padding: '7px 16px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none',
   background: 'var(--theme-error, #cf222e)',
   color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer',

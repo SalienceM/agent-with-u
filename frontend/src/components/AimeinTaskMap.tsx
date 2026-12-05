@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { taskPage, targetRelations, TASK_PAGE_SIZE, type WorldTarget } from '../utils/aimeinWorld';
 
-const action: React.CSSProperties = { border: '1px solid #3a5c52', borderRadius: 5, background: '#17322e', color: '#cbdaca', fontSize: 11, padding: '4px 7px', cursor: 'pointer' };
+const action: React.CSSProperties = { border: '1px solid #3a5c52', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#17322e', color: '#cbdaca', fontSize: 11, padding: '4px 7px', cursor: 'pointer' };
 
 /** 3D、静态视图共享同一定位入口；翻页和查看关系只改变观察状态。 */
 export const AimeinTaskMap: React.FC<{

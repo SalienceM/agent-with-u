@@ -63,7 +63,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
     .msg-content img {
       max-width: 100%;
       height: auto;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       display: block;
       cursor: zoom-in;
       margin: 4px 0;
@@ -87,7 +87,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       margin: 6px 0;
       padding: 10px 12px;
       border: 1px solid var(--theme-border, rgba(128,128,128,0.25));
-      border-radius: 6px;
+      border-radius: var(--ui-radius-sm, 2px);
       background: var(--theme-bg-tertiary, rgba(128,128,128,0.08));
       color: var(--theme-text-muted, #656d76);
       font-size: 12px;
@@ -139,7 +139,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       align-items: center;
       justify-content: center;
       border: 1px solid var(--theme-border, rgba(128,128,128,.24));
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       color: var(--theme-accent, #0969da);
       background: var(--theme-accent-bg, rgba(9,105,218,.10));
       transition: transform .14s ease, border-color .14s ease, background .14s ease;
@@ -162,7 +162,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
     .command-draft-btn {
       display: inline-flex; align-items: center; vertical-align: baseline;
       margin: 2px 0 2px 6px; padding: 3px 7px; min-height: 28px;
-      border: 1px solid var(--theme-border); border-radius: 5px;
+      border: 1px solid var(--theme-border); border-radius: var(--ui-radius-sm, 2px);
       background: var(--theme-accent-bg, rgba(9,105,218,.1));
       color: var(--theme-accent, #0969da); cursor: pointer;
       font: 12px/1.4 system-ui, sans-serif; white-space: nowrap;
@@ -180,7 +180,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       padding: 2px 8px;
       font-size: 11px;
       line-height: 1.6;
-      border-radius: 4px;
+      border-radius: var(--ui-radius-sm, 2px);
       border: 1px solid rgba(128,128,128,0.35);
       background: var(--md-panel, var(--theme-bg-secondary, #161b22));
       color: var(--theme-text, #c9d1d9);
@@ -214,7 +214,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
     }
     .img-lazy-placeholder img {
       max-height: 200px;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       display: none; /* 隐藏真实图片，等加载后再显示 */
     }
     .img-lazy-placeholder.loaded img {
@@ -302,7 +302,7 @@ function tryParseDiffFromInput(tc: ToolCall): DiffData | null {
 const chipPillStyle = (accent: string): React.CSSProperties => ({
   fontSize: 10,
   padding: '1px 7px',
-  borderRadius: 10,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   background: `${accent}1c`,
   color: accent,
   fontWeight: 600,
@@ -346,7 +346,7 @@ const SubagentCard: React.FC<{
       style={{
         marginBottom: 10,
         padding: '10px 12px',
-        borderRadius: 8,
+        borderRadius: 'var(--ui-radius-sm, 2px)',
         // 透明内部,只靠左侧 accent 竖条做视觉锚点,不挡背景图
         background: 'transparent',
         borderLeft: `3px solid ${accent}`,
@@ -421,7 +421,7 @@ const SubagentCard: React.FC<{
                 style={{
                   fontSize: 10,
                   padding: '2px 6px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: `${c}15`,
                   border: `1px solid ${c}40`,
                   color: 'var(--theme-text, #1f2328)',
@@ -457,7 +457,7 @@ const SubagentCard: React.FC<{
         <div style={{
           marginTop: 8,
           padding: '8px 10px',
-          borderRadius: 6,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           background: 'transparent',
           border: `1px solid ${accent}55`,
           lineHeight: 1.5,
@@ -587,7 +587,7 @@ const ToolOutputImage: React.FC<{
       src={resolvedSrc}
       alt={alt || 'generated image'}
       style={{
-        maxWidth: '100%', maxHeight: 480, borderRadius: 8,
+        maxWidth: '100%', maxHeight: 480, borderRadius: 'var(--ui-radius-sm, 2px)',
         cursor: 'zoom-in', border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
         display: 'block',
       }}
@@ -703,7 +703,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
             whiteSpace: 'nowrap',
             fontSize: 10,
             padding: '1px 6px',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             background: `${color}22`,
             color,
           }}
@@ -1115,7 +1115,7 @@ const BubbleActionMenu: React.FC<{
             justifyContent: 'center',
             background: 'var(--theme-bg-tertiary, #fff)',
             border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             cursor: speechStatus === 'loading' ? 'wait' : 'pointer',
             color: speechError
               ? 'var(--theme-error, #f85149)'
@@ -1142,7 +1142,7 @@ const BubbleActionMenu: React.FC<{
           justifyContent: 'center',
           background: 'var(--theme-bg-tertiary, #fff)',
           border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-          borderRadius: 4,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           cursor: 'pointer',
           color: 'var(--theme-text-muted, #656d76)',
           fontSize: 14,
@@ -1162,7 +1162,7 @@ const BubbleActionMenu: React.FC<{
           minWidth: 120,
           background: 'var(--theme-bg-tertiary, #fff)',
           border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-          borderRadius: 6,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
           overflow: 'hidden',
         }}>
@@ -1695,14 +1695,14 @@ function MessageBubbleInner({
               position: 'fixed', left: fileLinkHover.x, top: fileLinkHover.y, zIndex: 10029,
               width: 196, minHeight: 44, padding: '7px 9px', boxSizing: 'border-box',
               display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'none',
-              border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 8,
+              border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 'var(--ui-radius-sm, 2px)',
               background: 'var(--theme-bg-secondary, #fff)', color: 'var(--theme-text, #1f2328)',
               boxShadow: '0 7px 22px rgba(0,0,0,.24)',
             }}
           >
             <span style={{
               width: 28, height: 28, flex: '0 0 28px', display: 'inline-flex',
-              alignItems: 'center', justifyContent: 'center', borderRadius: 7,
+              alignItems: 'center', justifyContent: 'center', borderRadius: 'var(--ui-radius-sm, 2px)',
               color: 'var(--theme-accent, #0969da)',
               background: 'var(--theme-accent-bg, rgba(9,105,218,.12))',
             }} aria-hidden="true">
@@ -1726,7 +1726,7 @@ function MessageBubbleInner({
             onContextMenu={(event) => event.preventDefault()}
             style={{
               position: 'fixed', left: fileLinkMenu.x, top: fileLinkMenu.y, zIndex: 10030,
-              width: 300, padding: 7, borderRadius: 10,
+              width: 300, padding: 7, borderRadius: 'var(--ui-radius-lg, 3px)',
               border: '1px solid var(--theme-border, rgba(0,0,0,.16))',
               background: 'var(--theme-bg-secondary, #fff)',
               color: 'var(--theme-text, #1f2328)',
@@ -1789,7 +1789,7 @@ function MessageBubbleInner({
       {/* ★ 角色标签 */}
       {!isUser && (
         <div style={{
-          width: 26, height: 26, borderRadius: 5, flexShrink: 0,
+          width: 26, height: 26, borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0,
           background: 'var(--theme-accent)',
           border: '1px solid rgba(255,255,255,.32)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1810,7 +1810,7 @@ function MessageBubbleInner({
           maxWidth: '82%',
           minWidth: 60,
           padding: 'var(--ui-message-padding, 11px 14px)',
-          borderRadius: isUser ? '8px 8px 3px 8px' : '8px 8px 8px 3px',
+          borderRadius: isUser ? '3px 3px 1px 3px' : '3px 3px 3px 1px',
           background: isUser ? 'var(--theme-user-bubble-bg, #ddf4ff)' : 'var(--theme-message-bg, #f6f8fa)',
           border: `1px solid ${isUser ? 'var(--theme-user-bubble-border, #0969da44)' : 'var(--theme-border, rgba(0,0,0,0.12))'}`,
           fontSize,
@@ -1840,7 +1840,7 @@ function MessageBubbleInner({
             alignItems: 'center',
             marginBottom: 6,
             padding: '2px 7px',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             fontSize: 10,
             lineHeight: 1.4,
             color: message.deliveryMode === 'steer' ? '#8250df' : '#bc4c00',
@@ -1872,7 +1872,7 @@ function MessageBubbleInner({
                 <button key={i} type="button" aria-label={`预览附件图片 ${i + 1}`} className="img-lazy-placeholder" style={{
                   width: 120, height: 120,
                   padding: 0, background: 'transparent',
-                  borderRadius: 8,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
                   overflow: 'hidden',
                   position: 'relative',
@@ -1915,7 +1915,7 @@ function MessageBubbleInner({
         )}
 
         {!isUser && message.error && (
-          <div role="alert" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6,
+          <div role="alert" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid var(--theme-error, #f85149)', color: 'var(--theme-error, #f85149)',
             whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>
             <strong>本轮错误提示</strong>{'\n'}{message.error}
@@ -1983,7 +1983,7 @@ function MessageBubbleInner({
 
         {message.role === 'assistant' && !message.streaming && !!message.content?.trim() && onReviewAnswer && <button type="button"
           onClick={() => onReviewAnswer(message.id)} title="选择角色，评议这条回答" style={{ marginTop: 10, padding: '5px 9px', font: 'inherit', fontSize: 12,
-            color: 'var(--theme-text-muted)', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 7, cursor: 'pointer' }}>请角色评议</button>}
+            color: 'var(--theme-text-muted)', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer' }}>请角色评议</button>}
         {/* 时间戳 */}
         {isUser && sessionId && <KitDelegationBadge sessionId={sessionId} messageId={message.id} />}
         {isUser && sessionId && <OpinionReferencePreview session={sessionId} content={message.content || ''} />}
@@ -1996,7 +1996,7 @@ function MessageBubbleInner({
       {/* ★ 用户头像 */}
       {isUser && (
         <div title={currentUser?.displayName || '你'} style={{
-          width: 26, height: 26, borderRadius: 5, flexShrink: 0,
+          width: 26, height: 26, borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0,
           overflow: 'hidden',
           background: currentUser?.avatarData
             ? 'var(--theme-bg-tertiary)'
@@ -2081,7 +2081,7 @@ function CopyPathIcon() {
 
 const fileLinkMenuItemStyle: React.CSSProperties = {
   display: 'flex', width: '100%', alignItems: 'center', gap: 10,
-  minHeight: 52, padding: '7px 9px', border: 'none', borderRadius: 7,
+  minHeight: 52, padding: '7px 9px', border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent', color: 'inherit', cursor: 'pointer',
   font: 'inherit', textAlign: 'left', transition: 'background .14s ease',
 };
@@ -2105,7 +2105,7 @@ export const MessageBubble = memo(MessageBubbleInner, bubblePropsEqual);
 // ═══════════════════════════════════════
 const sectionBox: React.CSSProperties = {
   marginBottom: 6,
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   // ★ 不再用实色 bg。用户开了背景图时,sectionBox 是个内嵌容器,实色会把
   //    背景图盖掉变成灰蒙蒙。只靠 border 做区分,内部 code/diff 块如果需要
   //    底色,它们自己有 var(--theme-code-bg)。
@@ -2178,7 +2178,7 @@ const codeBlock: React.CSSProperties = {
   margin: 0,
   padding: '6px 8px',
   background: 'var(--theme-code-bg, #eaeef2)',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text, #1f2328)',
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
@@ -2192,7 +2192,7 @@ const codeBlock: React.CSSProperties = {
 const systemBubbleStyle: React.CSSProperties = {
   maxWidth: '85%',
   padding: '10px 16px',
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary, #f6f8fa)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
   fontSize: 13,

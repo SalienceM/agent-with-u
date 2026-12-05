@@ -74,4 +74,4 @@ export const DocumentDraftRecovery: React.FC<Props> = ({ owner, onClose, onExpor
 };
 
 const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 1300, background: '#0009', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 };
-const panelStyle: React.CSSProperties = { background: 'var(--theme-bg, #1a1a2e)', color: 'var(--theme-text, #eee)', padding: 18, borderRadius: 10, width: 840, maxWidth: '100%', maxHeight: '90vh', overflow: 'auto', fontSize: 13 };
+const panelStyle: React.CSSProperties = { background: 'var(--theme-bg, #1a1a2e)', color: 'var(--theme-text, #eee)', padding: 18, borderRadius: 'var(--ui-radius-lg, 3px)', width: 840, maxWidth: '100%', maxHeight: '90vh', overflow: 'auto', fontSize: 13 };

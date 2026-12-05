@@ -11,7 +11,7 @@ from typing import Any
 
 from ..model_options import normalize_model_options
 from .codex_app_server import CodexAppServerProcess, local_app_server_command
-from .codex_reasoning import normalize_reasoning_effort
+from .codex_reasoning import normalize_reasoning_effort, normalize_service_tier
 
 CATALOG_TIMEOUT = 25
 MAX_PAGES = 20
@@ -123,6 +123,9 @@ async def query_codex_catalog(codex_cli: str, env: dict[str, str],
         stream_limit=1024 * 1024, isolated_process_group=True,
     )
 
+    speed: list[dict[str, Any]] = []
+    default_models: list[str] = []
+
     async def collect() -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
         await conn.start()
         rows: list[dict[str, str]] = []
@@ -138,6 +141,12 @@ async def query_codex_catalog(codex_cli: str, env: dict[str, str],
             page, cursor = parse_catalog_page(value)
             rows.extend(page)
             capabilities.extend(parse_reasoning_capabilities(value))
+            for item in value["data"]:
+                if item.get("isDefault") is True:
+                    default_models.append(item["model"])
+                tier_row = _service_tiers(item)
+                if tier_row:
+                    speed.append(tier_row)
             try:
                 normalize_model_options(rows)
             except ValueError:
@@ -153,7 +162,24 @@ async def query_codex_catalog(codex_cli: str, env: dict[str, str],
 
     try:
         rows, capabilities = await asyncio.wait_for(collect(), CATALOG_TIMEOUT)
+        selected: str | None = None
+        if speed:
+            # 同一执行器、配置和 cwd，只向前端投影模型 ID。配置读取失败仍可使用显式模型。
+            configured = env.get("OPENAI_MODEL")
+            if not configured:
+                try:
+                    params = {"includeLayers": False, **({"cwd": cwd} if cwd else {})}
+                    snapshot = await asyncio.wait_for(conn.request("config/read", params), 3)
+                    if isinstance(snapshot, dict) and isinstance(snapshot.get("config"), dict):
+                        configured = snapshot["config"].get("model")
+                        if configured is None and len(default_models) == 1:
+                            configured = default_models[0]
+                except (CatalogError, RuntimeError, asyncio.TimeoutError):
+                    pass
+            if any(row["model"] == configured for row in speed):
+                selected = configured
         return {"status": "ok", "modelOptions": rows, "reasoningCapabilities": capabilities,
+                "serviceTierCapabilities": speed, "resolvedServiceTierModel": selected,
                 "source": "codex-app-server",
                 "freshness": "unknown", "upstreamUpdatedAt": None,
                 "fetchedAt": datetime.now(timezone.utc).isoformat()}
@@ -200,3 +226,34 @@ def parse_reasoning_capabilities(value: dict[str, Any]) -> list[dict[str, Any]]:
         result.append({"model": item["model"], "supportedReasoningEfforts": efforts,
                        "defaultReasoningEffort": default})
     return result
+
+
+def _service_tiers(item: dict[str, Any]) -> dict[str, Any] | None:
+    """使用原生可提交的目录 ID。旧 additionalSpeedTiers 的显示别名不能直接提交。"""
+    options = item.get("serviceTiers")
+    if not isinstance(options, list) or not options or len(options) > 32:
+        return None
+    seen: set[str] = set()
+    tiers: list[dict[str, str]] = []
+    for row in options:
+        if not isinstance(row, dict):
+            return None
+        tier = normalize_service_tier(row.get("id"))
+        name, description = row.get("name"), row.get("description")
+        if (not tier or tier != row.get("id") or tier in seen
+                or not isinstance(name, str) or not name.strip() or len(name) > 120
+                or not isinstance(description, str) or len(description) > 2000
+                or any(ord(c) < 32 for c in name)
+                or any(ord(c) < 32 and c not in "\r\n\t" for c in description)):
+            return None
+        seen.add(tier)
+        tiers.append({"id": tier, "name": name, "description": description})
+    if not (seen - {"default"}):
+        return None
+    if "default" not in seen:
+        # Codex turn/start 的保留值，显式使用标准速度；省略档位才是继承。
+        tiers.insert(0, {"id": "default", "name": "标准", "description": ""})
+        seen.add("default")
+    default = normalize_service_tier(item.get("defaultServiceTier"))
+    return {"model": item["model"], "isDefault": item.get("isDefault") is True,
+            "serviceTiers": tiers, "defaultServiceTier": default if default in seen else None}

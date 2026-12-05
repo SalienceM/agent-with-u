@@ -26,7 +26,7 @@ from .codex_app_server import (
     local_app_server_command,
 )
 from .loop_execution_environment import ExecutionIdentity, path_identity, EnvironmentPause
-from .codex_reasoning import normalize_reasoning_effort
+from .codex_reasoning import normalize_reasoning_effort, normalize_service_tier
 from .codex_child_panel import Assignment, child_detail
 from .codex_turn_events import (
     NOTIFICATIONS, REQUESTS, CodexProtocolError, RootEventScope, RootTextProjection,
@@ -671,6 +671,7 @@ class CodexOfficeBackend(ModelBackend):
         image_paths: list[str],
         stdin_mode: bool,
         reasoning_effort: str = "",
+        service_tier: str = "",
     ) -> list[str]:
         """Build a Codex CLI command in the same spirit as Claude official.
 
@@ -696,6 +697,10 @@ class CodexOfficeBackend(ModelBackend):
             # extra cmd.exe + npm-shim quoting layer on Windows and arrives as
             # the literal value \"medium\", which the API rejects.
             cmd.extend(["--config", f"model_reasoning_effort={effort}"])
+        tier = normalize_service_tier(service_tier)
+        if tier:
+            # TOML 单引号穿过 Windows npm shim 后仍是字符串，亦适用于数字形态的原生 ID。
+            cmd.extend(["--config", f"service_tier='{tier}'"])
         if approval_mode == "never" and sandbox_mode == "danger-full-access":
             # Older Codex builds expose this compatibility flag prominently
             # for `exec resume`; it is equivalent to no approvals + no sandbox.
@@ -821,6 +826,7 @@ class CodexOfficeBackend(ModelBackend):
         sandbox_enabled: bool,
         model_override: Optional[str],
         reasoning_effort: Optional[str],
+        service_tier: Optional[str] = None,
         remote_host: str = "",
         execution_access: Optional[str] = None,
         execution_identity: Optional[ExecutionIdentity] = None,
@@ -961,6 +967,10 @@ class CodexOfficeBackend(ModelBackend):
                 turn_params["model"] = model
             if effort:
                 turn_params["effort"] = effort
+            tier = normalize_service_tier(service_tier)
+            if tier:
+                # 单轮覆盖，释放接管后原生线程仍按自身配置运行。
+                turn_params["serviceTierForTurn"] = tier
             if self.is_cancelled(session_id):
                 raise asyncio.CancelledError
             model_requested = True
@@ -1283,6 +1293,7 @@ class CodexOfficeBackend(ModelBackend):
         environment_observer=None,
         on_user_interaction=None,
         browser_mcp=None,
+        service_tier: Optional[str] = None,
     ) -> dict:
         if execution_access not in (None, "read-only", "workspace-write"):
             raise ValueError("Unsupported execution access")
@@ -1299,7 +1310,7 @@ class CodexOfficeBackend(ModelBackend):
                 skip_permissions=skip_permissions,
                 on_permission_request=on_permission_request,
                 constraints=constraints, sandbox_enabled=sandbox_enabled,
-                model_override=model_override, reasoning_effort=reasoning_effort,
+                model_override=model_override, reasoning_effort=reasoning_effort, service_tier=service_tier,
                 remote_host=remote_host or "",
                 execution_access=execution_access,
                 execution_identity=execution_identity,
@@ -1427,6 +1438,7 @@ class CodexOfficeBackend(ModelBackend):
                 image_paths=image_paths,
                 stdin_mode=stdin_mode,
                 reasoning_effort=effort,
+                service_tier=service_tier or "",
             )
 
             print(f"[CodexOffice] exec: cwd={cwd!r}, resume={codex_resume_id!r}, "

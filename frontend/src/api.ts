@@ -1,4 +1,5 @@
 import { showPrivateSessions } from './utils/sessionVisibility';
+import { readCodexRateLimits, type CodexRateLimits } from './utils/codexRateLimits';
 /**
  * api.ts: Bridge between React and the Python backend over WebSocket.
  *
@@ -52,6 +53,14 @@ import { HarnessImageSubmissions, type ImageScope, type ImageInput, type ImageDr
 import { SessionFavorites, IndexedFavoriteRepository, favoriteKey, favoriteIdentityTarget, mergeFavoriteRemote, type FavoriteTarget } from './utils/sessionFavorites';
 import { SessionPrivacy, mergePrivacyRemote, type PrivacyRemote } from './utils/sessionPrivacy';
 import { deleteSessionOnTarget, type SessionDeletionResult } from './utils/sessionDeletion';
+
+export interface ModelRuntime {
+  model?: string;
+  reasoningEffort?: string;
+  serviceTier?: string;
+}
+
+type SessionRuntimeUpdate = Omit<ModelRuntime, 'serviceTier'> & { serviceTier?: string | null };
 
 type StreamDeltaCallback = (delta: any) => void;
 type SessionUpdateCallback = (data: any) => void;
@@ -936,6 +945,7 @@ const pendingConn = new Map<string, string>();
 const sessionListCache = new Map<string, any[]>();
 const sessionRoutingCache = new SessionRoutingCache();
 const sessionMetaRequests = new Map<string, Promise<any>>();
+const codexRateLimitRequests = new Map<string, Promise<CodexRateLimits>>();
 let listSessionsInFlight: Promise<any[]> | null = null;
 let relayIdentityEpoch = 0;
 const SESSION_LIST_CACHE_KEY = 'awu.sessionListCache.v1';
@@ -3458,8 +3468,25 @@ export const api = {
     }
   },
 
-  async getSessionTokenUsage(id: string): Promise<any | null> {
-    const result = await call('getSessionTokenUsage', id);
+  async codexSessionRateLimits(id: string, executor: string, backendId: string, scope: string): Promise<CodexRateLimits> {
+    const user = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
+    const current = () => executor && executor === getSessionExecKey(id)
+      && epoch === relayIdentityEpoch && user === getCurrentUserProfile().userId;
+    if (!current()) throw new Error('会话执行节点已变化。');
+    const key = JSON.stringify([epoch, user, executor, id, backendId, scope]);
+    const pending = codexRateLimitRequests.get(key);
+    if (pending) return pending;
+    const read = callOnStrict(executor, 'codexSessionRateLimits', [id], 35_000).then(raw => {
+      if (!current()) throw new Error('会话执行节点已变化。');
+      return readCodexRateLimits(typeof raw === 'string' ? JSON.parse(raw) : raw, backendId);
+    });
+    codexRateLimitRequests.set(key, read);
+    try { return await read; } finally { codexRateLimitRequests.delete(key); }
+  },
+
+  async getSessionTokenUsage(id: string, executor?: string): Promise<any | null> {
+    const result = executor ? await callOnStrict(executor, 'getSessionTokenUsage', [id], 15000)
+      : await call('getSessionTokenUsage', id);
     if (result === null || result === undefined) return null;
     try { return JSON.parse(result); } catch { return null; }
   },
@@ -3599,7 +3626,7 @@ export const api = {
     workingDir: string,
     backendId: string,
     sessionType: 'normal' | 'loop' | 'aimein' = 'normal',
-    runtime: { model?: string; reasoningEffort?: string } = {},
+    runtime: ModelRuntime = {},
     execKey?: string,
     codexRemote: { mode?: 'node'; threadId?: string; title?: string } = {},
     initialPolicy?: unknown,
@@ -4271,8 +4298,8 @@ export const api = {
 
   async updateSessionRuntime(
     sessionId: string,
-    runtime: { model?: string; reasoningEffort?: string },
-  ): Promise<{ status: string; runtime?: { model?: string; reasoningEffort?: string }; agentSessionId?: string; message?: string }> {
+    runtime: SessionRuntimeUpdate,
+  ): Promise<{ status: string; runtime?: SessionRuntimeUpdate; agentSessionId?: string; message?: string }> {
     const result = await call('updateSessionRuntime', sessionId, JSON.stringify(runtime || {}));
     if (result === null || result === undefined) return { status: 'error', message: '无法连接到后端' };
     try { return JSON.parse(result); } catch { return { status: 'error', message: '响应格式错误' }; }
@@ -6074,6 +6101,7 @@ function mockDispatch(method: string, params: any[]): any {
         messages: [], backendId: params[1], autoContinue: true,
         modelOverride: runtime.model,
         reasoningEffort: runtime.reasoningEffort,
+        serviceTier: runtime.serviceTier,
         sessionType: params[2] || 'normal',
       });
     }

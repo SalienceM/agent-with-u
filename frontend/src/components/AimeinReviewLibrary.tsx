@@ -3,10 +3,10 @@ import type { AimeinDocument, AimeinLibraryResult, AimeinMemory, AimeinRecommend
 import type { LoopRecord, LoopStateT } from '../types/loopWorkbench';
 import { BackendRuntimeFields, isRuntimeConfigurableBackend, isPoeBackend } from './CodexRuntimeFields';
 
-export const aimeinButton: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', borderRadius: 7, padding: '8px 12px', fontSize: 12, cursor: 'pointer' };
-export const aimeinInput: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 7, padding: '9px 11px', font: 'inherit', fontSize: 13 };
+export const aimeinButton: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '8px 12px', fontSize: 12, cursor: 'pointer' };
+export const aimeinInput: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '9px 11px', font: 'inherit', fontSize: 13 };
 const small: React.CSSProperties = { fontSize: 12, color: 'var(--theme-text-muted)', lineHeight: 1.8 };
-const block: React.CSSProperties = { padding: 16, borderRadius: 12, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', minWidth: 0, overflowWrap: 'anywhere' };
+const block: React.CSSProperties = { padding: 16, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', minWidth: 0, overflowWrap: 'anywhere' };
 const emptyDocument: AimeinDocument = { name: '', backendId: '', model: '', reasoningEffort: '', domain: '', flavor: '', focus: '' };
 const kinds: Record<string, string> = { preference: '偏好校准', confirmed: '判断得到确认', false_positive: '误报', missed: '漏报', unsuitable: '不适配' };
 

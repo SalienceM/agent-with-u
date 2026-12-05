@@ -39,4 +39,4 @@ export const SkillBindingTree: React.FC<Props> = ({ skills, selected, disabled, 
 };
 const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, padding: '6px 4px', fontSize: 12 };
 const labelStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, overflowWrap: 'anywhere', cursor: 'pointer' };
-const buttonStyle: React.CSSProperties = { padding: '3px 6px', fontSize: 10, flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 4, background: 'var(--theme-bg)', color: 'var(--theme-text)', cursor: 'pointer' };
+const buttonStyle: React.CSSProperties = { padding: '3px 6px', fontSize: 10, flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg)', color: 'var(--theme-text)', cursor: 'pointer' };

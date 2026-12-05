@@ -45,6 +45,7 @@
     "src/utils/skillManual.ts",
     "src/utils/skillGroups.ts",
     "src/utils/tokenUsageTrend.ts",
+    "src/utils/codexRateLimits.ts",
     "src/utils/tokenUsageContext.ts",
     "src/utils/loopRecordDetail.ts",
     "src/utils/loopTaskBlockers.ts",

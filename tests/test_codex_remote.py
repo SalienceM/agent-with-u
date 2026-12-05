@@ -507,6 +507,7 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[0][1]["cwd"], "/srv/project")
         self.assertEqual(requests[0][1]["sandbox"], "workspace-write")
         self.assertNotIn("sandboxPolicy", requests[1][1])
+        self.assertNotIn("serviceTierForTurn", requests[1][1])
         self.assertEqual(requests[1][1]["effort"] if "effort" in requests[1][1] else "", "")
 
     async def test_executor_local_thread_uses_local_app_server(self):
@@ -522,7 +523,7 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
                 messages=[], content="continue", images=None,
                 session_id="s2", message_id="m2", on_delta=deltas.append,
                 agent_session_id="remote-thread-1", working_dir="C:/work",
-                app_server_local=True,
+                app_server_local=True, service_tier="priority", reasoning_effort="high",
             )
 
         self.assertEqual(result["agentSessionId"], "remote-thread-1")
@@ -530,6 +531,10 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(instance.host)
         self.assertIn("app-server", " ".join(instance.launch_command))
         self.assertEqual(instance.requests[0][0], "thread/resume")
+        self.assertNotIn("serviceTier", instance.requests[0][1])
+        self.assertNotIn("serviceTier", instance.requests[1][1])
+        self.assertEqual(instance.requests[1][1]["serviceTierForTurn"], "priority")
+        self.assertEqual(instance.requests[1][1]["effort"], "high")
         self.assertTrue(deltas[-1].usage["baselineRequired"])
         self.assertTrue(deltas[-1].usage["cumulative"])
         self.assertEqual(instance.requests[0][1]["sandbox"], "workspace-write")

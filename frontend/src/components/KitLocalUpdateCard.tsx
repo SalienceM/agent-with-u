@@ -53,7 +53,7 @@ export const KitLocalUpdateCard: React.FC<{
   // 推送可能先于选择 RPC 回包到达；迟到的 accepted 不能覆盖已失败/待确认的权威阶段。
   const visibleNotice = notice?.context === context && (notice.selection
     ? ['needs_selection', 'staging'].includes(phase) : notice.phase === phase) ? notice.text : '';
-  return <section aria-label="本机更新安装计划" style={{ marginTop: 10, padding: 13, borderRadius: 10,
+  return <section aria-label="本机更新安装计划" style={{ marginTop: 10, padding: 13, borderRadius: 'var(--ui-radius-lg, 3px)',
     border: '1px solid var(--theme-border)', background: 'var(--theme-panel-bg, #1b2230)', overflowWrap: 'anywhere' }}>
     <strong>本机更新 · {localBuild && phase === 'staging' ? '复制并校验本地安装包' : phases[phase] || phase}</strong>
     <p>{run.buttonApproval && !run.buttonApproval.invalidated ? '已在运行前确认本次安装与重启。' : '核对目标设备与版本后确认安装。'}</p>

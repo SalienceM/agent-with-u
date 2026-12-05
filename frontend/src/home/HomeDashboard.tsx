@@ -390,7 +390,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-dashboard { --home-muted:color-mix(in srgb, var(--theme-text) 74%, var(--theme-bg)); container-type:inline-size; height:100%; min-width:0; overflow-x:hidden; overflow-y:auto; color:var(--theme-text); background:var(--theme-bg); }
         .home-dashboard * { box-sizing:border-box; }
         .home-sr-only { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
-        .home-skip-link { position:fixed; z-index:10000; top:8px; left:8px; padding:10px 14px; border:2px solid var(--theme-accent); border-radius:8px; color:var(--theme-text); background:var(--theme-bg); transform:translateY(-160%); }
+        .home-skip-link { position:fixed; z-index:10000; top:8px; left:8px; padding:10px 14px; border:2px solid var(--theme-accent); border-radius:var(--ui-radius-sm, 2px); color:var(--theme-text); background:var(--theme-bg); transform:translateY(-160%); }
         .home-skip-link:focus { transform:translateY(0); }
         .home-dashboard button:focus-visible, .home-dashboard a:focus-visible, .home-dashboard input:focus-visible, .home-module-grid:focus-visible {
           outline:3px solid var(--theme-accent); outline-offset:2px;
@@ -402,18 +402,18 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-heading p { margin:0; color:var(--home-muted); font-size:13px; }
         .home-heading .home-eyebrow { color:var(--theme-accent); font-size:10px; font-weight:800; letter-spacing:.18em; }
         .home-sync { display:flex; min-width:0; align-items:center; gap:10px; color:var(--home-muted); font-size:11px; white-space:nowrap; }
-        .home-sync button, .home-banner button { border:1px solid var(--theme-border); background:var(--theme-bg-tertiary); color:var(--theme-text); border-radius:7px; padding:7px 10px; cursor:pointer; }
-        .home-customizer { margin:-8px 0 18px; padding:13px; border:1px solid var(--theme-accent); border-radius:12px; background:var(--theme-bg-secondary); }
+        .home-sync button, .home-banner button { border:1px solid var(--theme-border); background:var(--theme-bg-tertiary); color:var(--theme-text); border-radius:var(--ui-radius-sm, 2px); padding:7px 10px; cursor:pointer; }
+        .home-customizer { margin:-8px 0 18px; padding:13px; border:1px solid var(--theme-accent); border-radius:var(--ui-radius-lg, 3px); background:var(--theme-bg-secondary); }
         .home-customizer-top { display:flex; align-items:center; gap:14px; margin-bottom:11px; }
         .home-customizer-top > div:first-child { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
         .home-customizer-top strong { font-size:12px; }
         .home-customizer-top span { color:var(--home-muted); font-size:10px; }
-        .home-density { display:flex; padding:2px; border-radius:8px; background:var(--theme-bg-tertiary); }
-        .home-density button, .home-reset, .home-customizer-row button { border:0; border-radius:6px; padding:6px 9px; color:var(--home-muted); background:transparent; cursor:pointer; font-size:10px; }
+        .home-density { display:flex; padding:2px; border-radius:var(--ui-radius-sm, 2px); background:var(--theme-bg-tertiary); }
+        .home-density button, .home-reset, .home-customizer-row button { border:0; border-radius:var(--ui-radius-sm, 2px); padding:6px 9px; color:var(--home-muted); background:transparent; cursor:pointer; font-size:10px; }
         .home-density button.active { color:var(--theme-text); background:var(--theme-accent-bg); box-shadow:inset 0 0 0 1px var(--theme-accent); }
         .home-reset { border:1px solid var(--theme-border); color:var(--theme-text); }
         .home-customizer-list { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
-        .home-customizer-row { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; padding:7px 8px; border:1px solid var(--theme-border); border-radius:8px; background:var(--theme-bg-tertiary); }
+        .home-customizer-row { display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; padding:7px 8px; border:1px solid var(--theme-border); border-radius:var(--ui-radius-sm, 2px); background:var(--theme-bg-tertiary); }
         .home-customizer-row label { display:flex; align-items:center; min-width:0; gap:6px; font-size:10px; cursor:pointer; }
         .home-customizer-row label span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--theme-text); }
         .home-customizer-row label small { color:var(--theme-accent); font-size:8px; white-space:nowrap; }
@@ -421,7 +421,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-customizer-row > div { display:flex; flex:0 0 auto; }
         .home-customizer-row button { padding:4px 6px; font-size:12px; }
         .home-customizer-row button:disabled { opacity:.25; cursor:not-allowed; }
-        .home-banner { display:flex; align-items:center; gap:12px; margin-bottom:14px; padding:10px 14px; border:1px solid rgba(210,153,34,.35); background:rgba(210,153,34,.1); border-radius:10px; font-size:12px; }
+        .home-banner { display:flex; align-items:center; gap:12px; margin-bottom:14px; padding:10px 14px; border:1px solid rgba(210,153,34,.35); background:rgba(210,153,34,.1); border-radius:var(--ui-radius-lg, 3px); font-size:12px; }
         .home-banner.error { border-color:rgba(248,81,73,.4); background:rgba(248,81,73,.1); }
         .home-banner span { flex:1; color:var(--home-muted); }
         .home-loading { min-height:260px; display:grid; place-items:center; color:var(--home-muted); }
@@ -429,7 +429,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-module { grid-column:span 6; min-width:0; }
         .home-module-full { grid-column:1 / -1; }
         .home-status { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
-        .home-status-item { min-width:0; display:flex; align-items:center; gap:12px; padding:14px 16px; text-align:left; border:1px solid var(--theme-border); border-radius:12px; color:var(--theme-text); background:var(--theme-bg-secondary); cursor:pointer; }
+        .home-status-item { min-width:0; display:flex; align-items:center; gap:12px; padding:14px 16px; text-align:left; border:1px solid var(--theme-border); border-radius:var(--ui-radius-lg, 3px); color:var(--theme-text); background:var(--theme-bg-secondary); cursor:pointer; }
         .home-status-item:hover, .home-list-row:hover, .home-model:hover { border-color:var(--theme-accent); background:var(--theme-bg-tertiary); }
         .home-status-dot { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
         .home-status-copy { min-width:0; display:grid; grid-template-columns:1fr auto; column-gap:10px; align-items:baseline; width:100%; }
@@ -442,12 +442,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-section-label h2, .home-card-header h2 { margin:0; font-size:12px; letter-spacing:.02em; }
         .home-section-label span { color:var(--home-muted); font-size:10px; }
         .home-action-grid { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px; }
-        .home-action-grid button { display:flex; flex-direction:column; gap:4px; min-height:62px; padding:11px 13px; text-align:left; border:1px solid var(--theme-border); border-radius:10px; color:var(--theme-text); background:var(--theme-bg-secondary); cursor:pointer; }
+        .home-action-grid button { display:flex; flex-direction:column; gap:4px; min-height:62px; padding:11px 13px; text-align:left; border:1px solid var(--theme-border); border-radius:var(--ui-radius-lg, 3px); color:var(--theme-text); background:var(--theme-bg-secondary); cursor:pointer; }
         .home-action-grid button:hover { transform:translateY(-1px); border-color:var(--theme-accent); }
         .home-action-grid button:disabled { opacity:.45; cursor:not-allowed; transform:none; }
         .home-action-grid strong { font-size:12px; }
         .home-action-grid span { color:var(--home-muted); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .home-card { min-width:0; overflow:hidden; border:1px solid var(--theme-border); border-radius:13px; background:var(--theme-bg-secondary); }
+        .home-card { min-width:0; overflow:hidden; border:1px solid var(--theme-border); border-radius:var(--ui-radius-lg, 3px); background:var(--theme-bg-secondary); }
         .home-card-header { min-height:43px; padding:0 15px; border-bottom:1px solid var(--theme-border); }
         .home-list { display:flex; flex-direction:column; }
         .home-list-row { display:flex; align-items:center; gap:10px; width:100%; min-width:0; min-height:50px; padding:9px 13px; border:0; border-bottom:1px solid var(--theme-border); color:var(--theme-text); background:transparent; text-align:left; cursor:pointer; }
@@ -456,20 +456,20 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         .home-row-main strong, .home-row-main small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .home-row-main strong { font-size:12px; font-weight:650; }
         .home-row-main small, .home-row-time { color:var(--home-muted); font-size:10px; }
-        .home-loop-stage { width:42px; padding:4px 5px; border-radius:5px; background:var(--theme-accent-bg); color:var(--theme-accent); text-align:center; font-size:10px; font-weight:700; }
-        .home-state { font-size:9px; border-radius:999px; padding:3px 6px; color:var(--home-muted); background:var(--theme-bg-tertiary); }
+        .home-loop-stage { width:42px; padding:4px 5px; border-radius:var(--ui-radius-sm, 2px); background:var(--theme-accent-bg); color:var(--theme-accent); text-align:center; font-size:10px; font-weight:700; }
+        .home-state { font-size:9px; border-radius:var(--ui-radius-sm, 2px); padding:3px 6px; color:var(--home-muted); background:var(--theme-bg-tertiary); }
         .home-state.running { color:var(--theme-accent); background:var(--theme-accent-bg); }
         .home-state.resumable { color:#d29922; background:rgba(210,153,34,.12); }
         .home-state.output { color:var(--theme-success, #3fb950); background:var(--theme-success-bg, rgba(63,185,80,.1)); }
         .home-score { width:24px; text-align:right; color:var(--home-muted); font-size:11px; font-variant-numeric:tabular-nums; }
-        .home-task-index { width:23px; height:23px; display:grid; place-items:center; border-radius:7px; background:var(--theme-bg-tertiary); color:var(--home-muted); font-size:10px; }
+        .home-task-index { width:23px; height:23px; display:grid; place-items:center; border-radius:var(--ui-radius-sm, 2px); background:var(--theme-bg-tertiary); color:var(--home-muted); font-size:10px; }
         .home-row-arrow { color:var(--theme-accent); }
-        .home-session-mark { width:6px; height:28px; border-radius:4px; background:var(--theme-border); }
+        .home-session-mark { width:6px; height:28px; border-radius:var(--ui-radius-sm, 2px); background:var(--theme-border); }
         .home-session-mark.running { background:var(--theme-accent); }
         .home-session-mark.unread { background:#d29922; }
         .home-side-stack { display:grid; gap:12px; }
         .home-model { display:flex; align-items:center; gap:10px; width:100%; padding:14px; border:0; color:var(--theme-text); background:transparent; text-align:left; cursor:pointer; }
-        .home-model-icon { width:34px; height:34px; display:grid; place-items:center; border-radius:9px; color:var(--theme-accent); background:var(--theme-accent-bg); font-size:10px; font-weight:900; }
+        .home-model-icon { width:34px; height:34px; display:grid; place-items:center; border-radius:var(--ui-radius-lg, 3px); color:var(--theme-accent); background:var(--theme-accent-bg); font-size:10px; font-weight:900; }
         .home-model > span:nth-child(2) { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
         .home-model strong, .home-model small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .home-model strong { font-size:12px; } .home-model small { color:var(--home-muted); font-size:10px; }
@@ -521,7 +521,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           .home-customizer-top { align-items:flex-start; flex-wrap:wrap; }
           .home-customizer-top > div:first-child { flex-basis:100%; }
           .home-customizer-list { grid-template-columns:1fr; }
-          .home-card, .home-status-item, .home-action-grid button { border-radius:10px; }
           .home-list-row, .home-model, .home-status-item, .home-action-grid button { min-height:48px; }
           .home-sync button, .home-banner button, .home-density button, .home-reset, .home-customizer-row button { min-height:44px; }
           .home-customizer-row label { min-height:44px; flex:1; }

@@ -50,7 +50,7 @@ export const SkillMarketExplanation: React.FC<Props> = ({ item, backendId, execK
         ? <h4 key={i} style={{ fontSize: 13, margin: '12px 0 5px' }}>{line.replace(/^#{1,3}\s+/, '')}</h4>
         : <div key={i} style={{ whiteSpace: 'pre-wrap', minHeight: line ? undefined : 7 }}>{line}</div>)}
     </div>}
-    {!busy && <button type="button" onClick={() => setAttempt(value => value + 1)} style={{ alignSelf: 'flex-start', padding: '6px 10px', borderRadius: 6,
+    {!busy && <button type="button" onClick={() => setAttempt(value => value + 1)} style={{ alignSelf: 'flex-start', padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
       border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' }}>
       {failed ? '重试解读' : '重新生成'}
     </button>}

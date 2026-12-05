@@ -217,7 +217,7 @@ export const SpeechToTextControl: React.FC<Props> = ({ sessionId, value, onValue
 
 const rootStyle: React.CSSProperties = { position: 'relative', flexShrink: 0 };
 const buttonStyle: React.CSSProperties = {
-  width: 42, height: 40, borderRadius: 10, border: '1px solid var(--theme-border)',
+  width: 42, height: 40, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', fontSize: 16,
   cursor: 'pointer', display: 'grid', placeItems: 'center',
 };
@@ -227,7 +227,7 @@ const activeButtonStyle: React.CSSProperties = {
 };
 const statusStyle: React.CSSProperties = {
   position: 'absolute', right: 0, bottom: 47, zIndex: 4, width: 250,
-  padding: '7px 9px', border: '1px solid var(--theme-border)', borderRadius: 8,
+  padding: '7px 9px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)', boxShadow: '0 8px 24px rgba(0,0,0,.22)',
   fontSize: 10.5, lineHeight: 1.45,
 };

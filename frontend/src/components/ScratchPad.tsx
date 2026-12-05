@@ -806,7 +806,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
           <div onClick={e => e.stopPropagation()} style={{
             background: '#fffde7',
             border: '1px solid rgba(180,120,20,0.3)',
-            borderRadius: 10, padding: '20px 24px', minWidth: 260,
+            borderRadius: 'var(--ui-radius-lg, 3px)', padding: '20px 24px', minWidth: 260,
             boxShadow: '0 8px 32px rgba(100,60,0,0.2)',
           }}>
             <div style={{ fontSize: 14, fontWeight: 600, color: '#1c1917', marginBottom: 8 }}>确认删除</div>
@@ -816,11 +816,11 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button
                 onClick={() => setDeleteConfirmId(null)}
-                style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid rgba(180,120,20,0.3)', background: 'transparent', color: '#78716c', fontSize: 12, cursor: 'pointer' }}
+                style={{ padding: '6px 14px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(180,120,20,0.3)', background: 'transparent', color: '#78716c', fontSize: 12, cursor: 'pointer' }}
               >取消</button>
               <button
                 onClick={() => { handleDelete(deleteConfirmId); setDeleteConfirmId(null); }}
-                style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#f85149', color: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+                style={{ padding: '6px 14px', borderRadius: 'var(--ui-radius-sm, 2px)', border: 'none', background: '#f85149', color: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
               >删除</button>
             </div>
           </div>
@@ -837,12 +837,12 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
         }}>
           <img src={lightbox} alt="preview" onClick={e => e.stopPropagation()} style={{
             maxWidth: '92vw', maxHeight: '92vh',
-            borderRadius: 8, boxShadow: '0 8px 40px rgba(0,0,0,0.6)', cursor: 'default',
+            borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 8px 40px rgba(0,0,0,0.6)', cursor: 'default',
           }} />
           <button onClick={() => setLightbox(null)} style={{
             position: 'fixed', top: 16, right: 20,
             background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff',
-            fontSize: 22, width: 36, height: 36, borderRadius: '50%',
+            fontSize: 22, width: 36, height: 36, borderRadius: 'var(--ui-radius-sm, 2px)',
             cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>×</button>
         </div>
@@ -868,7 +868,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
               title="切换记录"
               style={{
                 display: 'flex', alignItems: 'center', gap: 4, width: '100%',
-                padding: '3px 7px', borderRadius: 5,
+                padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)',
                 border: `1px solid ${palette.border}`,
                 background: showPicker ? palette.active : 'rgba(255,255,255,0.45)',
                 color: '#78716c', fontSize: 11, cursor: 'pointer',
@@ -886,7 +886,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
               <div style={{
                 position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 3,
                 background: palette.shell, border: `1px solid ${palette.border}`,
-                borderRadius: 7, boxShadow: '0 6px 24px rgba(100,60,0,0.18)',
+                borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 6px 24px rgba(100,60,0,0.18)',
                 zIndex: 200, maxHeight: 280, overflowY: 'auto',
               }}>
                 {visibleEntries.length === 0 ? (
@@ -978,7 +978,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
         <label style={{
           display: 'flex', alignItems: 'center', gap: 5, flex: 1, minWidth: 0,
           background: 'rgba(255,255,255,0.72)', border: `1px solid ${palette.border}`,
-          borderRadius: 6, padding: '4px 7px',
+          borderRadius: 'var(--ui-radius-sm, 2px)', padding: '4px 7px',
         }}>
           <span aria-hidden="true" style={{ fontSize: 11 }}>⌕</span>
           <input
@@ -1115,7 +1115,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
                     {showColors && (
                       <div style={{
                         position: 'absolute', zIndex: 250, right: 0, top: 'calc(100% + 5px)',
-                        display: 'flex', gap: 6, padding: 8, borderRadius: 8,
+                        display: 'flex', gap: 6, padding: 8, borderRadius: 'var(--ui-radius-sm, 2px)',
                         background: '#ffffff', border: `1px solid ${palette.border}`,
                         boxShadow: '0 8px 28px rgba(30,41,59,0.2)',
                       }}>
@@ -1197,7 +1197,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
                       {activeTodoStats.done}/{activeTodoStats.total} 已完成
                     </span>
                     <div style={{
-                      flex: 1, minWidth: 28, height: 4, borderRadius: 4,
+                      flex: 1, minWidth: 28, height: 4, borderRadius: 'var(--ui-radius-sm, 2px)',
                       background: 'rgba(100,116,139,0.16)', overflow: 'hidden',
                     }}>
                       <div style={{
@@ -1318,13 +1318,13 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
                             onClick={() => setLightbox(block.src)}
                             style={{
                               maxWidth: '100%', maxHeight: 400, display: 'block',
-                              borderRadius: 6, border: `1px solid ${palette.border}`,
+                              borderRadius: 'var(--ui-radius-sm, 2px)', border: `1px solid ${palette.border}`,
                               cursor: 'zoom-in',
                             }}
                           />
                           <button onClick={() => removeImageBlock(active.id, block.id)} style={{
                             position: 'absolute', top: 4, right: 4,
-                            width: 20, height: 20, borderRadius: '50%',
+                            width: 20, height: 20, borderRadius: 'var(--ui-radius-sm, 2px)',
                             border: 'none', background: 'rgba(248,81,73,0.85)', color: '#fff',
                             fontSize: 11, cursor: 'pointer', display: 'flex',
                             alignItems: 'center', justifyContent: 'center',
@@ -1357,7 +1357,7 @@ const ScratchPadEditor: React.FC<EditorProps> = ({ mode, onClose }) => {
 const iconBtnStyle: React.CSSProperties = {
   width: 24, height: 24, flexShrink: 0,
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  padding: 0, border: 'none', borderRadius: 4,
+  padding: 0, border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent', color: '#92400e',
   fontSize: 14, cursor: 'pointer', lineHeight: 1,
 };
@@ -1366,13 +1366,13 @@ const windowPinButtonStyle: React.CSSProperties = {
   minHeight: 24,
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   gap: 4, padding: '2px 8px',
-  border: '1px solid', borderRadius: 5,
+  border: '1px solid', borderRadius: 'var(--ui-radius-sm, 2px)',
   fontSize: 10, fontWeight: 650,
   cursor: 'pointer', whiteSpace: 'nowrap',
 };
 
 const metaBtnBase: React.CSSProperties = {
-  minHeight: 26, padding: '2px 7px', borderRadius: 5, border: '1px solid',
+  minHeight: 26, padding: '2px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid',
   fontSize: 11, cursor: 'pointer', background: 'transparent',
 };
 
@@ -1383,7 +1383,7 @@ const squareMetaButton: React.CSSProperties = {
 };
 
 const tinyIconButton: React.CSSProperties = {
-  width: 20, height: 20, padding: 0, border: 0, borderRadius: 4,
+  width: 20, height: 20, padding: 0, border: 0, borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   background: 'transparent', cursor: 'pointer', fontSize: 15, lineHeight: 1,
 };

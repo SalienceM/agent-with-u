@@ -104,9 +104,9 @@ export const CallDetailViewer: React.FC<{ sessionId: string; eventId: string }> 
   </div>;
 };
 
-const buttonStyle: React.CSSProperties = { color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 6, padding: '6px 10px', cursor: 'pointer' };
+const buttonStyle: React.CSSProperties = { color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px', cursor: 'pointer' };
 const boxStyle: React.CSSProperties = { display: 'grid', gap: 10, padding: '12px 0', minWidth: 0, overflowWrap: 'anywhere', fontSize: 12, lineHeight: 1.6 };
-const preStyle: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 360, overflow: 'auto', margin: '8px 0', padding: 10, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 6, fontSize: 12 };
+const preStyle: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 360, overflow: 'auto', margin: '8px 0', padding: 10, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12 };
 const noteStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', lineHeight: 1.6, margin: '6px 0' };
 const attemptStyle: React.CSSProperties = { borderTop: '1px solid var(--theme-border)', paddingTop: 12, minWidth: 0 };
 const headingStyle: React.CSSProperties = { margin: '10px 0 4px', fontSize: 12 };

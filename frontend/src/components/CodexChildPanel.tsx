@@ -28,13 +28,13 @@ function PanelText({ title, text, empty }: { title: string; text?: string; empty
 }
 
 function ActivityList({ items }: { items: ChildActivity[] }) {
-  return <ol style={{ listStyle: 'none', padding: 0, margin: 0, border, borderRadius: 8 }}>
+  return <ol style={{ listStyle: 'none', padding: 0, margin: 0, border, borderRadius: 'var(--ui-radius-sm, 2px)' }}>
     {items.map((row, index) => {
       const heading = <><strong>{childActivityLabel(row.name)}</strong>{row.status && <span style={secondaryStyle}> · {childStatusLabel(row.status)}</span>}
         {row.at != null && <time style={{ ...secondaryStyle, float: 'right', marginLeft: 8 }}>{new Date(row.at).toLocaleTimeString()}</time>}</>;
       return <li key={row.id + ':' + index} style={{ borderTop: index ? border : undefined, padding: '6px 10px', fontSize: 12 }}>
         {row.detail ? <details><summary style={{ cursor: 'pointer' }}>{heading}</summary>
-          <pre style={{ ...textStyle, background: 'var(--theme-code-bg, #f4f6fa)', borderRadius: 6,
+          <pre style={{ ...textStyle, background: 'var(--theme-code-bg, #f4f6fa)', borderRadius: 'var(--ui-radius-sm, 2px)',
             margin: '6px 0 2px', padding: '8px 10px' }}>{row.detail}</pre></details> : heading}
       </li>;
     })}
@@ -186,7 +186,7 @@ export function CodexChildPanel({ session, executor, messageId, rootTurn, select
         flexShrink: 0, maxHeight: '38%', overflowY: 'auto' }}>
         {canCompose && <textarea aria-label="给所选子代理发消息" placeholder="给所选子代理发消息" maxLength={12000}
           className="chat-textarea" rows={2} style={{ ...workflowFieldStyle, display: 'block', margin: '0 0 8px',
-            borderRadius: 12, fontSize: 14, lineHeight: 1.5, resize: 'none' }}
+            borderRadius: 'var(--ui-radius-lg, 3px)', fontSize: 14, lineHeight: 1.5, resize: 'none' }}
           value={drafts[selected] || ''} onChange={e => setDrafts({ ...drafts, [selected]: e.target.value })} />}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
           {canInterrupt && <WorkflowButton tone="quiet" style={{ marginRight: 'auto', color: 'var(--theme-error)' }}

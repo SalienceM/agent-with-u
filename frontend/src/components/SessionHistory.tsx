@@ -43,7 +43,7 @@ export const SessionHistory: React.FC<Props> = ({ sessionId, executor, onOpenSes
       {visible.map(row => <li key={row.id} style={{ paddingLeft: 12, borderLeft: '2px solid var(--theme-border)', marginLeft: 3, paddingBottom: 8 }}>
         <button type="button" aria-current={row.id === sessionId ? 'page' : undefined}
           disabled={!onOpenSession && row.id !== sessionId} onClick={event => { event.stopPropagation(); setOpen(false); if (row.id !== sessionId) onOpenSession?.(row.id); }}
-          style={{ width: '100%', textAlign: 'left', display: 'grid', gap: 3, padding: '8px 10px', borderRadius: 8,
+          style={{ width: '100%', textAlign: 'left', display: 'grid', gap: 3, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid var(--theme-border)', cursor: 'pointer', font: 'inherit', color: 'var(--theme-text)',
             background: row.id === sessionId ? 'var(--theme-accent-bg)' : 'transparent' }}>
           <span style={{ fontSize: 11, color: 'var(--theme-text-muted)' }}>{new Date(row.createdAt * 1000).toLocaleString('zh-CN', { hour12: false })}{row.id === sessionId ? ' · 当前' : ''}</span>
@@ -66,7 +66,7 @@ export const SessionHistory: React.FC<Props> = ({ sessionId, executor, onOpenSes
           ['当前绑定', logs.bindingPath], ['旧绑定目录', logs.archivedBindingsPath], ['AWU 运行日志', logs.backendLogPath],
         ] as [string, string][]).map(([label, value]) => <label key={label} style={{ display: 'block', marginTop: 8 }}>{label}
           <input aria-label={label} readOnly value={value} onFocus={e => e.target.select()}
-            style={{ width: '100%', boxSizing: 'border-box', minWidth: 0, padding: 6, color: 'var(--theme-text)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 5, fontSize: 11 }} />
+            style={{ width: '100%', boxSizing: 'border-box', minWidth: 0, padding: 6, color: 'var(--theme-text)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11 }} />
         </label>)}
         <p style={{ marginBottom: 0 }}>切换到某条历史会话后，可查看它的日志位置。旧绑定用于定位此前清理过的原生日志。</p>
       </div>}

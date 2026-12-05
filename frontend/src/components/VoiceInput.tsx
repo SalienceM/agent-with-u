@@ -329,7 +329,7 @@ const VoiceInput = forwardRef<VoiceInputHandle, VoiceInputProps>(function VoiceI
       )}
 
       {error && (
-        <div style={{ padding: '4px 8px', fontSize: 11, color: '#f85149', background: 'rgba(248,81,73,0.08)', borderRadius: 6 }}>
+        <div style={{ padding: '4px 8px', fontSize: 11, color: '#f85149', background: 'rgba(248,81,73,0.08)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
           {error}
         </div>
       )}
@@ -345,13 +345,13 @@ const panelStyle: React.CSSProperties = {
 
 const recordBarStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 10,
-  padding: '6px 12px', borderRadius: 8,
+  padding: '6px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(248,81,73,0.06)',
   border: '1px solid rgba(248,81,73,0.15)',
 };
 
 const inlineStopBtn: React.CSSProperties = {
-  marginLeft: 'auto', padding: '3px 10px', borderRadius: 6,
+  marginLeft: 'auto', padding: '3px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(248,81,73,0.3)', background: 'rgba(248,81,73,0.1)',
   color: '#f85149', fontSize: 12, cursor: 'pointer', fontWeight: 500,
 };

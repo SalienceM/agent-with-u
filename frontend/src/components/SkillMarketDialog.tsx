@@ -422,7 +422,7 @@ export const SkillMarketDialog: React.FC<Props> = ({ open, onClose, onInstalled,
         </header>
 
         <section className="skill-market-install-target" aria-label="Skill 安装位置" aria-busy={locationLoading} data-expanded={targetExpanded}
-          style={{ padding: '7px 10px', border: '1px solid var(--theme-border)', borderRadius: 7, background: 'var(--theme-bg)', fontSize: 11 }}>
+          style={{ padding: '7px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg)', fontSize: 11 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <label className="skill-market-target-picker" title={targetHint}>
               <strong style={{ flexShrink: 0 }}>安装到</strong>
@@ -760,7 +760,7 @@ export const SkillMarketDialog: React.FC<Props> = ({ open, onClose, onInstalled,
 };
 
 const skeletonLineStyle: React.CSSProperties = {
-  height: 10, borderRadius: 4, background: 'var(--theme-border)', opacity: .65,
+  height: 10, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-border)', opacity: .65,
 };
 const MarketSkeletonLines: React.FC = () => <div aria-hidden="true" style={{ display: 'grid', gap: 9, padding: '9px 0' }}>
   {[.6, .95, .8].map(width => <div key={width} style={{ ...skeletonLineStyle, width: `${width * 100}%` }} />)}
@@ -774,7 +774,7 @@ const overlayStyle: React.CSSProperties = {
 const dialogStyle: React.CSSProperties = {
   width: 'min(1280px, calc(100vw - 36px))', height: 'calc(100dvh - 36px)', boxSizing: 'border-box',
   maxHeight: 'calc(100dvh - 36px)', display: 'flex', flexDirection: 'column', gap: 6,
-  padding: 'var(--ui-space-md, 14px)', borderRadius: 12, border: '1px solid var(--theme-border)',
+  padding: 'var(--ui-space-md, 14px)', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg-secondary)', boxShadow: '0 20px 70px rgba(0,0,0,.42)',
 };
 const headerStyle: React.CSSProperties = {
@@ -782,21 +782,21 @@ const headerStyle: React.CSSProperties = {
 };
 const sourceAreaStyle: React.CSSProperties = {
   display: 'flex', flexShrink: 0, flexDirection: 'column', gap: 7, padding: 5,
-  border: '1px solid var(--theme-border)', borderRadius: 9, background: 'var(--theme-bg)',
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg)',
 };
 const sourceProblemStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 8px',
-  borderRadius: 7, border: '1px solid rgba(214,168,75,.28)',
+  borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(214,168,75,.28)',
   background: 'rgba(214,168,75,.07)', fontSize: 10, lineHeight: 1.5,
   overflowWrap: 'anywhere',
 };
 const standardBadgeStyle: React.CSSProperties = {
-  fontSize: 10, padding: '2px 6px', borderRadius: 5,
+  fontSize: 10, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-accent)', background: 'var(--theme-accent-bg)',
 };
 const sourceChipStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 3, position: 'relative',
-  padding: '3px 7px', borderRadius: 999, border: '1px solid var(--theme-border)',
+  padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   fontSize: 10, color: 'var(--theme-text-muted)', background: 'var(--theme-bg-secondary)',
 };
 const sourceRemoveStyle: React.CSSProperties = {
@@ -805,20 +805,20 @@ const sourceRemoveStyle: React.CSSProperties = {
 };
 const inputStyle: React.CSSProperties = {
   minWidth: 0, boxSizing: 'border-box', border: '1px solid var(--theme-border)',
-  borderRadius: 7, background: 'var(--theme-input-bg, var(--theme-bg))',
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg, var(--theme-bg))',
   color: 'var(--theme-text)', padding: '7px 9px', fontSize: 12, outline: 'none',
 };
 const secondaryButtonStyle: React.CSSProperties = {
-  border: '1px solid var(--theme-border)', borderRadius: 7,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg)', color: 'var(--theme-text)', padding: '6px 9px',
   fontSize: 11, cursor: 'pointer', whiteSpace: 'nowrap',
 };
 const primaryButtonStyle: React.CSSProperties = {
-  border: 0, borderRadius: 7, background: 'var(--theme-accent)', color: '#fff',
+  border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent)', color: '#fff',
   padding: '8px 13px', fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
 };
 const closeButtonStyle: React.CSSProperties = {
-  width: 30, height: 30, borderRadius: 7, border: '1px solid var(--theme-border)',
+  width: 30, height: 30, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   background: 'transparent', color: 'var(--theme-text-muted)', fontSize: 20, cursor: 'pointer',
 };
 const listPaneStyle: React.CSSProperties = {
@@ -829,39 +829,39 @@ const listStyle: React.CSSProperties = {
 };
 const itemStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 3, width: '100%', padding: '6px 8px',
-  borderRadius: 8, border: '1px solid var(--theme-border)', background: 'var(--theme-bg)',
+  borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg)',
   cursor: 'pointer', color: 'inherit', textAlign: 'left', transition: 'border-color .12s',
 };
 const selectedItemStyle: React.CSSProperties = {
   borderColor: 'var(--theme-accent)', background: 'var(--theme-accent-bg)',
 };
 const officialBadgeStyle: React.CSSProperties = {
-  padding: '1px 5px', borderRadius: 4, fontSize: 9, color: '#4fb477', background: 'rgba(79,180,119,.12)',
+  padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9, color: '#4fb477', background: 'rgba(79,180,119,.12)',
 };
 const updateBadgeStyle: React.CSSProperties = {
-  padding: '1px 5px', borderRadius: 4, fontSize: 9, color: '#d6a84b', background: 'rgba(214,168,75,.12)',
+  padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9, color: '#d6a84b', background: 'rgba(214,168,75,.12)',
 };
 const installedBadgeStyle: React.CSSProperties = {
-  padding: '1px 5px', borderRadius: 4, fontSize: 9, color: 'var(--theme-text-muted)', background: 'rgba(127,127,127,.12)',
+  padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 9, color: 'var(--theme-text-muted)', background: 'rgba(127,127,127,.12)',
 };
 const detailPaneStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0, minHeight: 0,
-  padding: 11, borderRadius: 9, border: '1px solid var(--theme-border)', background: 'var(--theme-bg)', overflow: 'auto', boxSizing: 'border-box',
+  padding: 11, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg)', overflow: 'auto', boxSizing: 'border-box',
 };
 const riskBadgeStyle: React.CSSProperties = {
-  padding: '3px 7px', borderRadius: 6, fontSize: 10, whiteSpace: 'nowrap',
+  padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, whiteSpace: 'nowrap',
 };
 const metaGridStyle: React.CSSProperties = {
   display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '4px 12px',
   fontSize: 10, color: 'var(--theme-text-muted)', marginBottom: 7,
 };
 const warningBoxStyle: React.CSSProperties = {
-  padding: '6px 8px', borderRadius: 6, fontSize: 10, lineHeight: 1.45,
+  padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, lineHeight: 1.45,
   color: '#d6a84b', background: 'rgba(214,168,75,.1)', marginBottom: 5,
 };
 const auditBoxStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0,
-  padding: 8, borderRadius: 7, border: '1px solid var(--theme-border)', overflow: 'hidden',
+  padding: 8, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', overflow: 'hidden',
 };
 const auditTitleStyle: React.CSSProperties = {
   display: 'block', fontSize: 10, color: 'var(--theme-text)', marginBottom: 5,
@@ -870,7 +870,7 @@ const scrollTextStyle: React.CSSProperties = {
   minHeight: 0, overflow: 'auto', font: '10px/1.55 monospace', color: 'var(--theme-text-muted)', overflowWrap: 'anywhere',
 };
 const previewStyle: React.CSSProperties = {
-  flex: 1, minHeight: 100, margin: 0, padding: 7, borderRadius: 6,
+  flex: 1, minHeight: 100, margin: 0, padding: 7, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)',
   font: '10px/1.5 monospace', whiteSpace: 'pre-wrap', overflow: 'auto', overflowWrap: 'anywhere',
 };

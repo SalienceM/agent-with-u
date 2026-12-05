@@ -113,7 +113,7 @@ export const StructuredFilePreview: React.FC<Props> = ({ preview, onReveal }) =>
         )}
 
         {preview.kind === 'drawio' && (drawioUrl ? (
-          <div style={{ minWidth: '100%', minHeight: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflow: 'auto', background: '#e5e7eb', borderRadius: 8 }}>
+          <div style={{ minWidth: '100%', minHeight: '100%', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', overflow: 'auto', background: '#e5e7eb', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
             <img src={drawioUrl} alt={preview.pages?.[safeActive]?.name || 'Draw.io'} style={{ maxWidth: '100%', padding: 8, boxSizing: 'border-box' }} />
           </div>
         ) : <Empty text="图表中没有可渲染的页面" />)}
@@ -134,16 +134,16 @@ function wordParagraphStyle(style: string): React.CSSProperties {
   return { margin: '8px 0', lineHeight: 1.75, whiteSpace: 'pre-wrap' };
 }
 
-const actionStyle: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', borderRadius: 7, padding: '7px 12px', cursor: 'pointer' };
+const actionStyle: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 12px', cursor: 'pointer' };
 const tabBarStyle: React.CSSProperties = { display: 'flex', gap: 3, overflowX: 'auto', padding: '7px 10px', borderBottom: '1px solid var(--theme-border)', flexShrink: 0 };
-const tabStyle: React.CSSProperties = { border: 'none', borderRadius: 5, padding: '5px 10px', whiteSpace: 'nowrap', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 11 };
+const tabStyle: React.CSSProperties = { border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '5px 10px', whiteSpace: 'nowrap', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 11 };
 const activeTabStyle: React.CSSProperties = { background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', fontWeight: 700 };
 const paperStyle: React.CSSProperties = { maxWidth: 850, minWidth: 0, minHeight: 600, margin: '0 auto', padding: '24px clamp(12px, 5%, 48px)', overflowWrap: 'anywhere', color: '#202124', background: '#fff', boxShadow: '0 3px 18px rgba(0,0,0,.22)', fontFamily: 'system-ui, sans-serif' };
 const tableStyle: React.CSSProperties = { borderCollapse: 'collapse', fontSize: 12 };
 const cellStyle: React.CSSProperties = { border: '1px solid #cbd5e1', padding: '6px 8px', verticalAlign: 'top', whiteSpace: 'pre-wrap' };
 const mediaGridStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 };
-const mediaImageStyle: React.CSSProperties = { maxWidth: 'min(100%, 280px)', maxHeight: 190, objectFit: 'contain', border: '1px solid rgba(0,0,0,.16)', borderRadius: 4, background: '#fff' };
-const slideStyle: React.CSSProperties = { position: 'relative', minWidth: 0, aspectRatio: '16 / 9', overflow: 'auto', overflowWrap: 'anywhere', padding: '20px clamp(12px, 5%, 34px)', background: '#fff', color: '#1f2937', borderRadius: 7, boxShadow: '0 3px 14px rgba(0,0,0,.24)' };
+const mediaImageStyle: React.CSSProperties = { maxWidth: 'min(100%, 280px)', maxHeight: 190, objectFit: 'contain', border: '1px solid rgba(0,0,0,.16)', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#fff' };
+const slideStyle: React.CSSProperties = { position: 'relative', minWidth: 0, aspectRatio: '16 / 9', overflow: 'auto', overflowWrap: 'anywhere', padding: '20px clamp(12px, 5%, 34px)', background: '#fff', color: '#1f2937', borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 3px 14px rgba(0,0,0,.24)' };
 const slideNumberStyle: React.CSSProperties = { position: 'absolute', right: 10, bottom: 7, color: '#94a3b8', fontSize: 10 };
 
 export default StructuredFilePreview;

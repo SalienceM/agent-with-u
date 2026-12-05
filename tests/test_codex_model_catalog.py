@@ -94,6 +94,55 @@ class QueryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("secret", str(caught.exception))
             conn.close.assert_awaited_once()
 
+    async def test_service_tiers_use_api_ids_and_resolve_the_configured_model(self):
+        tier = {"id": "priority", "name": "Fast", "description": "2x speed, increased usage"}
+        p1 = page("native-a", cursor="next")
+        p1["data"][0].update(serviceTiers=[tier], additionalSpeedTiers=["fast"])
+        p2 = page("native-b", "old", "none")
+        p2["data"][0].update(isDefault=False, serviceTiers=[tier], defaultServiceTier="priority")
+        p2["data"][1].update(isDefault=False, additionalSpeedTiers=["fast"])
+        p2["data"][2].update(isDefault=False, serviceTiers=[])
+        for config, expected in [({"model": "native-b"}, "native-b"), ({"model": None}, "native-a"),
+                                 ({"model": "unknown-model"}, None)]:
+            conn = self.fake([p1, p2, {"config": {**config, "ignoredField": "fixture-private"}}])
+            with patch.object(catalog, "CatalogProcess", return_value=conn):
+                result = await catalog.query_codex_catalog("codex", {}, [], "fixture-cwd")
+            self.assertNotIn("fixture-private", str(result))
+            self.assertEqual(result["resolvedServiceTierModel"], expected)
+            self.assertEqual([r["model"] for r in result["serviceTierCapabilities"]], ["native-a", "native-b"])
+            self.assertEqual(result["serviceTierCapabilities"][1]["defaultServiceTier"], "priority")
+            self.assertEqual(result["serviceTierCapabilities"][0]["serviceTiers"], [
+                {"id": "default", "name": "标准", "description": ""}, tier])
+            self.assertEqual(conn.request.call_args.args, ("config/read", {"includeLayers": False, "cwd": "fixture-cwd"}))
+
+    async def test_runtime_environment_model_precedes_native_default(self):
+        value = page("a", "b")
+        value["data"][1].update(isDefault=False,
+                               serviceTiers=[{"id": "priority", "name": "Fast", "description": ""}],
+                               defaultServiceTier="unknown")
+        for model, expected in [("b", "b"), ("private-env-model", None)]:
+            conn = self.fake([value])
+            with patch.object(catalog, "CatalogProcess", return_value=conn):
+                result = await catalog.query_codex_catalog("codex", {"OPENAI_MODEL": model}, [])
+            self.assertEqual(result["resolvedServiceTierModel"], expected)
+            self.assertIsNone(result["serviceTierCapabilities"][0]["defaultServiceTier"])
+            self.assertNotIn("private-env-model", str(result))
+            conn.request.assert_awaited_once()
+
+    async def test_bad_or_absent_speed_metadata_preserves_other_model_capabilities(self):
+        p = page("ok", "old", "bad-tier", "duplicate")
+        tier = {"id": "priority", "name": "Fast", "description": "test"}
+        p["data"][0].update(serviceTiers=[tier])
+        p["data"][1].update(additionalSpeedTiers=["fast"])
+        p["data"][2].update(serviceTiers=[{**tier, "id": "priority;unsafe"}])
+        p["data"][3].update(serviceTiers=[tier, tier])
+        conn = self.fake([p, catalog.CatalogError("unsupported", "fixture")])
+        with patch.object(catalog, "CatalogProcess", return_value=conn):
+            result = await catalog.query_codex_catalog("codex", {}, [])
+        self.assertEqual(len(result["modelOptions"]), 4)
+        self.assertEqual([r["model"] for r in result["serviceTierCapabilities"]], ["ok"])
+        self.assertIsNone(result["resolvedServiceTierModel"])
+
     async def test_complete_or_fail_and_cleanup(self):
         cases = [([page()], "empty"), ([page("a", cursor="n"), page("a")], "invalid"),
                  ([page("a", cursor="n"), page("b", cursor="n")], "incomplete"),

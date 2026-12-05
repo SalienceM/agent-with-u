@@ -61,7 +61,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
               错误详情（点击展开）
             </summary>
             <div style={{
-              background: 'rgba(0,0,0,0.3)', borderRadius: 8, padding: 12,
+              background: 'rgba(0,0,0,0.3)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12,
               fontSize: 12, fontFamily: 'monospace', color: '#ccc',
               maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
             }}>
@@ -82,7 +82,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <button
               onClick={this.handleReload}
               style={{
-                padding: '8px 20px', borderRadius: 6, border: 'none', cursor: 'pointer',
+                padding: '8px 20px', borderRadius: 'var(--ui-radius-sm, 2px)', border: 'none', cursor: 'pointer',
                 background: '#818cf8', color: '#fff', fontSize: 13, fontWeight: 500,
               }}
             >
@@ -91,7 +91,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <button
               onClick={this.handleReset}
               style={{
-                padding: '8px 20px', borderRadius: 6, cursor: 'pointer',
+                padding: '8px 20px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                 background: 'rgba(255,255,255,0.1)', color: '#ccc', fontSize: 13,
                 border: '1px solid rgba(255,255,255,0.2)',
               }}

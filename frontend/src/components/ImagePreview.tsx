@@ -59,12 +59,12 @@ export const ImagePreview: React.FC<Props> = ({ images, onRemove }) => {
 };
 
 const thumbStyle: React.CSSProperties = {
-  position: 'relative', width: 80, height: 80, borderRadius: 8,
+  position: 'relative', width: 80, height: 80, borderRadius: 'var(--ui-radius-sm, 2px)',
   overflow: 'hidden', border: '1px solid rgba(255,255,255,0.15)', flexShrink: 0,
 };
 const removeBtnStyle: React.CSSProperties = {
   position: 'absolute', top: 2, right: 2, width: 20, height: 20,
-  borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.6)',
+  borderRadius: 'var(--ui-radius-sm, 2px)', border: 'none', background: 'rgba(0,0,0,0.6)',
   color: '#fff', fontSize: 14, cursor: 'pointer', display: 'flex',
   alignItems: 'center', justifyContent: 'center', padding: 0,
   zIndex: 1,
@@ -72,6 +72,6 @@ const removeBtnStyle: React.CSSProperties = {
 const labelStyle: React.CSSProperties = {
   pointerEvents: 'none',
   position: 'absolute', bottom: 2, left: 2, fontSize: 10, color: '#fff',
-  background: 'rgba(0,0,0,0.5)', padding: '1px 4px', borderRadius: 4,
+  background: 'rgba(0,0,0,0.5)', padding: '1px 4px', borderRadius: 'var(--ui-radius-sm, 2px)',
   zIndex: 1,
 };

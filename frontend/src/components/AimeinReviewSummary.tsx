@@ -18,7 +18,7 @@ export const AimeinReviewSummary: React.FC<{ summary?: AimeinSummary; detail?: A
       <div style={{ marginTop: 10 }}><b>下一步</b><div style={{ whiteSpace: 'pre-wrap', color: '#bbd1bd' }}>{view.next}</div></div>
     </div>
   </>;
-  return <section data-testid="aimein-review-overview" aria-label="评审整体意见" style={{ border: '1px solid #4b6958', borderRadius: 9, background: '#17312a', padding: compact ? '9px 12px' : 14, color: '#d7e6cc', marginBottom: compact ? 0 : 12, overflowWrap: 'anywhere' }}>
+  return <section data-testid="aimein-review-overview" aria-label="评审整体意见" style={{ border: '1px solid #4b6958', borderRadius: 'var(--ui-radius-lg, 3px)', background: '#17312a', padding: compact ? '9px 12px' : 14, color: '#d7e6cc', marginBottom: compact ? 0 : 12, overflowWrap: 'anywhere' }}>
     {compact ? <details><summary style={{ cursor: 'pointer', fontSize: 12 }}>整体意见 · {view.title}</summary><div style={{ maxHeight: 200, overflow: 'auto' }}>{content}</div></details> : <><div style={{ fontSize: 14, fontWeight: 700 }}>整体意见 <span style={{ fontSize: 10, fontWeight: 400, color: '#8fab99' }}>· 汇总 {view.expected || "待确认"} 位评委报告</span></div>{content}</>}
   </section>;
 };

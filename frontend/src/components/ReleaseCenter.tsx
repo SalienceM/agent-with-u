@@ -744,7 +744,7 @@ export const ReleaseCenter: React.FC<Props> = ({ onClose, initialExecKey = '' })
               </div>
 
               <div style={{
-                marginBottom: 14, padding: 12, border: '1px solid var(--theme-border)', borderRadius: 6,
+                marginBottom: 14, padding: 12, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
                 background: 'var(--theme-input-bg)',
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -1037,7 +1037,7 @@ const overlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   width: 'min(1220px, calc(100vw - 20px))', height: 'min(860px, calc(100dvh - 20px))',
   minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden',
-  background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 8,
+  background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   boxShadow: '0 24px 80px rgba(0,0,0,.45)',
 };
 const headerStyle: React.CSSProperties = {
@@ -1051,7 +1051,7 @@ const executorPickerStyle: React.CSSProperties = {
 };
 const headerSelectStyle: React.CSSProperties = {
   ...({} as React.CSSProperties), minWidth: 140, maxWidth: 230, height: 30, padding: '0 8px',
-  border: '1px solid var(--theme-border)', borderRadius: 4,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 10,
 };
 const executionNoticeStyle: React.CSSProperties = {
@@ -1077,30 +1077,30 @@ const contentStyle: React.CSSProperties = {
   overscrollBehavior: 'contain',
 };
 const noticeStyle: React.CSSProperties = {
-  margin: '8px 12px 0', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 4,
+  margin: '8px 12px 0', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', color: 'var(--theme-text-muted)', fontSize: 10, lineHeight: 1.45,
 };
 const jobBannerStyle: React.CSSProperties = {
   margin: '8px 12px 0', padding: '9px 10px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-  border: '1px solid rgba(210,153,34,.38)', borderRadius: 5, background: 'rgba(210,153,34,.08)',
+  border: '1px solid rgba(210,153,34,.38)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(210,153,34,.08)',
 };
 const progressTrackStyle: React.CSSProperties = {
-  height: 4, marginTop: 6, overflow: 'hidden', borderRadius: 4, background: 'var(--theme-bg-tertiary)',
+  height: 4, marginTop: 6, overflow: 'hidden', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)',
 };
 const progressFillStyle: React.CSSProperties = { height: '100%', background: '#d29922', transition: 'width .25s ease' };
 const candidateRailStyle: React.CSSProperties = {
-  minWidth: 0, padding: 9, border: '1px solid var(--theme-border)', borderRadius: 6,
+  minWidth: 0, padding: 9, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)',
 };
 const railHeaderStyle: React.CSSProperties = {
   marginBottom: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
 };
 const candidateButtonStyle: React.CSSProperties = {
-  width: '100%', padding: 9, border: '1px solid var(--theme-border)', borderRadius: 4,
+  width: '100%', padding: 9, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
 };
 const detailCardStyle: React.CSSProperties = {
-  minWidth: 0, padding: 13, border: '1px solid var(--theme-border)', borderRadius: 6,
+  minWidth: 0, padding: 13, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)', boxSizing: 'border-box',
 };
 const detailHeaderStyle: React.CSSProperties = {
@@ -1112,11 +1112,11 @@ const sectionHeaderStyle: React.CSSProperties = {
   color: 'var(--theme-text)', fontSize: 11,
 };
 const artifactRowStyle: React.CSSProperties = {
-  padding: 9, border: '1px solid var(--theme-border)', borderRadius: 4, background: 'var(--theme-input-bg)',
+  padding: 9, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)',
 };
 const planCardStyle: React.CSSProperties = {
   marginTop: 12, padding: 12, border: '1px solid color-mix(in srgb, var(--theme-accent) 38%, var(--theme-border))',
-  borderRadius: 5, background: 'color-mix(in srgb, var(--theme-accent-bg) 35%, var(--theme-input-bg))',
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: 'color-mix(in srgb, var(--theme-accent-bg) 35%, var(--theme-input-bg))',
 };
 const compareGridStyle: React.CSSProperties = {
   marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 6,
@@ -1129,7 +1129,7 @@ const fieldStyle: React.CSSProperties = {
 };
 const inputStyle: React.CSSProperties = {
   width: '100%', minWidth: 0, padding: '7px 8px', boxSizing: 'border-box', border: '1px solid var(--theme-border)',
-  borderRadius: 4, outline: 'none', background: 'var(--theme-input-bg)', color: 'var(--theme-text)',
+  borderRadius: 'var(--ui-radius-sm, 2px)', outline: 'none', background: 'var(--theme-input-bg)', color: 'var(--theme-text)',
   fontFamily: 'inherit', fontSize: 11,
 };
 const miniInputStyle: React.CSSProperties = {
@@ -1137,7 +1137,7 @@ const miniInputStyle: React.CSSProperties = {
   background: 'var(--theme-bg)', color: 'var(--theme-text)', fontFamily: 'inherit', fontSize: 9,
 };
 const buttonStyle: React.CSSProperties = {
-  minHeight: 28, padding: '5px 9px', border: '1px solid var(--theme-border)', borderRadius: 4,
+  minHeight: 28, padding: '5px 9px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontFamily: 'inherit', fontSize: 10, cursor: 'pointer',
 };
 const primaryButtonStyle: React.CSSProperties = {
@@ -1165,7 +1165,7 @@ const emptyStyle: React.CSSProperties = {
   padding: 30, textAlign: 'center', color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.55,
 };
 const inlineHintStyle: React.CSSProperties = {
-  marginTop: 9, padding: '7px 8px', border: '1px solid var(--theme-border)', borderRadius: 4,
+  marginTop: 9, padding: '7px 8px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text-muted)', background: 'var(--theme-input-bg)', fontSize: 9, lineHeight: 1.45,
 };
 const ackStyle: React.CSSProperties = {
@@ -1180,10 +1180,10 @@ const codeLineStyle: React.CSSProperties = {
 };
 const manifestStyle: React.CSSProperties = {
   margin: '8px 0 0', padding: 9, maxHeight: 260, overflow: 'auto', border: '1px solid var(--theme-border)',
-  borderRadius: 4, background: 'var(--theme-bg)', color: 'var(--theme-text-muted)', fontSize: 9, lineHeight: 1.45,
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg)', color: 'var(--theme-text-muted)', fontSize: 9, lineHeight: 1.45,
 };
 const historyRowStyle: React.CSSProperties = {
-  padding: 9, border: '1px solid var(--theme-border)', borderRadius: 4,
+  padding: 9, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)', color: 'var(--theme-text-muted)', fontSize: 10,
 };
 

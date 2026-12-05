@@ -13,7 +13,7 @@ import { PermissionGate, type PermissionRequestData } from './PermissionGate';
 import { OPEN_KIT_RECEIPT } from '../utils/kitDelegationFeedback';
 import { RepairElapsed } from './RepairElapsed';
 
-const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 7, background: 'transparent', color: 'inherit', cursor: 'pointer', padding: '7px 10px' };
+const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'inherit', cursor: 'pointer', padding: '7px 10px' };
 const muted: React.CSSProperties = { fontSize: 11, color: 'var(--theme-text-muted)', overflowWrap: 'anywhere' };
 export const OPEN_NOTIFICATIONS = 'awu-open-notifications';
 type Destination = { executor: string; row: NotificationSummary };
@@ -36,7 +36,7 @@ export const NotificationShell: React.FC<{ title: string; onClose: () => void; c
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
-    }} style={{ background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 12,
+    }} style={{ background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
       width: 'min(480px, 100%)', maxHeight: '100%', overflow: 'auto', padding: 16, boxSizing: 'border-box', minWidth: 0 }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}><strong style={{ flex: 1 }}>{title}</strong>
         <button type="button" style={button} aria-label={`关闭${title}`} onClick={onClose}>✕</button></header>

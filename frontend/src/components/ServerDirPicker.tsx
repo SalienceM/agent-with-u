@@ -304,29 +304,29 @@ const overlayStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
 };
 const dialogStyle: React.CSSProperties = {
-  width: 480, maxWidth: '92vw', padding: 16, borderRadius: 12,
+  width: 480, maxWidth: '92vw', padding: 16, borderRadius: 'var(--ui-radius-lg, 3px)',
   background: 'var(--theme-bg-secondary, #1f2030)',
   color: 'var(--theme-text, rgba(255,255,255,0.9))',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.12))',
 };
 const listStyle: React.CSSProperties = {
-  height: 260, overflowY: 'auto', borderRadius: 8,
+  height: 260, overflowY: 'auto', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg, rgba(0,0,0,0.25))',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.08))',
   padding: 4,
 };
 const rowStyle: React.CSSProperties = {
-  padding: '6px 8px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
+  padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', fontSize: 13,
   whiteSpace: 'nowrap', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 6,
 };
 const rowActionStyle: React.CSSProperties = {
-  width: 24, height: 22, padding: 0, borderRadius: 5, flexShrink: 0,
+  width: 24, height: 22, padding: 0, borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0,
   cursor: 'pointer', background: 'transparent', color: 'var(--theme-text-muted, #aaa)',
   border: '1px solid transparent',
 };
 const directoryEditStyle: React.CSSProperties = {
   display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8, padding: 8,
-  borderRadius: 8, background: 'var(--theme-accent-bg, rgba(122,162,247,0.1))',
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent-bg, rgba(122,162,247,0.1))',
   border: '1px solid var(--theme-accent-border, rgba(122,162,247,0.25))',
 };
 const rowSelectedStyle: React.CSSProperties = {
@@ -340,20 +340,20 @@ const hintStyle: React.CSSProperties = {
   color: 'var(--theme-text-muted, #656d76)',
 };
 const inputStyle: React.CSSProperties = {
-  flex: 1, padding: '6px 10px', borderRadius: 6, fontSize: 12,
+  flex: 1, padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12,
   background: 'var(--theme-bg, rgba(0,0,0,0.3))',
   color: 'var(--theme-text, #fff)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.15))',
   fontFamily: 'monospace',
 };
 const btnStyle: React.CSSProperties = {
-  padding: '6px 12px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
+  padding: '6px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12, cursor: 'pointer',
   background: 'var(--theme-bg, rgba(255,255,255,0.06))',
   color: 'var(--theme-text, #fff)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.15))',
 };
 const chipStyle: React.CSSProperties = {
-  padding: '4px 10px', borderRadius: 14, fontSize: 11, cursor: 'pointer',
+  padding: '4px 10px', borderRadius: 'var(--ui-radius-lg, 3px)', fontSize: 11, cursor: 'pointer',
   background: 'var(--theme-bg, rgba(255,255,255,0.06))',
   color: 'var(--theme-text-muted, #aaa)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.12))',

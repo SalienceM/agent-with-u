@@ -922,7 +922,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   useEffect(() => {
     setRuntimeDraft(normalizeModelRuntime(sessionRuntime));
     setRuntimeError('');
-  }, [sessionRuntime?.model, sessionRuntime?.reasoningEffort, activeBackendId]);
+  }, [sessionId, execKey, sessionRuntime?.model, sessionRuntime?.reasoningEffort, sessionRuntime?.serviceTier, activeBackendId]);
 
   useEffect(() => {
     if (!showRuntimePicker) return;
@@ -1765,7 +1765,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             Skill 执行节点：{getExecutors().find(item => item.key === execKey)?.label || execKey || '当前会话节点'} · {workingDir || '未设置项目目录'}
             <div>{commandLoading ? '读取 Skill 与项目命令…' : commandError || '扩展命令随对应 Skill 提供；选择只填草稿，发送才执行，不自动安装依赖。'}</div>
             <button type="button" aria-label="刷新 Skill 命令" onClick={() => setCommandRevision(value => value + 1)} disabled={commandLoading}
-              style={{ marginTop: 4, padding: '4px 8px', borderRadius: 5, fontSize: 11,
+              style={{ marginTop: 4, padding: '4px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11,
                 border: '1px solid var(--theme-border, rgba(255,255,255,0.12))',
                 background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)',
                 cursor: commandLoading ? 'wait' : 'pointer', opacity: commandLoading ? 0.6 : 1 }}>
@@ -1821,7 +1821,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             position: 'absolute', left: 16, bottom: 'calc(100% - 2px)', zIndex: 180,
             width: 'min(460px, calc(100% - 32px))', maxHeight: 'min(320px, 60dvh)',
             overflowY: 'auto', boxSizing: 'border-box', padding: 14,
-            border: '1px solid var(--theme-border)', borderRadius: 6,
+            border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
             background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)',
             boxShadow: '0 12px 32px rgba(0,0,0,.28)',
           }}
@@ -1842,6 +1842,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
           </div>
           <BackendRuntimeFields
             backend={activeBackend}
+            showServiceTier
             sessionId={sessionId}
             execKey={execKey}
             value={runtimeDraft}
@@ -1874,7 +1875,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         <ToolbarBtn icon="＋" title="添加附件（图片或文本文件）" compact={isMobile} onClick={() => attachmentInputRef.current?.click()} />
         <ToolbarBtn icon="⛶" title="展开编辑消息和文本块" compact={isMobile} onClick={() => openComposer()} />
         {!isMobile && runtimeConfigurable && <ToolbarBtn icon="⚙"
-          title={`切换本 Session 模型${activeBackend?.type === 'codex-office' ? ' / 推理档位' : ''}（当前：${formatRuntimeLabel(activeBackend, sessionRuntime)}）`}
+          title={`切换本 Session 模型${activeBackend?.type === 'codex-office' ? ' / 推理档位 / 推理速度' : ''}（当前：${formatRuntimeLabel(activeBackend, sessionRuntime)}）`}
           active={showRuntimePicker} onClick={() => { if (!showRuntimePicker) onRefreshBackends?.(); setShowRuntimePicker(value => !value); }} />}
         <WorkflowPopover label="更多输入工具" title="更多" icon="more" open={moreToolsOpen} onOpenChange={setMoreToolsOpen} triggerRef={moreToolsTriggerRef} width={340}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1907,7 +1908,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
                 <button type="button" role="switch" aria-label="影子续写建议" aria-checked={followup.enabled}
                   disabled={followup.saving} onClick={() => void followup.toggle()}
                   title={followup.notice || '仅为后续成功回答生成一条建议，独立调用计费；Tab 接受，仅填草稿。默认关闭。'}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 30, padding: '3px 8px', borderRadius: 8, fontSize: 11,
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: isMobile ? 44 : 30, padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11,
                     border: '1px solid var(--theme-border)', background: followup.enabled ? 'var(--theme-accent-bg)' : 'transparent',
                     color: followup.enabled ? 'var(--theme-accent)' : 'var(--theme-text-muted)', cursor: 'pointer' }}>
                   <WorkflowIcon name="spark" size={14} />下一步建议{followup.saving ? ' · 保存中' : followup.enabled ? ' · 开' : ''}
@@ -1927,7 +1928,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
                   title={isStreaming || seqCount > 0 ? '等待当前轮和队列结束后，可为一次直接发送开启 Kit 代确认' :
                     '仅授权本次发送所选的一个 Kit 运行/链，6 小时内有效。Agent 必须核对冻结计划；发送后自动关闭，不继承到队列、语音或下次发送。'}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap',
-                    minHeight: isMobile ? 44 : 'var(--ui-control-height, 28px)', padding: '3px 8px', borderRadius: 8,
+                    minHeight: isMobile ? 44 : 'var(--ui-control-height, 28px)', padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)',
                     border: `1px solid ${kitApprovalDelegation ? 'var(--theme-accent)' : 'var(--theme-border)'}`,
                     background: kitApprovalDelegation ? 'var(--theme-accent-bg)' : 'transparent',
                     color: kitApprovalDelegation ? 'var(--theme-accent)' : 'var(--theme-text-muted)',
@@ -1986,7 +1987,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             alignItems: 'center',
             padding: '7px',
             fontSize: 11,
-            borderRadius: 6,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             background: 'rgba(34,197,94,0.1)',
             border: '1px solid rgba(34,197,94,0.2)',
           }}>
@@ -2007,7 +2008,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
               title="图片尺寸；自动模式由模型根据提示词推荐"
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 4,
-                padding: '4px 10px', fontSize: 11, borderRadius: 6,
+                padding: '4px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
                 border: '1px solid var(--theme-border)', cursor: 'pointer',
                 background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)',
                 transition: 'all 0.15s', whiteSpace: 'nowrap',
@@ -2019,7 +2020,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             {showSizePicker && (
               <div style={{
                 position: 'absolute', bottom: '100%', left: 0, marginBottom: 4,
-                padding: 8, borderRadius: 6,
+                padding: 8, borderRadius: 'var(--ui-radius-sm, 2px)',
                 background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)',
                 boxShadow: '0 4px 16px rgba(0,0,0,0.2)', zIndex: 200,
                 display: 'flex', flexDirection: 'column', gap: 6, minWidth: 200,
@@ -2033,7 +2034,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
                       key={key}
                       onClick={() => { setImageSize(key); setShowSizePicker(false); }}
                       style={{
-                        padding: '5px 12px', fontSize: 12, borderRadius: 6, cursor: 'pointer',
+                        padding: '5px 12px', fontSize: 12, borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                         border: key === imageSize
                           ? '1px solid var(--theme-accent)'
                           : '1px solid var(--theme-border)',
@@ -2065,7 +2066,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
           style={{
             margin: '-1px 0 6px',
             padding: '5px 8px',
-            borderRadius: 5,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             border: attachmentNoticeTone === 'error' ? '1px solid rgba(248,81,73,.25)' : '1px solid var(--theme-border)',
             background: attachmentNoticeTone === 'error' ? 'rgba(248,81,73,.08)' : 'var(--theme-accent-bg)',
             color: attachmentNoticeTone === 'error' ? 'var(--theme-error, #cf222e)' : 'var(--theme-text-secondary)',
@@ -2103,7 +2104,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         <span style={{ flex: '1 1 240px', minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{followup.suggestion.text}</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flexShrink: 0 }}>
           <WorkflowButton tone="quiet" onClick={acceptFollowup} title="采纳建议到输入框（Tab），不会发送" aria-keyshortcuts="Tab" style={{ whiteSpace: 'nowrap' }}>
-            <kbd style={{ padding: '0 4px', border: '1px solid var(--theme-border)', borderRadius: 4, fontFamily: 'inherit', fontSize: 10, lineHeight: '16px', fontWeight: 400 }}>Tab</kbd> 采纳
+            <kbd style={{ padding: '0 4px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontFamily: 'inherit', fontSize: 10, lineHeight: '16px', fontWeight: 400 }}>Tab</kbd> 采纳
           </WorkflowButton>
           <WorkflowButton tone="quiet" icon="close" onClick={followup.dismiss} title="隐藏建议（Esc）" aria-keyshortcuts="Escape" style={{ whiteSpace: 'nowrap' }}>隐藏</WorkflowButton>
         </div>
@@ -2159,7 +2160,7 @@ const textareaStyle: React.CSSProperties = {
   flex: 1,
   background: 'var(--theme-input-bg, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-  borderRadius: 12,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   color: 'var(--theme-text, #1f2328)',
   padding: 'var(--ui-message-padding, 11px 14px)',
   fontSize: 14,
@@ -2175,7 +2176,7 @@ const textareaStyle: React.CSSProperties = {
 const btnBase: React.CSSProperties = {
   width: 'var(--ui-send-size, 38px)',
   height: 'var(--ui-send-size, 38px)',
-  borderRadius: 10,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   border: '1px solid transparent',
   color: '#fff',
   fontSize: 18,
@@ -2196,7 +2197,7 @@ const commandPopupStyle: React.CSSProperties = {
   marginBottom: 4,
   background: 'var(--theme-bg-secondary, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   maxHeight: 280,
   overflowY: 'auto',
   zIndex: 100,
@@ -2223,7 +2224,7 @@ const filePickerPopupStyle: React.CSSProperties = {
   marginBottom: 4,
   background: 'var(--theme-bg-secondary, #f6f8fa)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   overflow: 'hidden',
   maxHeight: 300,
   overflowY: 'auto',
@@ -2257,7 +2258,7 @@ const fileItemStyle: React.CSSProperties = {
 };
 
 const fileActionStyle: React.CSSProperties = {
-  padding: '6px 8px', minHeight: 32, flexShrink: 0, borderRadius: 4,
+  padding: '6px 8px', minHeight: 32, flexShrink: 0, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)',
   color: 'var(--theme-text)', font: 'inherit', cursor: 'pointer',
 };
@@ -2271,13 +2272,13 @@ const filePickerFooterStyle: React.CSSProperties = {
 };
 
 const runtimeSecondaryBtnStyle: React.CSSProperties = {
-  padding: '6px 9px', borderRadius: 5, cursor: 'pointer', fontSize: 11,
+  padding: '6px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', fontSize: 11,
   border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)',
   color: 'var(--theme-text-muted)',
 };
 
 const runtimePrimaryBtnStyle: React.CSSProperties = {
-  padding: '6px 10px', borderRadius: 5, cursor: 'pointer', fontSize: 11,
+  padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', fontSize: 11,
   border: '1px solid var(--theme-accent)', background: 'var(--theme-accent)',
   color: '#fff', fontWeight: 600,
 };

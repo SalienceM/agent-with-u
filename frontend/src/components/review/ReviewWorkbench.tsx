@@ -1017,7 +1017,7 @@ function reviewStateLabel(state: ProvReviewState): string {
 
 function stateBadgeStyle(state: ProvReviewState): React.CSSProperties {
   const color = state === 'approved' ? '#22c55e' : state === 'changes_requested' ? '#f59e0b' : state === 'rejected' ? '#ef4444' : '#60a5fa';
-  return { color, border: `1px solid ${color}66`, background: `${color}14`, padding: '3px 7px', borderRadius: 4, fontSize: 10.5, flexShrink: 0 };
+  return { color, border: `1px solid ${color}66`, background: `${color}14`, padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10.5, flexShrink: 0 };
 }
 
 function annotationDotStyle(annotation: ProvAnnotation): React.CSSProperties {
@@ -1032,22 +1032,22 @@ function textBlockStyle(block: TextBlock): React.CSSProperties {
 }
 
 const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 10120, background: 'rgba(2,6,23,.72)', display: 'flex', alignItems: 'center', justifyContent: 'center' };
-const workbenchStyle: React.CSSProperties = { width: '96vw', height: '94vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--theme-bg-secondary, #111827)', color: 'var(--theme-text, #e5e7eb)', border: '1px solid var(--theme-border, #334155)', borderRadius: 6, boxShadow: '0 22px 70px rgba(0,0,0,.55)', position: 'relative' };
+const workbenchStyle: React.CSSProperties = { width: '96vw', height: '94vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--theme-bg-secondary, #111827)', color: 'var(--theme-text, #e5e7eb)', border: '1px solid var(--theme-border, #334155)', borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 22px 70px rgba(0,0,0,.55)', position: 'relative' };
 const headerStyle: React.CSSProperties = { height: 54, padding: '0 13px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 9, borderBottom: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)' };
 const subtleStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 10.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-const headerButtonStyle: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', padding: '6px 10px', borderRadius: 4, fontSize: 11, cursor: 'pointer', flexShrink: 0 };
+const headerButtonStyle: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11, cursor: 'pointer', flexShrink: 0 };
 const closeButtonStyle: React.CSSProperties = { width: 30, height: 30, border: 'none', background: 'transparent', color: 'var(--theme-text-muted)', fontSize: 22, cursor: 'pointer', flexShrink: 0 };
 const warningStyle: React.CSSProperties = { minHeight: 38, padding: '7px 12px', display: 'flex', alignItems: 'center', gap: 10, color: '#fbbf24', background: 'rgba(245,158,11,.10)', borderBottom: '1px solid rgba(245,158,11,.35)', fontSize: 11.5, flexShrink: 0 };
 const warningButtonStyle: React.CSSProperties = { border: '1px solid rgba(245,158,11,.45)', background: 'rgba(245,158,11,.10)', color: '#fbbf24', padding: '4px 7px', borderRadius: 3, cursor: 'pointer', fontSize: 10.5 };
 const mainStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr) minmax(310px, 25vw)', flex: 1, minHeight: 0 };
 const toolRailStyle: React.CSSProperties = { padding: '8px 6px', display: 'flex', flexDirection: 'column', gap: 5, borderRight: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', overflowY: 'auto' };
-const toolButtonStyle: React.CSSProperties = { minHeight: 50, padding: '5px 2px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, border: '1px solid transparent', borderRadius: 4, color: 'var(--theme-text-muted)', background: 'transparent', cursor: 'pointer', fontSize: 9.5 };
+const toolButtonStyle: React.CSSProperties = { minHeight: 50, padding: '5px 2px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, border: '1px solid transparent', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text-muted)', background: 'transparent', cursor: 'pointer', fontSize: 9.5 };
 const toolButtonActiveStyle: React.CSSProperties = { color: 'var(--theme-accent, #38bdf8)', borderColor: 'color-mix(in srgb, var(--theme-accent, #38bdf8) 45%, transparent)', background: 'var(--theme-accent-bg, rgba(56,189,248,.10))' };
 const surfaceStyle: React.CSSProperties = { minWidth: 0, minHeight: 0, overflow: 'hidden', background: '#0b1220' };
 const rightPanelStyle: React.CSSProperties = { minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', borderLeft: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)' };
 const treeStyle: React.CSSProperties = { maxHeight: '45%', minHeight: 120, display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--theme-border)' };
 const panelTitleStyle: React.CSSProperties = { height: 38, padding: '0 9px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, borderBottom: '1px solid var(--theme-border)', flexShrink: 0 };
-const countBadgeStyle: React.CSSProperties = { padding: '1px 5px', borderRadius: 8, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 9.5 };
+const countBadgeStyle: React.CSSProperties = { padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 9.5 };
 const smallIconButtonStyle: React.CSSProperties = { border: 'none', background: 'transparent', color: 'var(--theme-accent, #38bdf8)', cursor: 'pointer', fontSize: 10.5 };
 const treeItemStyle: React.CSSProperties = { width: '100%', minHeight: 30, paddingRight: 8, display: 'flex', alignItems: 'center', gap: 6, border: 'none', borderBottom: '1px solid color-mix(in srgb, var(--theme-border) 50%, transparent)', background: 'transparent', color: 'var(--theme-text)', textAlign: 'left', cursor: 'pointer', fontSize: 10.5 };
 const treeItemActiveStyle: React.CSSProperties = { background: 'var(--theme-accent-bg, rgba(56,189,248,.10))', color: 'var(--theme-accent, #38bdf8)' };
@@ -1075,9 +1075,9 @@ const blockAddButtonStyle: React.CSSProperties = { width: 23, height: 23, margin
 const inlineRefsStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 };
 const inlineRefStyle: React.CSSProperties = { border: '1px solid rgba(234,179,8,.35)', borderRadius: 3, padding: '2px 5px', color: '#eab308', background: 'rgba(234,179,8,.07)', fontSize: 9, cursor: 'pointer' };
 const inlineRefActiveStyle: React.CSSProperties = { borderColor: '#38bdf8', color: '#38bdf8', background: 'rgba(56,189,248,.08)' };
-const noticeStyle = (kind: Notice['kind']): React.CSSProperties => ({ position: 'absolute', left: '50%', bottom: 42, transform: 'translateX(-50%)', zIndex: 20, maxWidth: '70%', padding: '8px 12px', color: kind === 'error' ? '#fecaca' : kind === 'ok' ? '#bbf7d0' : '#bae6fd', background: kind === 'error' ? 'rgba(127,29,29,.95)' : kind === 'ok' ? 'rgba(20,83,45,.95)' : 'rgba(12,74,110,.95)', border: '1px solid rgba(255,255,255,.14)', borderRadius: 4, boxShadow: '0 7px 24px rgba(0,0,0,.35)', fontSize: 11.5 });
+const noticeStyle = (kind: Notice['kind']): React.CSSProperties => ({ position: 'absolute', left: '50%', bottom: 42, transform: 'translateX(-50%)', zIndex: 20, maxWidth: '70%', padding: '8px 12px', color: kind === 'error' ? '#fecaca' : kind === 'ok' ? '#bbf7d0' : '#bae6fd', background: kind === 'error' ? 'rgba(127,29,29,.95)' : kind === 'ok' ? 'rgba(20,83,45,.95)' : 'rgba(12,74,110,.95)', border: '1px solid rgba(255,255,255,.14)', borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 7px 24px rgba(0,0,0,.35)', fontSize: 11.5 });
 const workOrderOverlayStyle: React.CSSProperties = { position: 'absolute', inset: 0, zIndex: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(2,6,23,.72)' };
-const workOrderBoxStyle: React.CSSProperties = { width: '72%', maxWidth: 920, height: '78%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 5, boxShadow: '0 20px 60px rgba(0,0,0,.55)' };
+const workOrderBoxStyle: React.CSSProperties = { width: '72%', maxWidth: 920, height: '78%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', boxShadow: '0 20px 60px rgba(0,0,0,.55)' };
 const workOrderPreStyle: React.CSSProperties = { flex: 1, minHeight: 0, overflow: 'auto', margin: 0, padding: 17, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--theme-text)', background: 'var(--theme-code-bg)', fontSize: 11.5, lineHeight: 1.7 };
 
 export default ReviewWorkbench;

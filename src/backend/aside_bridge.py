@@ -164,7 +164,8 @@ class AsideInspectionBridge:
                 await send_text_only(backend, content=content, constraints=rules, session_id=key,
                     owner_id=session.owner_id,
                     message_id=turn_id, on_delta=on_delta, images=images,
-                    model_override=(runtime or {}).get('model'), reasoning_effort=(runtime or {}).get('reasoningEffort'))
+                    model_override=(runtime or {}).get('model'), reasoning_effort=(runtime or {}).get('reasoningEffort'),
+                    service_tier=(runtime or {}).get('serviceTier'))
             def output(text: str) -> None:
                 turn.answer = text
                 (self._emit_aside_delta if loop else self._emit_chat_aside_delta)(sid, turn_id, text)

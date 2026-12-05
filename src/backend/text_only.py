@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Callable
 
 from .base import ModelBackend, StreamDelta
+from .codex_reasoning import normalize_service_tier
 from ..types import ImageAttachment
 
 TEXT_ONLY_BACKENDS = {
@@ -118,6 +119,8 @@ def _codex_connection_config(home: Path) -> dict[str, Any]:
     result = {key: config[key] for key in (
         "model", "model_provider", "model_providers", "model_reasoning_effort",
     ) if key in config}
+    if tier := normalize_service_tier(config.get("service_tier")):
+        result["service_tier"] = tier
     # Provider 中的 headers helper 也可能是可执行命令，不继承到文档解读。
     if isinstance(result.get("model_providers"), dict):
         fields = {"name", "base_url", "wire_api", "env_key", "experimental_bearer_token",
@@ -151,7 +154,8 @@ def _codex_restrictions() -> dict[str, Any]:
 async def _codex_text(backend: ModelBackend, content: str, rules: str,
                       home: Path, cwd: Path, model_override: str | None = None,
                       reasoning_effort: str | None = None, images: list[ImageAttachment] | None = None,
-                      context: TextOnlyContext | None = None, on_activity: Callable[..., None] | None = None) -> str:
+                      context: TextOnlyContext | None = None, on_activity: Callable[..., None] | None = None,
+                      service_tier: str | None = None) -> str:
     from .codex_app_server import CodexAppServerProcess, local_app_server_command
     from .codex_office import resolve_codex_cli
 
@@ -215,6 +219,7 @@ async def _codex_text(backend: ModelBackend, content: str, rules: str,
             "threadId": tid, "input": [{"type": "text", "text": content}] + [
                 {"type": "image", "url": f"data:{image.mime_type};base64,{image.base64}"} for image in images or []],
             "environments": [], "approvalPolicy": "never",
+            **({"serviceTierForTurn": service_tier} if service_tier else {}),
         }, timeout=45)
         partial = ""
         final = ""
@@ -413,6 +418,7 @@ async def send_text_only(backend: ModelBackend, *, content: str, constraints: st
                          session_id: str, message_id: str,
                          on_delta: Callable[[StreamDelta], None],
                          model_override: str | None = None, reasoning_effort: str | None = None,
+                         service_tier: str | None = None,
                          images: list[ImageAttachment] | None = None,
                          owner_id: str = "local", context: TextOnlyContext | None = None,
                          on_activity: Callable[..., None] | None = None) -> None:
@@ -459,6 +465,8 @@ async def send_text_only(backend: ModelBackend, *, content: str, constraints: st
             runtime['model_override'] = model_override
         if kind == 'codex-office' and reasoning_effort:
             runtime['reasoning_effort'] = reasoning_effort
+        if kind == 'codex-office' and service_tier:
+            runtime['service_tier'] = service_tier
         if context:
             context.confirmed = False
             runtime['context'] = context

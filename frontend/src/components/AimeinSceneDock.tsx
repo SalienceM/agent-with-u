@@ -15,6 +15,6 @@ export const AimeinSceneDock: React.FC<{
     gridTemplateColumns: open && !narrow ? 'minmax(0, 1fr) minmax(320px, 38%)' : 'minmax(0, 1fr)',
     gridTemplateRows: open && narrow ? live ? `minmax(${sceneMinHeight}px, .9fr) minmax(0, 1.1fr)` : `minmax(${sceneMinHeight}px, ${balanced ? 1 : 2}fr) minmax(0, 1fr)` : 'minmax(0, 1fr)' }}>
     <div style={{ minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>{scene}</div>
-    <div ref={panelRef} data-testid="aimein-scene-panel" hidden={!open} style={{ position: 'relative', display: open ? live ? 'flex' : 'block' : 'none', flexDirection: 'column', minHeight: 0, minWidth: 0, overflow: live ? 'hidden' : 'auto', overscrollBehavior: 'contain', border: '1px solid #456654', borderRadius: 12, background: 'var(--theme-bg-secondary)', padding: live ? 0 : 12 }}>{children}</div>
+    <div ref={panelRef} data-testid="aimein-scene-panel" hidden={!open} style={{ position: 'relative', display: open ? live ? 'flex' : 'block' : 'none', flexDirection: 'column', minHeight: 0, minWidth: 0, overflow: live ? 'hidden' : 'auto', overscrollBehavior: 'contain', border: '1px solid #456654', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', padding: live ? 0 : 12 }}>{children}</div>
   </div>;
 };

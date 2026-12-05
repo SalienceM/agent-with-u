@@ -3,10 +3,10 @@ import { AimeinWorld } from './AimeinWorld';
 import { AimeinSceneDock } from './AimeinSceneDock';
 import type { AimeinAnchor } from '../types/aimein';
 
-export const setupButton: React.CSSProperties = { border: '1px solid #48736a', borderRadius: 9, padding: '9px 13px', background: '#193b35', color: '#dfefdf', cursor: 'pointer', fontSize: 12 };
+export const setupButton: React.CSSProperties = { border: '1px solid #48736a', borderRadius: 'var(--ui-radius-lg, 3px)', padding: '9px 13px', background: '#193b35', color: '#dfefdf', cursor: 'pointer', fontSize: 12 };
 export const setupPrimary: React.CSSProperties = { ...setupButton, background: '#d8eab0', color: '#17382d', borderColor: '#d8eab0', fontWeight: 650 };
 export const setupHint: React.CSSProperties = { fontSize: 12, color: '#a6c3b5', lineHeight: 1.8 };
-export const setupHighlight: React.CSSProperties = { border: '1px solid #e38d83', borderRadius: 12, padding: 14, boxShadow: '0 0 0 3px #e38d8310' };
+export const setupHighlight: React.CSSProperties = { border: '1px solid #e38d83', borderRadius: 'var(--ui-radius-lg, 3px)', padding: 14, boxShadow: '0 0 0 3px #e38d8310' };
 const names = ['安放工坊', '点亮目标', '邀请评委', '开始建设'];
 const anchors: AimeinAnchor['kind'][] = ['infra', 'goal', 'review', 'flow'];
 
@@ -33,7 +33,7 @@ export const AimeinSetupWorld: React.FC<{
     <h3 style={{ fontSize: 21, fontWeight: 500, margin: '18px 0 8px' }}>{title}</h3><p style={{ ...setupHint, margin: '0 0 18px' }}>{hint}</p>
     {children}
   </aside>;
-  return <div ref={root} data-testid="aimein-setup-world" style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, height: panelOnly ? undefined : '100%', color: '#e2eedf', background: '#102725', borderRadius: 14,
+  return <div ref={root} data-testid="aimein-setup-world" style={{ minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, height: panelOnly ? undefined : '100%', color: '#e2eedf', background: '#102725', borderRadius: 'var(--ui-radius-lg, 3px)',
     '--theme-text': '#e2eedf', '--theme-text-muted': '#a6c3b5', '--theme-text-secondary': '#bed3c4', '--theme-border': '#456654', '--theme-bg-secondary': '#17362c', '--theme-bg-tertiary': '#203e32', '--theme-input-bg': '#0e241e', '--theme-accent': '#b9d397', '--theme-accent-bg': '#2b4937' } as React.CSSProperties}>
     {!panelOnly && <header style={{ padding: narrow ? 8 : '16px 20px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, flexShrink: 0 }}>
       <div style={{ marginRight: 'auto' }}><div style={{ fontSize: 10, letterSpacing: 4, color: '#afc78e' }}>AIMEIN · YOUR WORLD</div>

@@ -64,14 +64,14 @@ export const markdownStyles = `
   .md-content blockquote > :last-child { margin-bottom: 0; }
   .md-content code.md-code-inline {
     background: var(--md-code, var(--theme-code-bg, #22272e)); color: inherit;
-    padding: .1em .35em; border-radius: 4px; font: .9em Consolas, monospace;
+    padding: .1em .35em; border-radius: var(--ui-radius-sm, 2px); font: .9em Consolas, monospace;
     white-space: break-spaces; overflow-wrap: anywhere;
   }
   .md-content pre.md-pre {
     position: relative; box-sizing: border-box; min-width: 0; max-width: 100%;
     margin: .8em 0; padding: .85em 1em; overflow: auto;
     background: var(--md-code, var(--theme-code-bg, #22272e));
-    border: 1px solid var(--md-border, var(--theme-border, #454c56)); border-radius: 8px;
+    border: 1px solid var(--md-border, var(--theme-border, #454c56)); border-radius: var(--ui-radius-sm, 2px);
     font: .93em/1.6 Consolas, monospace;
     white-space: pre; word-break: normal; overflow-wrap: normal;
   }
@@ -86,7 +86,7 @@ export const markdownStyles = `
   }
   .md-content .md-table-wrap {
     box-sizing: border-box; max-width: 100%; min-width: 0; overflow-x: auto;
-    margin: .9em 0; border-radius: 4px;
+    margin: .9em 0; border-radius: var(--ui-radius-sm, 2px);
   }
   .md-content .md-table {
     border-collapse: collapse; width: 100%; font-size: .95em;

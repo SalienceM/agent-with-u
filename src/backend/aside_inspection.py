@@ -57,9 +57,11 @@ class QueryIdentity:
             raise InspectionError('identity_changed', '当前用户无权读取此 Session。')
         if not executor or not backend_id or not turn_id:
             raise InspectionError('identity_changed', '执行身份不完整，未切换其他节点或 Backend。')
-        restrictions = json.dumps([getattr(session, 'constraints', ''),
-                                   getattr(session, 'abilities', None), getattr(session, 'model_override', None),
-                                   getattr(session, 'reasoning_effort', None)], sort_keys=True, ensure_ascii=False)
+        settings = [getattr(session, 'constraints', ''), getattr(session, 'abilities', None),
+                    getattr(session, 'model_override', None), getattr(session, 'reasoning_effort', None)]
+        if getattr(session, 'service_tier', None):
+            settings.append(session.service_tier)
+        restrictions = json.dumps(settings, sort_keys=True, ensure_ascii=False)
         return cls(owner, executor, session.id, str(session.working_dir or ''), backend_id,
                    turn_id, 'ssh' if getattr(session, 'codex_remote_host', None) else
                    str(getattr(session, 'codex_connection_mode', '') or ''),

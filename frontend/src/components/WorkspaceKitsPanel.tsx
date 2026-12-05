@@ -1065,7 +1065,7 @@ const KitGenerationProgress: React.FC<{
           const color = failed ? '#ff7b72' : complete ? '#56d364' : active ? '#79c0ff' : '#6e7681';
           return (
             <div key={stage} style={{ minWidth: 80 }}>
-              <div style={{ height: 5, borderRadius: 99, background: color, opacity: complete || active || failed ? 1 : .35 }} />
+              <div style={{ height: 5, borderRadius: 'var(--ui-radius-sm, 2px)', background: color, opacity: complete || active || failed ? 1 : .35 }} />
               <div style={{ marginTop: 6, color, fontSize: 10.5, fontWeight: active ? 700 : 500 }}>
                 {complete ? '✓ ' : active ? '● ' : ''}{stage}
               </div>
@@ -1101,7 +1101,7 @@ const KitGenerationProgress: React.FC<{
 
       {stalled && (
         <div style={{
-          marginTop: 12, padding: '9px 11px', borderRadius: 7, fontSize: 12, lineHeight: 1.55,
+          marginTop: 12, padding: '9px 11px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12, lineHeight: 1.55,
           color: '#ffb3ad', border: '1px solid rgba(248,81,73,.4)', background: 'rgba(248,81,73,.09)',
         }}>
           已有 {Math.floor(inactiveSeconds)} 秒没有收到新事件。任务尚未被判定失败，可能正在长推理、等待工具返回或等待模型连接；你可以继续观察或手动停止。
@@ -1735,7 +1735,7 @@ const CapabilityRunCard: React.FC<{
   };
   return (
     <div style={{
-      marginTop: 10, padding: 13, borderRadius: 10,
+      marginTop: 10, padding: 13, borderRadius: 'var(--ui-radius-lg, 3px)',
       border: `1px solid ${waiting ? 'rgba(240,180,41,.55)' : 'var(--theme-border)'}`,
       background: waiting ? 'rgba(240,180,41,.075)' : 'rgba(88,166,255,.045)',
     }}>
@@ -1810,7 +1810,7 @@ const CapabilityRunCard: React.FC<{
             <span>{String(job.message || job.status || '发布中')}</span>
             <span>{progress}%{job.currentFileName ? ` · ${String(job.currentFileName)}` : ''}</span>
           </div>
-          <div style={{ height: 6, marginTop: 6, borderRadius: 999, overflow: 'hidden', background: 'rgba(110,118,129,.25)' }}>
+          <div style={{ height: 6, marginTop: 6, borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', background: 'rgba(110,118,129,.25)' }}>
             <div style={{ width: `${progress}%`, height: '100%', background: job.status === 'failed' ? '#f85149' : '#58a6ff', transition: 'width .25s ease' }} />
           </div>
           {job.totalBytes ? (
@@ -2599,7 +2599,7 @@ const LogBlock: React.FC<{ title: string; text: string; tone?: 'error' }> = ({ t
     </summary>
     <pre style={{
       margin: '7px 0 0', padding: 10, maxHeight: 260, overflow: 'auto',
-      borderRadius: 7, background: '#0d1117', color: tone === 'error' ? '#ff9b93' : '#c9d1d9',
+      borderRadius: 'var(--ui-radius-sm, 2px)', background: '#0d1117', color: tone === 'error' ? '#ff9b93' : '#c9d1d9',
       fontSize: 11, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
     }}>{text || '（无输出）'}</pre>
   </details>
@@ -2667,7 +2667,7 @@ const compactKitGrid: React.CSSProperties = {
 const compactKitCard: React.CSSProperties = {
   border: '1px solid var(--theme-border, rgba(255,255,255,.12))',
   background: 'var(--theme-bg-secondary, rgba(255,255,255,.025))',
-  borderRadius: 10, padding: 'var(--ui-section-padding, 13px)', minWidth: 0, minHeight: 'var(--ui-kit-card-height, 248px)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', padding: 'var(--ui-section-padding, 13px)', minWidth: 0, minHeight: 'var(--ui-kit-card-height, 248px)',
   display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
 };
 const compactKitFooter: React.CSSProperties = {
@@ -2683,15 +2683,15 @@ const subtleStyle: React.CSSProperties = { fontSize: 11, color: 'var(--theme-tex
 const cardStyle: React.CSSProperties = {
   border: '1px solid var(--theme-border, rgba(255,255,255,.12))',
   background: 'var(--theme-bg-secondary, rgba(255,255,255,.025))',
-  borderRadius: 9, padding: 'var(--ui-section-padding, 12px)', marginTop: 'var(--ui-space-md, 12px)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', padding: 'var(--ui-section-padding, 12px)', marginTop: 'var(--ui-space-md, 12px)',
 };
 const experimentBadge: React.CSSProperties = {
-  fontSize: 10, padding: '2px 6px', borderRadius: 9,
+  fontSize: 10, padding: '2px 6px', borderRadius: 'var(--ui-radius-lg, 3px)',
   color: '#d2a8ff', border: '1px solid rgba(210,168,255,.35)', background: 'rgba(210,168,255,.08)',
 };
 const statusPill: React.CSSProperties = {
   flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 10,
-  border: '1px solid', padding: '2px 7px', borderRadius: 10,
+  border: '1px solid', padding: '2px 7px', borderRadius: 'var(--ui-radius-lg, 3px)',
 };
 const mutedPill: React.CSSProperties = { ...statusPill, color: '#8b949e', borderColor: '#6e768166' };
 const durationPill: React.CSSProperties = {
@@ -2699,7 +2699,7 @@ const durationPill: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 const inputStyle: React.CSSProperties = {
-  width: '100%', boxSizing: 'border-box', borderRadius: 6, padding: '7px 9px',
+  width: '100%', boxSizing: 'border-box', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 9px',
   color: 'var(--theme-text)', background: 'var(--theme-bg-tertiary, #0d1117)',
   border: '1px solid var(--theme-border)', fontSize: 12, outline: 'none',
 };
@@ -2711,11 +2711,11 @@ const editorRow: React.CSSProperties = { display: 'flex', alignItems: 'center', 
 const tinyCheck: React.CSSProperties = { fontSize: 11, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' };
 const primaryButton: React.CSSProperties = {
   border: '1px solid rgba(88,166,255,.65)', background: 'rgba(88,166,255,.16)',
-  color: 'var(--theme-text)', borderRadius: 7, padding: '7px 12px', cursor: 'pointer', fontSize: 12,
+  color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 12px', cursor: 'pointer', fontSize: 12,
 };
 const secondaryButton: React.CSSProperties = {
   border: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary, rgba(255,255,255,.04))',
-  color: 'var(--theme-text)', borderRadius: 7, padding: '6px 10px', cursor: 'pointer', fontSize: 11,
+  color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px', cursor: 'pointer', fontSize: 11,
 };
 const dangerButton: React.CSSProperties = { ...secondaryButton, borderColor: 'rgba(248,81,73,.5)', color: '#ff7b72' };
 const dangerMini: React.CSSProperties = { ...secondaryButton, color: '#ff7b72', padding: '4px 7px' };
@@ -2729,7 +2729,7 @@ const tabButton = (active: boolean): React.CSSProperties => ({
 });
 const kitListButton: React.CSSProperties = {
   width: '100%', display: 'flex', gap: 8, alignItems: 'center', textAlign: 'left',
-  color: 'var(--theme-text)', border: '1px solid transparent', borderRadius: 7,
+  color: 'var(--theme-text)', border: '1px solid transparent', borderRadius: 'var(--ui-radius-sm, 2px)',
   padding: '9px 7px', cursor: 'pointer', marginBottom: 4,
 };
 const emptyMainStyle: React.CSSProperties = {
@@ -2754,11 +2754,11 @@ const versionRowStyle: React.CSSProperties = {
 };
 const dslPreviewStyle: React.CSSProperties = {
   margin: '8px 0 0', padding: 10, maxHeight: 360, overflow: 'auto',
-  borderRadius: 7, background: '#0d1117', color: '#c9d1d9', fontSize: 10.5,
+  borderRadius: 'var(--ui-radius-sm, 2px)', background: '#0d1117', color: '#c9d1d9', fontSize: 10.5,
   whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'Consolas, monospace',
 };
 const generationMetricStyle: React.CSSProperties = {
-  minWidth: 0, padding: '9px 10px', borderRadius: 7,
+  minWidth: 0, padding: '9px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'rgba(13,17,23,.34)',
 };
 const generationMetricLabelStyle: React.CSSProperties = {
@@ -2769,7 +2769,7 @@ const generationMetricValueStyle: React.CSSProperties = {
   textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
 };
 const generationPaneStyle: React.CSSProperties = {
-  minWidth: 0, overflow: 'hidden', borderRadius: 8,
+  minWidth: 0, overflow: 'hidden', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'rgba(13,17,23,.58)',
 };
 const generationPaneHeaderStyle: React.CSSProperties = {
@@ -2784,7 +2784,7 @@ const generationOutputStyle: React.CSSProperties = {
 };
 const generationActivityDetailStyle: React.CSSProperties = {
   maxHeight: 150, margin: '5px 0 0', padding: 7, overflow: 'auto', whiteSpace: 'pre-wrap',
-  overflowWrap: 'anywhere', borderRadius: 5, color: '#b1bac4', background: '#0d1117',
+  overflowWrap: 'anywhere', borderRadius: 'var(--ui-radius-sm, 2px)', color: '#b1bac4', background: '#0d1117',
   font: '10px/1.5 Consolas, monospace',
 };
 const optimizerOverlayStyle: React.CSSProperties = {
@@ -2806,7 +2806,7 @@ const optimizerMessagesStyle: React.CSSProperties = {
   gap: 10, padding: 16, boxSizing: 'border-box',
 };
 const optimizerBubbleStyle: React.CSSProperties = {
-  maxWidth: '88%', minWidth: 180, padding: '10px 12px', borderRadius: 10,
+  maxWidth: '88%', minWidth: 180, padding: '10px 12px', borderRadius: 'var(--ui-radius-lg, 3px)',
   border: '1px solid var(--theme-border)', boxSizing: 'border-box',
 };
 const optimizerEmptyStyle: React.CSSProperties = {
@@ -2823,13 +2823,13 @@ const dslOverlayStyle: React.CSSProperties = {
 };
 const dslDialogStyle: React.CSSProperties = {
   width: 'min(720px, 96%)', maxHeight: '86%', overflow: 'hidden', padding: 14,
-  borderRadius: 10, border: '1px solid var(--theme-border)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg, #161b22)', boxShadow: '0 18px 55px rgba(0,0,0,.45)',
 };
 const dataKeyStyle: React.CSSProperties = {
-  fontSize: 10, color: '#79c0ff', background: 'rgba(88,166,255,.1)', padding: '2px 5px', borderRadius: 4,
+  fontSize: 10, color: '#79c0ff', background: 'rgba(88,166,255,.1)', padding: '2px 5px', borderRadius: 'var(--ui-radius-sm, 2px)',
 };
 const dataPreviewStyle: React.CSSProperties = {
   margin: '9px 0 0', padding: 8, maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap',
-  wordBreak: 'break-word', borderRadius: 6, background: '#0d1117', color: '#c9d1d9', fontSize: 10,
+  wordBreak: 'break-word', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#0d1117', color: '#c9d1d9', fontSize: 10,
 };

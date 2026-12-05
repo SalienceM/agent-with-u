@@ -3,14 +3,17 @@ import json
 import time
 import unittest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 from src.backend.bridge_ws import BridgeWS
 from src.backend.codex_office import CodexOfficeBackend
 from src.backend.qwen_code_cli import QwenCodeSdkBackend
 from src.backend.openai_compat import OpenAICompatibleBackend
+from src.backend.deepseek_harness import DeepSeekHarnessBackend
 from src.backend.codex_reasoning import normalize_reasoning_effort
 from src.backend.loop_store import LoopPolicy
 from src.types import BackendType, ModelBackendConfig, Session
+from tests.test_session_appearance import _fixture
 
 
 class _Store:
@@ -25,6 +28,99 @@ class _Store:
 
 
 class SessionRuntimeTests(unittest.TestCase):
+    def test_service_tier_update_is_independent_and_older_clients_preserve_it(self):
+        with _fixture() as (store, session, bridge, events):
+            bridge._backend_configs = [ModelBackendConfig(session.backend_id, BackendType.CODEX_OFFICIAL, 'Codex')]
+            session.model_override, session.reasoning_effort = "native", "high"
+            session.agent_session_id = "original-thread"
+            def update(raw):
+                return json.loads(bridge._rpc_updateSessionRuntime(session.id, json.dumps(raw)))
+            self.assertEqual(update({"serviceTier": "priority"})["runtime"],
+                             {"model": "native", "reasoningEffort": "high", "serviceTier": "priority"})
+            self.assertEqual(update({"model": "changed", "reasoningEffort": "low"})["runtime"]["serviceTier"], "priority")
+            for invalid in (False, [], "bad\nflag", '"'):
+                self.assertEqual(update({"model": "wrong", "serviceTier": invalid})["status"], "error")
+                self.assertEqual((session.model_override, session.service_tier), ("changed", "priority"))
+            self.assertEqual(update({"serviceTier": "default"})["runtime"]["serviceTier"], "default")
+            asyncio.run(store.save_confirmed(session))
+            self.assertEqual(store.load(session.id).service_tier, "default")
+            self.assertEqual(store.get_meta(session.id)["serviceTier"], "default")
+            self.assertEqual(events[-1]["summary"]["serviceTier"], "default")
+            for empty in (None, ""):
+                self.assertEqual(update({"serviceTier": empty})["runtime"],
+                                 {"model": "changed", "reasoningEffort": "low", "serviceTier": None})
+            self.assertEqual(session.agent_session_id, "original-thread")
+            self.assertEqual(update({"model": "", "reasoningEffort": "", "serviceTier": None})["runtime"], {"serviceTier": None})
+
+    def test_create_and_take_over_native_thread_with_service_tier(self):
+        with _fixture() as (store, source, bridge, _):
+            cfg = ModelBackendConfig(source.backend_id, BackendType.CODEX_OFFICIAL, 'Codex')
+            bridge._backend_configs = [cfg]
+            bridge._require_agent_execution_enabled = Mock()
+            bridge._default_abilities = lambda: {}
+            bridge._require_thread_available = Mock()
+            backend = CodexOfficeBackend(cfg)
+            bridge._get_backend = lambda _: backend
+            with patch.object(backend, "_build_env", return_value={}), patch("src.backend.bridge_ws.resolve_codex_cli", return_value="codex"), \
+                    patch("src.backend.bridge_ws.read_local_thread", new_callable=AsyncMock,
+                          return_value={"name": "Detached", "cwd": source.working_dir, "turns": []}):
+                for remote in ({}, {"mode": "node", "threadId": "thread"}):
+                    result = json.loads(asyncio.run(bridge._rpc_createSession(source.working_dir, cfg.id, "normal",
+                        json.dumps({"serviceTier": "priority"}), json.dumps(remote))))
+                    self.assertEqual(result["serviceTier"], "priority")
+                    self.assertEqual(result["agentSessionId"], remote.get("threadId"))
+                    self.assertEqual(store.get_meta(result["id"])["serviceTier"], "priority")
+
+    def test_unsupported_backend_rejects_speed_without_mutating_other_settings(self):
+        with _fixture() as (_, session, bridge, events):
+            cfg = ModelBackendConfig(session.backend_id, BackendType.DEEPSEEK_HARNESS, 'DSH')
+            bridge._backend_configs = [cfg]
+            bridge._require_agent_execution_enabled = Mock()
+            raw = json.dumps({"model": "other", "reasoningEffort": "high", "serviceTier": "priority"})
+            with self.assertRaisesRegex(ValueError, "不支持调整推理速度"):
+                asyncio.run(bridge._rpc_createSession(session.working_dir, cfg.id, "normal", raw))
+            result = json.loads(bridge._rpc_updateSessionRuntime(session.id, raw))
+            self.assertEqual(result["status"], "error")
+            self.assertFalse(events)
+            self.assertIsNone(session.model_override)
+            self.assertNotIn("serviceTier", bridge._resolved_runtime(cfg.id, json.loads(raw)))
+            kwargs = {}
+            BridgeWS._add_runtime_kwargs(DeepSeekHarnessBackend(cfg), kwargs, json.loads(raw))
+            self.assertEqual(kwargs, {"model_override": "other", "reasoning_effort": "high"})
+
+    def test_harness_creation_persists_effort_without_speed(self):
+        with _fixture() as (store, source, bridge, _):
+            cfg = ModelBackendConfig(source.backend_id, BackendType.DEEPSEEK_HARNESS, 'DSH')
+            bridge._backend_configs = [cfg]
+            bridge._require_agent_execution_enabled = Mock()
+            bridge._default_abilities = lambda: {}
+            def create(effort):
+                return json.loads(asyncio.run(bridge._rpc_createSession(source.working_dir, cfg.id,
+                    "normal", json.dumps({"reasoningEffort": effort}))))
+            with self.assertRaisesRegex(ValueError, "Harness 当前支持"):
+                create("ultra")
+            created = create("low")
+            self.assertEqual(created["reasoningEffort"], "low")
+            self.assertIsNone(created["serviceTier"])
+            self.assertEqual(store.get_meta(created["id"])["reasoningEffort"], "low")
+
+    def test_legacy_session_and_codex_turn_default_have_no_tier_override(self):
+        with _fixture() as (store, session, _, _events):
+            body = session.to_dict()
+            del body["serviceTier"]
+            store._session_path(session.id).write_text(json.dumps(body), encoding="utf-8")
+            session = store.load(session.id)
+            self.assertIsNone(session.service_tier)
+            backend = CodexOfficeBackend(self._config(BackendType.CODEX_OFFICIAL))
+            for tier in (None, "default", "priority"):
+                session.service_tier = tier
+                kwargs = {}
+                BridgeWS._add_runtime_kwargs(backend, kwargs, BridgeWS._session_runtime(session))
+                if tier is None:
+                    self.assertNotIn("service_tier", kwargs)
+                else:
+                    self.assertEqual(kwargs["service_tier"], tier)
+
     def test_dynamic_effort_survives_session_loop_and_cli(self):
         runtime = {"model": "native-next", "reasoningEffort": "ultra"}
         self.assertEqual(LoopPolicy._clean_runtime(runtime), runtime)

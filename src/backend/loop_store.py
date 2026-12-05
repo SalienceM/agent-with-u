@@ -24,7 +24,7 @@ LoopStore: 可视化 Loop 集成的状态持久化（"stage 文件"）。
 from __future__ import annotations
 
 from .loop_control import normalize_operation, normalize_receipts, operation_public, revision
-from .codex_reasoning import normalize_reasoning_effort
+from .codex_reasoning import normalize_reasoning_effort, normalize_service_tier
 from .loop_task_recovery import (diagnostic as contract_diagnostic, count as contract_count,
                                  receipts as contract_receipts, repair_active)
 
@@ -606,6 +606,8 @@ class LoopPolicy:
         effort = raw.get("reasoningEffort", raw.get("reasoning_effort"))
         if normalized := normalize_reasoning_effort(effort):
             out["reasoningEffort"] = normalized
+        if tier := normalize_service_tier(raw.get("serviceTier")):
+            out["serviceTier"] = tier
         return out
 
     def runtime_for(self, pos: str, inherit_execute: bool = True) -> dict:

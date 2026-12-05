@@ -9,7 +9,7 @@ const labels: Record<string, string> = { preview: '待确认准备', blocked: '�
 const testStates: Record<string, string> = { unknown: '未验证', passed: '有通过记录', failed: '存在失败', stale: '证据已过期' };
 const mutedStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 12 };
 const detailStyle: React.CSSProperties = { borderTop: '1px solid var(--theme-border)', padding: '12px 0', marginTop: 8 };
-const tagStyle: React.CSSProperties = { ...mutedStyle, padding: '3px 8px', borderRadius: 6, background: 'var(--theme-bg-tertiary)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const tagStyle: React.CSSProperties = { ...mutedStyle, padding: '3px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const WorkflowButton: React.FC<React.ComponentProps<typeof BaseWorkflowButton>> = ({ style, ...props }) =>
   <BaseWorkflowButton {...props} style={{ minHeight: 36, padding: '8px 14px', fontSize: 13, ...(props.tone === 'primary' ? { fontWeight: 600 } : {}), ...style }} />;
 const diagnosticHelp = (entry: MergeDiagnostic, side: string) => {
@@ -110,7 +110,7 @@ export const ProjectMergePanel: React.FC<Props> = ({ session, executor, onOpenSe
           {syncing && !finished && <span style={mutedStyle}>{row.fastForward ? '可直接快进' : '保留双方提交'}</span>}
         </div>
         <div aria-label="合并方向" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12, marginTop: 16 }}>
-          {(['source', 'target'] as const).map(side => <div key={side} style={{ padding: '12px 14px', border: '1px solid var(--theme-border)', borderRadius: 8, minWidth: 0 }}>
+          {(['source', 'target'] as const).map(side => <div key={side} style={{ padding: '12px 14px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', minWidth: 0 }}>
             <div style={mutedStyle}>{side === 'source' ? '来源分支 · 合入内容' : '目标分支 · 接收变更'}</div>
             <strong style={{ display: 'block', margin: '4px 0' }}>{side === 'source' ? sourceTitle : targetTitle}</strong>
             <code style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{row[side].branch || '游离 HEAD'}</code>
@@ -135,7 +135,7 @@ export const ProjectMergePanel: React.FC<Props> = ({ session, executor, onOpenSe
         <WorkflowButton tone="primary" disabled={!onOpenOrigin || busy} onClick={() => onOpenOrigin?.(row.sourceSessionId, row.id,
           entryRole === '主干' && [row.source.sessionId, row.target.sessionId].includes(entrySession) ? entrySession : undefined)}>进入 {operationTitle} 合并</WorkflowButton>
       </div>}
-      <div aria-label="下一步" hidden={!!repairManaged && !firstIssue && !waiting && (row.status === 'conflict' || !!repairBusy)} style={{ padding: '18px 20px', borderRadius: 12, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', marginBottom: 16, position: 'relative' }}>
+      <div aria-label="下一步" hidden={!!repairManaged && !firstIssue && !waiting && (row.status === 'conflict' || !!repairBusy)} style={{ padding: '18px 20px', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)', marginBottom: 16, position: 'relative' }}>
         <WorkflowButton tone="quiet" icon="refresh" aria-label="核对原操作" title="刷新此条合并的状态" disabled={busy || !online} onClick={c.refresh} style={{ float: 'right', margin: '-5px -8px 4px 8px' }} />
         {!online ? <><strong>执行节点离线，暂时不能继续</strong><p style={mutedStyle}>连接恢复后刷新状态。</p></>
           : waiting ? <><strong>{uncertain || row.status === 'unknown' ? '提交结果待核对' : row.status === 'preparing' ? '正在准备合并' : '正在应用合并'}</strong><p style={mutedStyle}>等待原操作结果，或点击刷新核对。</p></>

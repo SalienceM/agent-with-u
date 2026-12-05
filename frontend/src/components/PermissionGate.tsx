@@ -122,7 +122,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
               key={tc.id || i}
               style={{
                 background: 'var(--theme-bg-tertiary, var(--theme-bg-secondary, #fff))',
-                borderRadius: 8,
+                borderRadius: 'var(--ui-radius-sm, 2px)',
                 marginBottom: 6,
                 border: '1px solid var(--theme-border, rgba(0,0,0,0.1))',
                 overflow: 'hidden',
@@ -145,7 +145,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
                   {tc.name}
                 </span>
                 <span style={{
-                  fontSize: 10, padding: '2px 6px', borderRadius: 4,
+                  fontSize: 10, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: tc.status === 'done' ? 'rgba(47,129,63,0.15)' : 'rgba(203,132,25,0.15)',
                   color: tc.status === 'done' ? '#1a7f37' : '#9a6700',
                 }}>
@@ -198,7 +198,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
                       margin: 0, fontSize: 12,
                       color: 'var(--theme-text, #1f2328)',
                       background: 'var(--theme-code-bg, var(--theme-bg, #f6f8fa))',
-                      borderRadius: 4, padding: '8px 10px',
+                      borderRadius: 'var(--ui-radius-sm, 2px)', padding: '8px 10px',
                       whiteSpace: 'pre-wrap', wordBreak: 'break-all',
                       maxHeight: 300, overflow: 'auto', fontFamily: 'monospace',
                     }}>
@@ -209,7 +209,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
                       margin: 0, fontSize: 11,
                       color: 'var(--theme-text, #1f2328)',
                       background: 'var(--theme-code-bg, var(--theme-bg, #f6f8fa))',
-                      borderRadius: 4, padding: '8px 10px',
+                      borderRadius: 'var(--ui-radius-sm, 2px)', padding: '8px 10px',
                       whiteSpace: 'pre-wrap', wordBreak: 'break-all',
                       maxHeight: 300, overflow: 'auto', fontFamily: 'monospace',
                     }}>
@@ -230,7 +230,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
           onClick={() => handleGrant(false)}
           disabled={loading}
           style={{
-            padding: '6px 14px', borderRadius: 6,
+            padding: '6px 14px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid rgba(207,34,46,0.4)', background: 'rgba(207,34,46,0.08)',
             color: '#cf222e', cursor: loading ? 'wait' : 'pointer', fontSize: 12, fontWeight: 500, opacity: loading ? 0.6 : 1,
           }}
@@ -241,7 +241,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
           onClick={handleSkipRest}
           disabled={loading}
           style={{
-            padding: '6px 14px', borderRadius: 6,
+            padding: '6px 14px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid rgba(154,103,0,0.4)', background: 'rgba(203,132,25,0.1)',
             color: '#9a6700', cursor: loading ? 'wait' : 'pointer', fontSize: 12, fontWeight: 500, opacity: loading ? 0.6 : 1,
           }}
@@ -252,7 +252,7 @@ export const PermissionGate: React.FC<Props> = ({ request, onDismiss, onSkipRest
           onClick={() => handleGrant(true)}
           disabled={loading}
           style={{
-            padding: '6px 14px', borderRadius: 6,
+            padding: '6px 14px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: 'none', background: 'var(--theme-accent, #0969da)',
             color: '#fff', cursor: loading ? 'wait' : 'pointer', fontSize: 12, fontWeight: 600, opacity: loading ? 0.6 : 1,
           }}

@@ -312,7 +312,7 @@ const LoopPanelContent: React.FC<LoopPanelProps & { identity: string }> = ({
   const header = <>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
       <strong style={{ fontSize: 14 }}>{aimein ? 'AIMEIN 工作台' : 'LOOP 工作台'}</strong>
-      {!aimein && <div role="group" aria-label="LOOP 主视图" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 7, background: 'var(--theme-bg-tertiary)' }}>
+      {!aimein && <div role="group" aria-label="LOOP 主视图" style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)' }}>
         {(['panel', 'flow'] as const).map(mode => <button key={mode} aria-pressed={viewMode === mode} style={{ ...btn, borderColor: viewMode === mode ? 'var(--theme-accent)' : 'transparent', padding: '4px 10px' }}
           onClick={() => setViewMode(mode)}>{mode === 'panel' ? '面板' : '流程'}</button>)}
       </div>}
@@ -416,7 +416,7 @@ const LoopPanelContent: React.FC<LoopPanelProps & { identity: string }> = ({
           <div style={{ fontSize: 12, marginBottom: 6 }}>待纳入补充 · 只读</div><div>{addon.text}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>{(addon.images || []).map((im, index) =>
             <img key={im.id || index} alt="待纳入补充图片" src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-              style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 5 }} />)}</div>
+              style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)' }} />)}</div>
         </section>)}
       </>}
     </div>
@@ -561,7 +561,7 @@ const IntentBanner: React.FC<{ state: LoopStateT; sessionId: string;
     if (r.status === 'ok') await action('关闭意图提示', () => api.loopDismissIntent(sessionId));
   };
   return (
-    <div className="awu-reveal" style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 10, background: `${col}1a`, border: `1px solid ${col}55` }}>
+    <div className="awu-reveal" style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', background: `${col}1a`, border: `1px solid ${col}55` }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
         <span style={{ fontSize: 13, fontWeight: 700, color: col }}>⚠️ 意图可能跑偏（{high ? '高' : '中'}）</span>
         <div style={{ flex: 1 }} />
@@ -586,7 +586,7 @@ const IntentBanner: React.FC<{ state: LoopStateT; sessionId: string;
 
 const Badge: React.FC<{ text: string; color: string }> = ({ text, color }) => (
   <div style={{
-    alignSelf: 'center', padding: '4px 12px', borderRadius: 14, fontSize: 12, fontWeight: 600,
+    alignSelf: 'center', padding: '4px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', fontSize: 12, fontWeight: 600,
     color, background: `${color}1f`, border: `1px solid ${color}55`,
   }}>{text}</div>
 );
@@ -642,7 +642,7 @@ const IdeaStage: React.FC<{
               <div style={{ display: 'flex', gap: 4, marginBottom: 5, flexWrap: 'wrap' }}>
                 {(idea.images || []).map((im, i) => (
                   <img key={im.id || i} src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-                    style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--theme-border)' }} />
+                    style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)' }} />
                 ))}
               </div>
             )}
@@ -681,7 +681,7 @@ const AddonPanel: React.FC<{
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--theme-text)' }}>📌 执行中补充 (addon)</span>
         {pending.length > 0 && (
-          <span style={{ fontSize: 11, padding: '1px 8px', borderRadius: 10, background: '#bf87001f', color: '#bf8700', border: '1px solid #bf870055' }}>
+          <span style={{ fontSize: 11, padding: '1px 8px', borderRadius: 'var(--ui-radius-lg, 3px)', background: '#bf87001f', color: '#bf8700', border: '1px solid #bf870055' }}>
             {pending.length} 条待纳入
           </span>
         )}
@@ -747,15 +747,15 @@ const AddonItem: React.FC<{
 
   if (editing) {
     return (
-      <div className="awu-reveal" style={{ padding: '8px 10px', borderRadius: 8, background: '#bf87000d', border: '1px solid #bf870055' }}>
+      <div className="awu-reveal" style={{ padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#bf87000d', border: '1px solid #bf870055' }}>
         {(keptImgs.length > 0 || newImgs.length > 0) && (
           <div style={{ display: 'flex', gap: 4, marginBottom: 6, flexWrap: 'wrap' }}>
             {keptImgs.map((im, i) => (
               <div key={im.id || i} style={{ position: 'relative' }}>
                 <img src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-                  style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--theme-border)' }} />
+                  style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)' }} />
                 <button onClick={() => setKeptImgs((p) => p.filter((x) => x !== im))}
-                  style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: '50%', border: 'none', background: '#f87171', color: '#fff', fontSize: 10, cursor: 'pointer', lineHeight: '16px', padding: 0 }}>✕</button>
+                  style={{ position: 'absolute', top: -6, right: -6, width: 16, height: 16, borderRadius: 'var(--ui-radius-sm, 2px)', border: 'none', background: '#f87171', color: '#fff', fontSize: 10, cursor: 'pointer', lineHeight: '16px', padding: 0 }}>✕</button>
               </div>
             ))}
           </div>
@@ -781,7 +781,7 @@ const AddonItem: React.FC<{
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', borderRadius: 8, background: '#bf87000d', border: '1px solid #bf870033' }}>
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#bf87000d', border: '1px solid #bf870033' }}>
       <span style={{ fontSize: 12, color: '#bf8700', marginTop: 2 }}>●</span>
       <div style={{ flex: 1, minWidth: 0, cursor: imgs.length || addon.text.length > 60 ? 'pointer' : 'default' }}
         onClick={() => setOpen((v) => !v)}>
@@ -789,7 +789,7 @@ const AddonItem: React.FC<{
           <div style={{ display: 'flex', gap: 4, marginBottom: 4, flexWrap: open ? 'wrap' : 'nowrap', overflow: 'hidden' }}>
             {imgs.map((im, i) => (
               <img key={im.id || i} src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-                style={{ width: open ? 56 : 30, height: open ? 56 : 30, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--theme-border)', flexShrink: 0 }} />
+                style={{ width: open ? 56 : 30, height: open ? 56 : 30, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', flexShrink: 0 }} />
             ))}
           </div>
         )}
@@ -838,14 +838,14 @@ const AddonHistoryCard: React.FC<{ addons: Addon[]; loops: LoopRecord[] }> = ({ 
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {groups.get(seq)!.map((a) => (
-                  <div key={a.id} style={{ display: 'flex', gap: 8, padding: '6px 10px', borderRadius: 8, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+                  <div key={a.id} style={{ display: 'flex', gap: 8, padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
                     <span style={{ fontSize: 11, color: '#2da44e', marginTop: 1 }}>✓</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       {(a.images || []).length > 0 && (
                         <div style={{ display: 'flex', gap: 4, marginBottom: 4, flexWrap: 'wrap' }}>
                           {(a.images || []).map((im, i) => (
                             <img key={im.id || i} src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-                              style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--theme-border)' }} />
+                              style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)' }} />
                           ))}
                         </div>
                       )}
@@ -957,7 +957,7 @@ const RefineBox: React.FC<{
     if (r.status === 'ok') { if (r.goal) onResult?.(r.goal); setHint(''); clearImages(); onCancel(); }
   };
   return (
-    <div className="awu-reveal" style={{ marginTop: 10, padding: 10, borderRadius: 8, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-accent)' }}>
+    <div className="awu-reveal" style={{ marginTop: 10, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-accent)' }}>
       <div style={{ fontSize: 11.5, color: 'var(--theme-text-muted)', marginBottom: 6, lineHeight: 1.5 }}>
         给一句提示，由模型在「当前目标 + 原始诉求」基础上自动改写。支持贴图（Snipaste/粘贴）作为参考。每次微调都会留一版历史。
       </div>
@@ -1046,9 +1046,9 @@ const GoalCard: React.FC<{
             const sl = SRC_LABEL[g.source] || SRC_LABEL.manual;
             const cur = i === history.length - 1;
             return (
-              <div key={i} style={{ padding: '8px 10px', borderRadius: 8, background: cur ? 'var(--theme-accent-bg)' : 'var(--theme-bg-secondary)', border: `1px solid ${cur ? 'var(--theme-accent)' : 'var(--theme-border)'}` }}>
+              <div key={i} style={{ padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: cur ? 'var(--theme-accent-bg)' : 'var(--theme-bg-secondary)', border: `1px solid ${cur ? 'var(--theme-accent)' : 'var(--theme-border)'}` }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: sl.c, borderRadius: 4, padding: '1px 6px' }}>v{i + 1} · {sl.t}</span>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: '#fff', background: sl.c, borderRadius: 'var(--ui-radius-sm, 2px)', padding: '1px 6px' }}>v{i + 1} · {sl.t}</span>
                   {cur && <span style={{ fontSize: 10, color: 'var(--theme-accent)', fontWeight: 600 }}>当前</span>}
                   <span style={{ fontSize: 10, color: 'var(--theme-text-muted)' }}>{relTime(g.createdAt)}</span>
                 </div>
@@ -1064,12 +1064,12 @@ const GoalCard: React.FC<{
         <div className="awu-reveal" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontSize: 11, color: 'var(--theme-text-muted)' }}>封口前投递的想法 / 原始诉求（全局目标由此收敛而来）：</div>
           {ideas.map((it) => (
-            <div key={it.id} style={{ padding: '7px 10px', borderRadius: 8, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+            <div key={it.id} style={{ padding: '7px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
               {(it.images || []).length > 0 && (
                 <div style={{ display: 'flex', gap: 4, marginBottom: 4, flexWrap: 'wrap' }}>
                   {(it.images || []).map((im, i) => (
                     <img key={im.id || i} src={`data:${im.mime_type || 'image/png'};base64,${im.base64}`}
-                      style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--theme-border)' }} />
+                      style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)' }} />
                   ))}
                 </div>
               )}
@@ -1145,7 +1145,7 @@ const LoopFlowView: React.FC<{
         return (
           <React.Fragment key={loop.seq}>
             {newRound && (
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--theme-accent)', background: 'var(--theme-accent-bg)', borderRadius: 6, padding: '3px 10px', alignSelf: 'flex-start', margin: '6px 0' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--theme-accent)', background: 'var(--theme-accent-bg)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '3px 10px', alignSelf: 'flex-start', margin: '6px 0' }}>
                 第 {loop.round} 轮
               </div>
             )}
@@ -1186,7 +1186,7 @@ const FlowLane: React.FC<{
       ? fmtDur(loop.updatedAt - loop.subStarted.execute) : '';
     return (
       <div className="awu-card" style={{
-        display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', cursor: 'pointer',
         background: selected ? 'var(--theme-accent-bg)' : 'var(--theme-bg-secondary)',
         border: `1px solid ${selected ? 'var(--theme-accent)' : '#d2992255'}`,
       }}>
@@ -1203,7 +1203,7 @@ const FlowLane: React.FC<{
   return (
     <div className="awu-card" role="group" aria-label={`Loop #${loop.seq} 流程`} data-selected={selected}
       style={{
-        display: 'flex', alignItems: 'stretch', gap: 0, padding: '10px 12px', borderRadius: 12, cursor: 'pointer',
+        display: 'flex', alignItems: 'stretch', gap: 0, padding: '10px 12px', borderRadius: 'var(--ui-radius-lg, 3px)', cursor: 'pointer',
         background: selected ? 'var(--theme-accent-bg)' : 'var(--theme-bg-secondary)',
         border: `1px solid ${selected ? 'var(--theme-accent)' : 'var(--theme-border)'}`,
         overflowX: 'auto',
@@ -1252,14 +1252,14 @@ const FlowChip: React.FC<{
   return (
     <div style={{
       flexShrink: 0, minWidth: big ? 96 : 110, display: 'flex', flexDirection: 'column', gap: 4,
-      padding: 0, borderRadius: 10,
+      padding: 0, borderRadius: 'var(--ui-radius-lg, 3px)',
       background: 'var(--theme-bg-tertiary)',
       border: `1.5px solid ${col === 'var(--theme-text-muted)' ? 'var(--theme-border)' : col}`,
       boxShadow: pulse ? `0 0 0 0 ${col}` : 'none',
       animation: pulse ? 'awu-flow-pulse 1.3s infinite' : 'none',
     }}>
       <button type="button" onClick={onSelect} aria-label={`查看 ${title} 阶段`} data-stage-status={status}
-        style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, padding: '12px 10px', border: 0, borderRadius: 10, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
+        style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, padding: '12px 10px', border: 0, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <span className={pulse ? 'awu-status-pulse' : undefined} style={{ width: 7, height: 7, borderRadius: '50%', background: col, flexShrink: 0,
           animation: pulse ? 'awu-loop-pulse 1.2s infinite' : 'none' }} />
@@ -1335,7 +1335,7 @@ const StepRow: React.FC<{ step: LoopStep; live?: string; expanded?: boolean }> =
           {step.index}. {description || '步骤说明缺失（旧版本规划解析异常）'}
         </span>
         {!!step.attempts && step.attempts > 1 && (
-          <span style={{ fontSize: 10.5, color: '#d29922', background: '#d2992218', border: '1px solid #d2992240', borderRadius: 999, padding: '1px 7px' }}>
+          <span style={{ fontSize: 10.5, color: '#d29922', background: '#d2992218', border: '1px solid #d2992240', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '1px 7px' }}>
             自动恢复 {step.attempts - 1} 次
           </span>
         )}
@@ -1350,7 +1350,7 @@ const StepRow: React.FC<{ step: LoopStep; live?: string; expanded?: boolean }> =
         body && step.status === 'running'
           ? <div style={{ marginLeft: 22, marginTop: 4 }}><Live text={body} /></div>
           : body
-            ? <div style={{ marginLeft: 22, marginTop: 4, background: 'var(--theme-code-bg)', borderRadius: 6, padding: '6px 10px' }}><Md text={body} /></div>
+            ? <div style={{ marginLeft: 22, marginTop: 4, background: 'var(--theme-code-bg)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px' }}><Md text={body} /></div>
             : <div style={{ marginLeft: 22, marginTop: 4, color: 'var(--theme-text-muted)', fontSize: 11 }}>
                 {step.status === 'pending' ? '该步骤尚未开始。' : step.status === 'running' ? '正在等待该步骤的新实时输出…' : '该步骤已结束，暂无已加载的文本产出。可通过上方按钮重新加载详情。'}
               </div>
@@ -1365,7 +1365,7 @@ const StageAudit: React.FC<{ stage: string; detail?: StageDetail; live?: string 
       {STAGE_STATUS_LABEL[detail.status] || detail.status}{detail.attemptCount ? ` · ${detail.attemptCount} 次尝试` : ''} · {detail.message}
     </div>}
     {(detail?.attempts || []).map((attempt, index) => (
-      <div key={index} style={{ margin: '8px 0', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 6 }}>
+      <div key={index} style={{ margin: '8px 0', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
         <div style={{ color: attempt.valid ? '#2da44e' : '#bf8700', fontSize: 12 }}>第 {index + 1} 次 · {attempt.kind === 'initial' ? '首次规划' : attempt.kind === 'retry' ? '重试' : '重规划'} · {attempt.valid ? '结构校验通过' : '结构校验失败'}</div>
         <div style={{ fontSize: 12, margin: '5px 0' }}>{attempt.validation.join(' ')}</div>
         <details><summary style={{ cursor: 'pointer' }}>原始输出 · 第 {index + 1} 次</summary><pre style={auditPreStyle}>{attempt.rawOutput || '（无文本输出）'}</pre></details>
@@ -1395,7 +1395,7 @@ const CallDiagnostics: React.FC<{ calls: CallDiagnostic[]; live: boolean }> = ({
   const wait = (at?: number) => at ? elapsed(call.dispatchedAt, at) : call.dispatchedAt
     ? `尚未观察到 · ${active ? '已等' : '观察到'} ${elapsed(call.dispatchedAt, end)}` : '尚未进入 Backend';
   const counts = call.eventCounts || {};
-  return <section aria-label="模型调用诊断" style={{ border: '1px solid var(--theme-border)', borderRadius: 8, padding: 12, marginBottom: 14, overflowWrap: 'anywhere' }}>
+  return <section aria-label="模型调用诊断" style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12, marginBottom: 14, overflowWrap: 'anywhere' }}>
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
       <strong>调用诊断</strong>
       <select aria-label="选择调用记录" value={call.id} onChange={event => setSelectedId(event.target.value)} style={{ ...btn, maxWidth: '100%' }}>
@@ -1501,7 +1501,7 @@ const LoopDetail: React.FC<{
               {(loop.manualMessages || []).map((message) => (
                 <div key={message.id} style={{
                   borderLeft: `3px solid ${message.role === 'user' ? '#d29922' : '#2da44e'}`,
-                  padding: '7px 10px', borderRadius: 6, background: 'var(--theme-code-bg)',
+                  padding: '7px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-code-bg)',
                 }}>
                   <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--theme-text-muted)', marginBottom: 4 }}>
                     {message.role === 'user' ? '人工指令' : '模型处理'}
@@ -1578,7 +1578,7 @@ const LoopDetail: React.FC<{
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {groups.map((g, gi) => g.length > 1 ? (
               // 并行组：左侧竖条 + 「并行」标识
-              <div key={gi} style={{ borderLeft: '3px solid #8957e5', paddingLeft: 10, background: '#8957e50d', borderRadius: 6, padding: '6px 10px' }}>
+              <div key={gi} style={{ borderLeft: '3px solid #8957e5', paddingLeft: 10, background: '#8957e50d', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 10px' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#8957e5', marginBottom: 4 }}>⚡ 并行执行（{g.length} 步同时）</div>
                 {g.map((s) => <StepRow key={s.index} step={s} live={progress[`${loop.seq}:step${s.index}`]} expanded={target === `step${s.index}`} />)}
               </div>
@@ -1661,7 +1661,7 @@ const BackendTag: React.FC<{ role: 'prepare' | 'execute' | 'analysis'; label?: s
   return (
     <span title={`${meta.tip}：${label}`} style={{
       display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5,
-      padding: '1px 7px', borderRadius: 999, lineHeight: 1.7, whiteSpace: 'nowrap',
+      padding: '1px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', lineHeight: 1.7, whiteSpace: 'nowrap',
       background: `${meta.col}14`, border: `1px solid ${meta.col}44`, color: meta.col,
     }}>{meta.icon}{label}</span>
   );
@@ -1671,7 +1671,7 @@ const Live: React.FC<{ text: string }> = ({ text }) => (
   <div style={{
     whiteSpace: 'pre-wrap', fontSize: 12.5, lineHeight: 1.5, fontFamily: 'monospace',
     color: 'var(--theme-text-muted)', maxHeight: 200, overflow: 'auto',
-    background: 'var(--theme-code-bg)', borderRadius: 6, padding: 8,
+    background: 'var(--theme-code-bg)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 8,
   }}>{text}<span className="awu-status-pulse" style={{ animation: 'awu-loop-pulse 1s infinite' }}>▋</span></div>
 );
 
@@ -1694,7 +1694,7 @@ const overlay: React.CSSProperties = {
 const shell: React.CSSProperties = {
   width: '92%', maxWidth: 1000, height: '88vh', display: 'flex', flexDirection: 'column',
   background: 'var(--theme-bg-secondary, #fff)', border: '1px solid var(--theme-border)',
-  borderRadius: 14, overflow: 'hidden', boxShadow: '0 12px 48px rgba(0,0,0,0.4)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', overflow: 'hidden', boxShadow: '0 12px 48px rgba(0,0,0,0.4)',
 };
 // 内嵌模式：填满所在 pane，无浮层 backdrop / 圆角 / 阴影
 const embeddedShell: React.CSSProperties = {
@@ -1706,22 +1706,22 @@ const embeddedShell: React.CSSProperties = {
 };
 const btn: React.CSSProperties = {
   background: 'var(--theme-bg-tertiary)', border: '1px solid var(--theme-border)',
-  color: 'var(--theme-text)', fontSize: 12, padding: '5px 10px', borderRadius: 6, cursor: 'pointer',
+  color: 'var(--theme-text)', fontSize: 12, padding: '5px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
 };
 const btnActive: React.CSSProperties = { background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', borderColor: 'var(--theme-accent)' };
 const primaryBtn: React.CSSProperties = {
   background: 'var(--theme-accent)', border: 'none', color: '#fff',
-  fontSize: 13, fontWeight: 600, padding: '8px 16px', borderRadius: 8, cursor: 'pointer', whiteSpace: 'nowrap',
+  fontSize: 13, fontWeight: 600, padding: '8px 16px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', whiteSpace: 'nowrap',
 };
 const inputBase: React.CSSProperties = {
   background: 'var(--theme-input-bg)', border: '1px solid var(--theme-border)',
-  color: 'var(--theme-text)', borderRadius: 8, padding: '8px 10px', fontSize: 13, outline: 'none', fontFamily: 'inherit',
+  color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '8px 10px', fontSize: 13, outline: 'none', fontFamily: 'inherit',
 };
 const ideaCard: React.CSSProperties = {
-  padding: 'var(--ui-section-padding, 12px)', borderRadius: 10, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)',
+  padding: 'var(--ui-section-padding, 12px)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)',
 };
 const sealBox: React.CSSProperties = {
-  padding: 'var(--ui-section-padding, 14px)', borderRadius: 12, background: 'var(--theme-bg-tertiary)', border: '1px solid var(--theme-border)',
+  padding: 'var(--ui-section-padding, 14px)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-tertiary)', border: '1px solid var(--theme-border)',
 };
 const miniX: React.CSSProperties = {
   background: 'none', border: 'none', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 12, padding: 2,
@@ -1752,7 +1752,7 @@ if (typeof document !== 'undefined' && !document.getElementById('awu-loop-css'))
 .awu-loop ::placeholder { color: var(--theme-text-muted); opacity: 0.7; }
 /* 细滚动条，统一观感 */
 .awu-loop *::-webkit-scrollbar { width: 9px; height: 9px; }
-.awu-loop *::-webkit-scrollbar-thumb { background: var(--theme-border); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+.awu-loop *::-webkit-scrollbar-thumb { background: var(--theme-border); border-radius: var(--ui-radius-sm, 2px); border: 2px solid transparent; background-clip: padding-box; }
 .awu-loop *::-webkit-scrollbar-thumb:hover { background: var(--theme-text-muted); background-clip: padding-box; }
 .awu-loop *::-webkit-scrollbar-track { background: transparent; }
 /* 卡片悬停轻微抬升（仅标了 awu-card 的） */

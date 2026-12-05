@@ -8,6 +8,37 @@ const measure = (locator: Locator) => locator.evaluate(node => {
     paddingX: parseFloat(css.paddingLeft), paddingY: parseFloat(css.paddingTop) };
 });
 
+test('page cards, dialogs and chat bubbles have subtle corners while dots and square edges keep their shape', async ({ page }, info) => {
+  await page.goto('/');
+  const card = page.locator('.home-card').first();
+  await expect(card).toBeVisible();
+  for (const control of [card, page.locator('.home-status-item').first(), page.locator('.home-action-grid button').first()]) {
+    await expect(control).toHaveCSS('border-radius', /^[1-3]px$/);
+  }
+  await expect(page.locator('.home-card-header').first()).toHaveCSS('border-radius', '0px');
+  await expect(page.locator('.home-status-dot').first()).toHaveCSS('border-radius', '50%');
+  await page.screenshot({ path: info.outputPath('home-corners.png') });
+
+  await page.locator('.home-action-grid button').first().click();
+  const dialog = page.getByRole('heading', { name: 'New Session', exact: true }).locator('..');
+  await expect(dialog).toHaveCSS('border-radius', /^[1-3]px$/);
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS('border-radius', /^[1-3]px$/);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  const sidebarButton = page.getByRole('button', { name: '打开会话列表', exact: true });
+  if (await sidebarButton.isVisible()) await sidebarButton.click();
+  await page.locator('.awu-sidebar').getByText('客户工作会话 5', { exact: true }).click();
+  const bubble = page.locator('[data-session-tab-panel]:visible .message-bubble-wrapper').first();
+  await expect(bubble).toBeVisible();
+  const { borderTopLeftRadius, borderBottomLeftRadius } = await bubble.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { borderTopLeftRadius: style.borderTopLeftRadius, borderBottomLeftRadius: style.borderBottomLeftRadius };
+  });
+  expect(borderTopLeftRadius).toMatch(/^[1-3]px$/);
+  expect(parseFloat(borderBottomLeftRadius)).toBeLessThan(parseFloat(borderTopLeftRadius));
+  await page.screenshot({ path: info.outputPath('chat-corners.png') });
+});
+
 for (const theme of ['dark', 'light']) {
   test(`${theme}: compact desktop chrome preserves text size; touch layouts keep their spacing`, async ({ page }, info) => {
     const errors: string[] = [];
@@ -83,6 +114,7 @@ for (const theme of ['dark', 'light']) {
 
 test('LOOP header keeps Kit and Token controls separate and reachable', async ({ page }, info) => {
   await page.goto('/');
+  await expect(page.getByRole('main', { name: '工作总览' })).toBeVisible();
   const opener = page.getByRole('button', { name: '打开会话列表', exact: true });
   if (await opener.isVisible()) await opener.click();
   await page.locator('.awu-sidebar').getByText('首页交付 Loop 1', { exact: true }).click();

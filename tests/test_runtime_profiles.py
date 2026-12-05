@@ -82,26 +82,32 @@ class RuntimeProfileTests(unittest.TestCase):
     def test_roles_only_inherit_execute_runtime_on_the_same_backend(self):
         bridge = BridgeWS.__new__(BridgeWS)
         session = SimpleNamespace(
-            backend_id="session-backend", model_override="session-model", reasoning_effort="low",
+            backend_id="session-backend", model_override="session-model", reasoning_effort="low", service_tier="default",
         )
         state = SimpleNamespace(policy=LoopPolicy.from_dict({
             "backends": {"prepare": "worker", "execute": "worker"},
-            "runtimes": {"execute": {"model": "worker-model", "reasoningEffort": "high"}},
+            "runtimes": {"execute": {"model": "worker-model", "reasoningEffort": "high", "serviceTier": "priority"}},
         }))
         self.assertEqual(
             bridge._loop_runtime(session, state, "prepare", "worker", "worker"),
-            {"model": "worker-model", "reasoningEffort": "high"},
+            {"model": "worker-model", "reasoningEffort": "high", "serviceTier": "priority"},
         )
         self.assertEqual(
             bridge._loop_runtime(session, state, "analysis", "reviewer", "worker"),
             {},
         )
 
-    def test_unknown_effort_is_dropped_but_custom_model_is_kept(self):
-        policy = LoopPolicy.from_dict({
-            "runtimes": {"analysis": {"model": "future-model", "reasoningEffort": "ultra"}},
-        })
-        self.assertEqual(policy.runtime_for("analysis"), {"model": "future-model"})
+    def test_effort_and_speed_validate_native_identifiers_independently(self):
+        for effort, tier, expected in (
+            ("ultra", "P2", {"reasoningEffort": "ultra", "serviceTier": "P2"}),
+            ("bad effort", "P2", {"serviceTier": "P2"}),
+            ("ultra", "bad tier", {"reasoningEffort": "ultra"}),
+        ):
+            with self.subTest(effort=effort, tier=tier):
+                policy = LoopPolicy.from_dict({
+                    "runtimes": {"analysis": {"model": "future-model", "reasoningEffort": effort, "serviceTier": tier}},
+                })
+                self.assertEqual(policy.runtime_for("analysis"), {"model": "future-model", **expected})
 
     def test_max_effort_is_supported_for_strict_review(self):
         policy = LoopPolicy.from_dict({

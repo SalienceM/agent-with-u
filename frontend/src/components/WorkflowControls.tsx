@@ -45,7 +45,7 @@ export const WorkflowButton = forwardRef<HTMLButtonElement, ButtonProps>(({ tone
   return <button {...props} ref={ref} type={props.type || 'button'}
     onMouseEnter={e => { setHover(true); props.onMouseEnter?.(e); }} onMouseLeave={e => { setHover(false); props.onMouseLeave?.(e); }}
     style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 30, padding: '5px 10px',
-      boxSizing: 'border-box', borderRadius: 8, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, lineHeight: '18px',
+      boxSizing: 'border-box', borderRadius: 'var(--ui-radius-sm, 2px)', fontFamily: 'inherit', fontSize: 12, fontWeight: 500, lineHeight: '18px',
       border: `1px solid ${tone === 'quiet' ? 'transparent' : 'var(--theme-border, #dce1e8)'}`,
       background: tone === 'primary' ? 'var(--theme-accent, #4b82f0)' : active ? 'var(--theme-accent-bg, #4b82f014)' : hover ? 'var(--theme-bg-tertiary, #eef1f6)' : tone === 'quiet' ? 'transparent' : 'var(--theme-bg-secondary, #f6f8fa)',
       color: tone === 'primary' ? '#fff' : active ? 'var(--theme-accent, #4b82f0)' : tone === 'quiet' ? 'var(--theme-text-muted, #687487)' : 'var(--theme-text, #273244)',
@@ -55,15 +55,15 @@ export const WorkflowButton = forwardRef<HTMLButtonElement, ButtonProps>(({ tone
   </button>;
 });
 
-export const workflowFieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 6, padding: '9px 11px', font: 'inherit', fontSize: 13, border: '1px solid var(--theme-border, #dce1e8)', borderRadius: 8, background: 'var(--theme-input-bg, var(--theme-bg, #fff))', color: 'var(--theme-text, #273244)' };
+export const workflowFieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', marginTop: 6, padding: '9px 11px', font: 'inherit', fontSize: 13, border: '1px solid var(--theme-border, #dce1e8)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg, var(--theme-bg, #fff))', color: 'var(--theme-text, #273244)' };
 export const workflowHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, padding: '16px 18px', flexWrap: 'wrap', borderBottom: '1px solid var(--theme-border, #dce1e8)', flexShrink: 0 };
 export const workflowNavStyle: React.CSSProperties = { background: 'var(--theme-bg, #f8f9fc)', padding: 8, borderRight: '1px solid var(--theme-border, #dce1e8)', display: 'flex', flexDirection: 'column', gap: 4 };
-export const workflowDialogStyle: React.CSSProperties = { fontFamily: 'inherit', fontSize: 13, lineHeight: 1.65, border: '1px solid var(--theme-border, #dce1e8)', boxShadow: '0 24px 80px #0004', borderRadius: 16 };
-export const workflowNoticeStyle: React.CSSProperties = { margin: '8px 0', padding: '10px 12px', borderRadius: 8, background: 'var(--theme-bg, #f4f6fa)', color: 'var(--theme-text-muted, #687487)', fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere' };
+export const workflowDialogStyle: React.CSSProperties = { fontFamily: 'inherit', fontSize: 13, lineHeight: 1.65, border: '1px solid var(--theme-border, #dce1e8)', boxShadow: '0 24px 80px #0004', borderRadius: 'var(--ui-radius-lg, 3px)' };
+export const workflowNoticeStyle: React.CSSProperties = { margin: '8px 0', padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg, #f4f6fa)', color: 'var(--theme-text-muted, #687487)', fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere' };
 
 export const WorkflowEmptyState: React.FC<{ icon: IconName; title: string; children: React.ReactNode }> = ({ icon, title, children }) =>
   <div style={{ minHeight: 240, height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: 24, gap: 12 }}>
-    <span style={{ display: 'grid', placeItems: 'center', width: 52, height: 52, borderRadius: 16, color: 'var(--theme-accent, #4b82f0)', background: 'var(--theme-accent-bg, #4b82f014)' }}><WorkflowIcon name={icon} size={25} /></span>
+    <span style={{ display: 'grid', placeItems: 'center', width: 52, height: 52, borderRadius: 'var(--ui-radius-lg, 3px)', color: 'var(--theme-accent, #4b82f0)', background: 'var(--theme-accent-bg, #4b82f014)' }}><WorkflowIcon name={icon} size={25} /></span>
     <strong style={{ fontSize: 16, fontWeight: 600 }}>{title}</strong>
     <div style={{ maxWidth: 340, color: 'var(--theme-text-muted, #687487)', fontSize: 13, lineHeight: 1.8 }}>{children}</div>
   </div>;
@@ -103,12 +103,12 @@ export const WorkflowPopover: React.FC<{ label: string; title: string; icon: Ico
     <WorkflowButton ref={trigger} tone="quiet" icon={icon} aria-label={label} title={title || label} aria-expanded={open} aria-haspopup="dialog" disabled={frozen}
       style={{ whiteSpace: 'nowrap', ...(overflow && !attention ? { width: '100%', justifyContent: 'flex-start' } : {}), ...(warning ? { color: 'var(--theme-warning, #b7791f)' } : {}) }}
       onClick={() => { onOpenChange(!open); if (!open) requestAnimationFrame(() => panel.current?.focus()); }}>
-      {title}{badge != null && <span style={{ minWidth: 16, padding: '0 4px', borderRadius: 5, fontSize: 10, background: 'var(--theme-accent-bg, #4b82f014)', color: 'var(--theme-accent, #4b82f0)' }}>{badge}</span>}
+      {title}{badge != null && <span style={{ minWidth: 16, padding: '0 4px', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, background: 'var(--theme-accent-bg, #4b82f014)', color: 'var(--theme-accent, #4b82f0)' }}>{badge}</span>}
     </WorkflowButton>
     </WorkflowOverflowItem>
     <AppModalPortal><div ref={panel} role="dialog" aria-label={label} tabIndex={-1} hidden={!open}
       style={{ position: 'fixed', zIndex: 30000, boxSizing: 'border-box', ...position, display: open ? 'block' : 'none', overflow: 'auto', padding: 16,
-        border: '1px solid var(--theme-border, #dce1e8)', borderRadius: 12, background: 'var(--theme-panel-solid, var(--theme-bg-secondary, #fff))', color: 'var(--theme-text, #273244)', boxShadow: '0 12px 40px #0003', font: 'inherit', fontSize: 12, lineHeight: 1.6 }}>
+        border: '1px solid var(--theme-border, #dce1e8)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-panel-solid, var(--theme-bg-secondary, #fff))', color: 'var(--theme-text, #273244)', boxShadow: '0 12px 40px #0003', font: 'inherit', fontSize: 12, lineHeight: 1.6 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
         <strong style={{ fontSize: 13 }}>{label}</strong><WorkflowButton tone="quiet" icon="close" aria-label={`收起${label}`} onClick={() => { onOpenChange(false); focusTrigger(); }} style={{ padding: 4, minHeight: 26 }} />
       </div>{children}

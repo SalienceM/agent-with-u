@@ -132,7 +132,7 @@ export function useRoleReviewComposer({ session, executor, scope, textarea, chan
     finally { if (current === epoch.current) { pending.current = false; setBusy(false); } }
   };
   const controls = <>
-    {review.roles.length > 0 && <section aria-label="评议选择" style={{ padding: 12, marginBottom: 8, borderRadius: 10, border: '1px solid var(--theme-border)', background: 'var(--theme-panel-solid, var(--theme-bg-secondary))', fontSize: 12 }}>
+    {review.roles.length > 0 && <section aria-label="评议选择" style={{ padding: 12, marginBottom: 8, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)', background: 'var(--theme-panel-solid, var(--theme-bg-secondary))', fontSize: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}><strong style={{ flex: 1 }}>请角色评议回答</strong><WorkflowButton tone="quiet" disabled={busy || !!unknown} onClick={() => { change({ ...review, roles: [], targetIds: [], newContext: false }); setNotice(''); }}>退出评议</WorkflowButton></div>
       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}><span style={{ color: 'var(--theme-text-muted)' }}>参与角色</span>{review.roles.map(role => <WorkflowButton disabled={busy} key={role.id} onClick={() => change({ ...review, roles: review.roles.filter(item => item.id !== role.id) })}>#{role.name} ×</WorkflowButton>)}<WorkflowButton tone="quiet" disabled={busy} onClick={() => start()}>添加角色</WorkflowButton></div>
       <div style={{ marginTop: 10, padding: '8px 10px', borderLeft: '2px solid var(--theme-accent)', background: 'var(--theme-bg)' }}>
@@ -153,7 +153,7 @@ export function useRoleReviewComposer({ session, executor, scope, textarea, chan
     </section>}
     {(notice || unknown) && <div role="status" style={{ fontSize: 12, padding: 6, overflowWrap: 'anywhere' }}>{notice || '原评议接收结果待核对'}{unknown && <WorkflowButton onClick={() => void check()}>核对原评议</WorkflowButton>}</div>}
   </>;
-  const menu = query !== null && <div role="listbox" aria-label="选择评议角色" style={{ position: 'absolute', bottom: '100%', left: 8, right: 8, zIndex: 20, maxHeight: 240, overflow: 'auto', padding: 8, borderRadius: 10, boxShadow: '0 8px 28px #0002', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary, white)' }}>
+  const menu = query !== null && <div role="listbox" aria-label="选择评议角色" style={{ position: 'absolute', bottom: '100%', left: 8, right: 8, zIndex: 20, maxHeight: 240, overflow: 'auto', padding: 8, borderRadius: 'var(--ui-radius-lg, 3px)', boxShadow: '0 8px 28px #0002', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary, white)' }}>
     {!candidates.length && <div>没有匹配角色；可在角色库中维护。</div>}
     {onManageRoles && <WorkflowButton tone="quiet" onClick={() => { setQuery(null); onManageRoles(); }}>管理角色</WorkflowButton>}
     {candidates.map((row, i) => <WorkflowButton role="option" aria-selected={i === index} key={row.id} onMouseEnter={() => setIndex(i)} onClick={() => select(row)} style={{ display: 'block', padding: 8, width: '100%', textAlign: 'left' }}>#{row.name}</WorkflowButton>)}

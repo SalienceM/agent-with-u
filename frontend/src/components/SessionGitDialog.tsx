@@ -32,7 +32,7 @@ export const SessionGitDialog: React.FC<{ session: GitSession; focusTarget?: HTM
   }, [session.id, session.execKey, revision]);
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 8990, display: 'grid', placeItems: 'center', padding: 12, background: '#0007' }}>
     <section role="dialog" aria-modal="true" aria-label="会话 Git 工作区" style={{ width: 'min(540px, 100%)', maxHeight: 'calc(100dvh - 24px)', overflow: 'auto',
-      borderRadius: 12, border: '1px solid var(--theme-border)', background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text, #e6edf3)', padding: 16, boxSizing: 'border-box' }}
+      borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)', background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text, #e6edf3)', padding: 16, boxSizing: 'border-box' }}
       onKeyDown={event => {
         // 提交/历史等子面板通过 Portal 弹出，不能由外层 Escape 关闭。
         if (!event.currentTarget.contains(event.target as Node) || event.nativeEvent.isComposing) return;

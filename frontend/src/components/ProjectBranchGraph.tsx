@@ -72,7 +72,7 @@ export const ProjectBranchGraph: React.FC<Props> = ({ session, executor, onOpenS
     {changed && <p role="status">合并状态有更新，请刷新查看。</p>}
     {error && <p role="alert" style={workflowNoticeStyle}>{error}</p>}
     {data && <>
-      <div aria-label="分支状态" style={{ border: '1px solid var(--theme-border)', borderRadius: 10, overflow: 'hidden', marginBottom: 20 }}>
+      <div aria-label="分支状态" style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', overflow: 'hidden', marginBottom: 20 }}>
         {data.branches.map(branch => <button key={branch.sessionId} type="button" aria-pressed={focused?.sessionId === branch.sessionId}
           onClick={() => { setBranchId(branch.sessionId); setSelected(''); }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 20px', width: '100%', textAlign: 'left', padding: '14px 16px', font: 'inherit', color: 'var(--theme-text)', cursor: 'pointer', border: 0, borderBottom: '1px solid var(--theme-border)', borderLeft: `3px solid ${focused?.sessionId === branch.sessionId ? 'var(--theme-accent, #4b82f0)' : 'transparent'}`, background: focused?.sessionId === branch.sessionId ? 'var(--theme-accent-bg, #4b82f014)' : 'transparent' }}>
           <span style={{ minWidth: 0, flex: '1 1 220px' }}><strong style={{ display: 'block', overflowWrap: 'anywhere', fontSize: 14 }}>{branch.title} <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--theme-text-muted)' }}>{branch.main ? '主干' : branch.sessionId === session ? '当前分支' : '副本'}</span></strong>
@@ -99,7 +99,7 @@ export const ProjectBranchGraph: React.FC<Props> = ({ session, executor, onOpenS
       </div>
       {graph && <>
         <p style={{ fontSize: 12, color: 'var(--theme-text-muted)' }}>颜色区分提交路径；分支名称以节点标签和下方记录为准。多个分支可以包含同一提交。</p>
-      <div ref={canvas} tabIndex={0} aria-label="横向 Git 提交图" style={{ overflow: 'auto', maxHeight: 300, border: '1px solid var(--theme-border)', borderRadius: 10 }}>
+      <div ref={canvas} tabIndex={0} aria-label="横向 Git 提交图" style={{ overflow: 'auto', maxHeight: 300, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)' }}>
         <svg width={graph.width} height={graph.height} style={{ display: 'block' }} aria-label="提交关系">
           {graph.edges.map(({ child, parent, parentHash }) => <path key={`${child.hash}:${parentHash}`} data-edge={`${parentHash}:${child.hash}`}
             d={parent ? `M ${parent.x} ${parent.y} C ${parent.x + 35} ${parent.y}, ${child.x - 35} ${child.y}, ${child.x} ${child.y}` : `M 8 ${child.y} L ${child.x} ${child.y}`}
@@ -123,7 +123,7 @@ export const ProjectBranchGraph: React.FC<Props> = ({ session, executor, onOpenS
             <td style={{ verticalAlign: 'top', padding: '10px 0' }}><WorkflowButton tone="quiet" aria-pressed={selected === commit.hash} onClick={() => choose(commit.hash)}>{commit.hash.slice(0, 8)}</WorkflowButton></td>
             <td style={{ padding: '10px 4px', overflowWrap: 'anywhere' }}><div style={{ fontWeight: 500, fontSize: 13 }}>{commit.message}{commit.parents.length > 1 ? ' · 合并提交' : ''}</div>
               <div style={{ color: 'var(--theme-text-muted)', margin: '4px 0 8px' }}>{commit.author} · {new Date(commit.date).toLocaleDateString()}</div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{data.branches.filter(branch => membership.get(commit.hash)?.includes(branch.sessionId)).map(branch => <span key={branch.sessionId} title={branch.branch} style={{ padding: '2px 7px', border: '1px solid var(--theme-border)', borderRadius: 5, fontSize: 11 }}>{branch.title}{branch.main ? ' · 主干' : ''}</span>)}</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{data.branches.filter(branch => membership.get(commit.hash)?.includes(branch.sessionId)).map(branch => <span key={branch.sessionId} title={branch.branch} style={{ padding: '2px 7px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 11 }}>{branch.title}{branch.main ? ' · 主干' : ''}</span>)}</div>
             </td>
           </tr>)}</tbody>
         </table>

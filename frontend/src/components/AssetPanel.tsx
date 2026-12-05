@@ -201,12 +201,12 @@ const emptyStyle: React.CSSProperties = {
   color: 'var(--theme-text-muted, #656d76)', lineHeight: 1.6,
 };
 const cardStyle: React.CSSProperties = {
-  display: 'flex', gap: 8, padding: 8, borderRadius: 8,
+  display: 'flex', gap: 8, padding: 8, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg, rgba(255,255,255,0.04))',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.08))',
 };
 const thumbBoxStyle: React.CSSProperties = {
-  width: 56, height: 56, flexShrink: 0, borderRadius: 6,
+  width: 56, height: 56, flexShrink: 0, borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(0,0,0,0.25)', overflow: 'hidden',
 };
@@ -221,7 +221,7 @@ const subStyle: React.CSSProperties = {
   fontSize: 10, color: 'var(--theme-text-muted, #656d76)', marginTop: 1,
 };
 const tagStyle: React.CSSProperties = {
-  fontSize: 9, padding: '1px 5px', borderRadius: 4,
+  fontSize: 9, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-accent-bg, rgba(122,162,247,0.15))',
   color: 'var(--theme-accent, #7aa2f7)',
 };

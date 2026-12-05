@@ -39,7 +39,7 @@ class TextOnlyTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {'CODEX_HOME': root}), \
                 patch('src.backend.codex_app_server.CodexAppServerProcess', return_value=conn):
             task = asyncio.create_task(send_text_only(backend, content='review', constraints='restricted',
-                session_id='role', message_id='report', on_delta=deltas.append, on_activity=preview))
+                session_id='role', message_id='report', on_delta=deltas.append, on_activity=preview, service_tier='priority'))
             try:
                 await events.put({'method': 'item/reasoning/textDelta', 'params': {'delta': 'PRIVATE'}})
                 await events.put({'method': 'item/agentMessage/delta', 'params': {'delta': '{"summary":'}})
@@ -56,6 +56,9 @@ class TextOnlyTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(task, return_exceptions=True)
         self.assertEqual([('{"summary":', False), ('"ok"}', False), ('{"summary":"ok"}', True)], activity)
         self.assertEqual(['{"summary":"ok"}'], [delta.text for delta in deltas])
+        params = {call.args[0]: call.args[1] for call in conn.request.await_args_list}
+        self.assertEqual(params['turn/start']['serviceTierForTurn'], 'priority')
+        self.assertNotIn('serviceTier', params['thread/start'])
         conn.close.assert_awaited_once()
 
     async def test_qwen_and_claude_enable_partial_messages_and_keep_final_result_single(self):
@@ -308,6 +311,7 @@ class TextOnlyTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as root:
             Path(root, "config.toml").write_text('''model = "configured-model"
 model_provider = "custom"
+service_tier = "priority"
 developer_instructions = "PRIVATE PROJECT"
 notify = ["dangerous-hook"]
 [model_providers.custom]
@@ -319,6 +323,7 @@ command = "dangerous-mcp"
 ''', encoding="utf-8")
             config = _codex_connection_config(Path(root))
             self.assertEqual(config["model"], "configured-model")
+            self.assertEqual(config["service_tier"], "priority")
             self.assertEqual(config["model_providers"]["custom"], {"base_url": "http://provider", "env_key": "PROVIDER_KEY"})
             self.assertNotIn("mcp_servers", config)
             self.assertNotIn("notify", config)

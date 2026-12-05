@@ -228,14 +228,14 @@ export const LoopPolicyEditor: React.FC<{
           min={1} max={3} step={1} onChange={(v) => set({ stepMaxAttempts: v })} />
       </div>
 
-      <div style={{ fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: 1.55, padding: '7px 9px', borderRadius: 7, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+      <div style={{ fontSize: 11, color: 'var(--theme-text-muted)', lineHeight: 1.55, padding: '7px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
         自动防卡死：单步超过设定时间没有任何新事件时，会关闭当前 Backend 调用，保留已经落盘的文件，
         用全新模型上下文重试当前步；达到次数上限后停止盲跑后续依赖步骤，交给评审和下一轮重新选路。
         持续无实质推进会暂停 Auto；安全或全局阻塞可提前暂停。Codex 自动调用使用原生只读/工作区写入沙箱，其他 Backend 仍需验证测试数据隔离，不能把提示词当作沙箱。
       </div>
 
       {/* 防自欺：独立对抗式评审 */}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', padding: '8px 10px', borderRadius: 8, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
         <input type="checkbox" disabled={aimein} checked={aimein || value.independentEval} onChange={(e) => set({ independentEval: e.target.checked })} style={{ marginTop: 2 }} />
         <span>
           <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--theme-text)' }}>独立对抗式评审（防自欺）</span>
@@ -246,7 +246,7 @@ export const LoopPolicyEditor: React.FC<{
       </label>
 
       {/* 意图守卫 */}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', padding: '8px 10px', borderRadius: 8, background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
         <input type="checkbox" checked={value.intentGuard} onChange={(e) => set({ intentGuard: e.target.checked })} style={{ marginTop: 2 }} />
         <span>
           <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--theme-text)' }}>意图守卫（早期偏差提示）</span>
@@ -288,7 +288,7 @@ export const LoopPolicyEditor: React.FC<{
             const roleRuntime = normalizeModelRuntime(value.runtimes?.[pos.key]);
             return (
               <div key={pos.key} style={{
-                padding: '9px 10px', border: '1px solid var(--theme-border)', borderRadius: 9,
+                padding: '9px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
                 background: 'var(--theme-bg-secondary)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7, flexWrap: 'wrap' }}>
@@ -397,7 +397,7 @@ export function aimeinReviewerIssue(policy: LoopPolicy, backends: any[]): string
 const AimeinReviewers: React.FC<{ value: LoopPolicy; onChange: (patch: Partial<LoopPolicy>) => void; backends: any[]; sessionId?: string; execKey?: string }> = ({ value, onChange, backends, sessionId, execKey }) => {
   const reviewers = Array.from({ length: value.aimeinReviewers?.length || 3 }, (_, i) => value.aimeinReviewers?.[i] || { backendId: '', model: '' });
   const issue = aimeinReviewerIssue(value, backends);
-  return <section aria-label="AIMEIN 独立评审" style={{ padding: 12, border: '1px solid var(--theme-accent)', borderRadius: 10 }}>
+  return <section aria-label="AIMEIN 独立评审" style={{ padding: 12, border: '1px solid var(--theme-accent)', borderRadius: 'var(--ui-radius-lg, 3px)' }}>
     <strong>评审组</strong>
     <div role="group" aria-label="评委人数" style={{ display: 'flex', gap: 6, margin: '10px 0' }}>{[1, 2, 3].map(count => <button key={count} type="button" aria-pressed={reviewers.length === count} onClick={() => onChange({ aimeinReviewers: Array.from({ length: count }, (_, i) => reviewers[i] || { backendId: '', model: '' }) })} style={{ ...inputBase, cursor: 'pointer', padding: '6px 14px', borderColor: reviewers.length === count ? 'var(--theme-accent)' : 'var(--theme-border)' }}>{count} 位</button>)}</div>
     <p style={{ fontSize: 12, lineHeight: 1.6 }}>{reviewers.length === 1 ? '一位独立把关，评审视角更集中。' : '不同模型提供互补视角。'}全部启用评委通过才推进；每位使用新会话和同一份成果。人数在下一次尝试冻结。</p>
@@ -437,16 +437,16 @@ const NumField: React.FC<{
 
 const inputBase: React.CSSProperties = {
   background: 'var(--theme-input-bg, #fff)', border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  color: 'var(--theme-text, #1f2328)', borderRadius: 8, padding: '7px 9px', fontSize: 13,
+  color: 'var(--theme-text, #1f2328)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 9px', fontSize: 13,
   outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box',
 };
 const labelRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 };
 const labelText: React.CSSProperties = { fontSize: 12, fontWeight: 600, color: 'var(--theme-text, #1f2328)', marginBottom: 4 };
 const resetBtn: React.CSSProperties = {
-  marginLeft: 'auto', background: 'none', border: '1px solid var(--theme-border)', borderRadius: 6,
+  marginLeft: 'auto', background: 'none', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 11, padding: '2px 8px',
 };
 const smallBtn: React.CSSProperties = {
   background: 'var(--theme-bg-tertiary, #f6f8fa)', border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  borderRadius: 7, color: 'var(--theme-text, #1f2328)', cursor: 'pointer', fontSize: 12, padding: '6px 10px', whiteSpace: 'nowrap',
+  borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text, #1f2328)', cursor: 'pointer', fontSize: 12, padding: '6px 10px', whiteSpace: 'nowrap',
 };

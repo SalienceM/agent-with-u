@@ -110,7 +110,7 @@ export const RoleReviewPanel: React.FC<Props> = ({ session, executor, open, onOp
         onClick={() => acknowledge(attention.id)} style={{ padding: '3px 6px' }}>×</WorkflowButton>}
     </span>}
     {open && <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 31000, display: 'grid', placeItems: 'center', padding: 10, background: '#0007' }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="角色评议详情" style={{ ...workflowDialogStyle, width: 'min(1080px, 100%)', height: 'min(85vh, 800px)', background: 'var(--theme-panel-solid, var(--theme-bg-secondary, white))', color: 'var(--theme-text, black)', borderRadius: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="角色评议详情" style={{ ...workflowDialogStyle, width: 'min(1080px, 100%)', height: 'min(85vh, 800px)', background: 'var(--theme-panel-solid, var(--theme-bg-secondary, white))', color: 'var(--theme-text, black)', borderRadius: 'var(--ui-radius-lg, 3px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') { event.preventDefault(); onClose(); }
@@ -148,7 +148,7 @@ export const RoleReviewPanel: React.FC<Props> = ({ session, executor, open, onOp
                 <p>同意 {visible.counts?.agree || 0}/{visible.counts?.total || 0} 个评估要点 · 部分同意 {visible.counts?.partial || 0} · 不同意 {visible.counts?.disagree || 0} · 未判断 {visible.counts?.unknown || 0}</p>
                 <p>角色自评置信：{visible.confidence == null ? '未知' : `${Math.round(visible.confidence * 100)}%`}。这些意见不构成事实正确率或验收。</p>
                 <p style={{ whiteSpace: 'pre-wrap' }}>{visible.summary}</p>
-                {visible.claims?.map(item => <article key={item.id} style={{ padding: 8, marginBottom: 8, border: '1px solid var(--theme-border)', borderRadius: 6 }}>
+                {visible.claims?.map(item => <article key={item.id} style={{ padding: 8, marginBottom: 8, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                   <label><input type="checkbox" checked={claims.includes(item.id)} onChange={e => setClaims(old => e.target.checked ? [...old, item.id] : old.filter(id => id !== item.id))} />{stances[item.stance]}</label>
                   {item.quote && <blockquote style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{item.quote}</blockquote>}
                   <p style={{ whiteSpace: 'pre-wrap' }}>{item.reason}</p>{item.suggestion && <p>建议：{item.suggestion}</p>}

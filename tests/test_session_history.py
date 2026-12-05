@@ -23,9 +23,11 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_renew_retains_original_bytes_and_native_binding_inherits_only_settings(self):
         with _fixture() as (store, source, bridge, events):
             self.prepare(bridge, source)
+            bridge._backend_configs[0].type = BackendType.CODEX_OFFICIAL
             source.agent_session_id = 'awu-' + 'a' * 32
             source.model_override = 'model-choice'
             source.reasoning_effort = 'high'
+            source.service_tier = 'default'
             source.abilities = {'skills': ['keep'], 'prompts': ['constraint']}
             source.constraints = 'session rules'
             source.codex_thread_attached = True
@@ -40,6 +42,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(new.title, source.title)
             self.assertEqual(new.working_dir, source.working_dir)
             self.assertEqual(new.model_override, 'model-choice')
+            self.assertEqual(new.service_tier, 'default')
             self.assertEqual(new.abilities, source.abilities)
             self.assertIsNot(new.abilities, source.abilities)
             self.assertTrue(new.is_private)

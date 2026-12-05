@@ -26,6 +26,7 @@ from ..types import (
     normalize_session_view_mode,
 )
 from . import paths
+from .codex_reasoning import normalize_service_tier
 
 
 class SessionStore:
@@ -517,6 +518,7 @@ class SessionStore:
                 owner_id=str(data.get("ownerId") or "local"),
                 model_override=data.get("modelOverride"),
                 reasoning_effort=data.get("reasoningEffort"),
+                service_tier=normalize_service_tier(data.get("serviceTier")) or None,
                 agent_session_id=data.get("agentSessionId"),
                 harness_loop_agent_session_id=data.get("harnessLoopAgentSessionId"),
                 codex_connection_mode=data.get("codexConnectionMode"),

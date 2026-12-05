@@ -40,6 +40,8 @@ class BackendHandoffTests(unittest.IsolatedAsyncioTestCase):
                 source.agent_session_id = 'old-native-thread'
                 source.model_override = 'source-model'
                 source.reasoning_effort = 'high'
+                if original == BackendType.CODEX_OFFICIAL:
+                    source.service_tier = 'priority'
                 source.constraints = 'keep constraints'
                 source.abilities = {'skills': ['keep']}
                 source.token_usage = {'tokens': 789}
@@ -57,7 +59,7 @@ class BackendHandoffTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(new.abilities, source.abilities)
                 self.assertTrue(new.is_private)
                 self.assertEqual(new.messages, [])
-                for field in ('agent_session_id', 'model_override', 'reasoning_effort', 'token_usage',
+                for field in ('agent_session_id', 'model_override', 'reasoning_effort', 'service_tier', 'token_usage',
                               'codex_thread_attached', 'codex_connection_mode', 'is_archived'):
                     self.assertFalse(getattr(new, field), field)
                 self.assertEqual(before, store._session_path(source.id).read_bytes())
@@ -263,10 +265,13 @@ class HandoffModelBoundaryTests(unittest.IsolatedAsyncioTestCase):
         fixture.setUp()
         try:
             fixture.session.backend_handoff = {'version': 1, 'userNote': 'verify real files before continuing'}
+            del fixture.bridge._session_runtime  # 图像夹具默认替换了会话运行参数读取。
             for backend in (BackendType.DEEPSEEK_HARNESS, BackendType.CODEX_OFFICIAL):
                 fixture.config.type = backend
+                fixture.session.service_tier = 'priority' if backend == BackendType.CODEX_OFFICIAL else None
                 self.assertTrue(await fixture.send([], 'new user instruction'))
                 kwargs = fixture.bridge._async_send.call_args.kwargs
+                self.assertEqual(kwargs['runtime'].get('serviceTier'), fixture.session.service_tier)
                 self.assertIn('verify real files before continuing', kwargs['constraints'])
                 self.assertIn('不是新的执行授权', kwargs['constraints'])
             fixture.bridge._async_send.reset_mock()

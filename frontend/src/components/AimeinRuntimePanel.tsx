@@ -5,7 +5,7 @@ import { AimeinReviewSummary } from './AimeinReviewSummary';
 import { readCollection } from '../utils/aimeinRecordData';
 
 const muted: React.CSSProperties = { color: '#91b3aa', fontSize: 11, lineHeight: 1.6 };
-const button: React.CSSProperties = { border: '1px solid #355954', background: '#16322f', color: '#cce3d8', borderRadius: 6, padding: '6px 9px', fontSize: 11, cursor: 'pointer' };
+const button: React.CSSProperties = { border: '1px solid #355954', background: '#16322f', color: '#cce3d8', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 9px', fontSize: 11, cursor: 'pointer' };
 const phases: Record<string, string> = { local_prepare: '正在准备技能与引用', environment_check: '正在检查运行环境', environment_wait: '等待运行环境', backend_dispatch: '正在连接执行器', runner_start: '正在启动执行器', runner_ready: '正在初始化会话', turn_accepted: '任务已接收，等待响应', request: '请求已发出，等待响应', response_headers: '已连接，等待输出', sdk_request: '等待模型响应', sdk_response: '响应流已建立', thinking: '模型正在思考', text: '正在输出', tools: '正在调用工具', retry_wait: '等待后端重试', done: '调用已结束', error: '调用失败', stalled: '等待超时', cancelled: '调用已中断' };
 const statuses: Record<string, string> = { done: '已结束', completed: '已结束', running: '进行中', pending: '等待', error: '失败', cancelled: '已中断', unconfirmed: '状态待核对' };
 

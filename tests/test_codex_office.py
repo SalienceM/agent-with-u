@@ -224,6 +224,22 @@ class CodexOfficeTests(unittest.TestCase):
         )
         self.assertNotIn("--config", command)
 
+    def test_exec_service_tier_on_new_and_resumed_turns(self):
+        for native_id in (None, "thread-123"):
+            for tier in ("", "default", "priority", "1", "bad;unsafe"):
+                with self.subTest(thread=native_id, tier=tier):
+                    command = self._backend()._build_cmd(codex_cli="codex", prompt="test", model="test",
+                        approval_mode="never", sandbox_mode="read-only", agent_session_id=native_id,
+                        output_path=None, image_paths=[], stdin_mode=False,
+                        reasoning_effort="high", service_tier=tier)
+                    args = [arg for arg in command if arg.startswith("service_tier=")]
+                    if tier and tier != "bad;unsafe":
+                        self.assertEqual(args, [f"service_tier='{tier}'"])
+                        self.assertLess(command.index(args[0]), command.index("exec"))
+                    else:
+                        self.assertEqual(args, [])
+                    self.assertIn("model_reasoning_effort=high", command)
+
     def test_resumed_prompt_does_not_repeat_constraints_or_history(self):
         prompt = self._backend()._build_prompt(
             [],

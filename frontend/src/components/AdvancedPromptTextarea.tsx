@@ -440,7 +440,7 @@ export const AdvancedPromptTextarea: React.FC<AdvancedPromptTextareaProps> = ({
           top: popupPosition.top, bottom: popupPosition.bottom,
           maxHeight: popupPosition.maxHeight,
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
-          border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 9,
+          border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 'var(--ui-radius-lg, 3px)',
           background: 'var(--theme-bg-secondary, #fff)', color: 'var(--theme-text, #1f2328)',
           boxShadow: '0 10px 30px rgba(0,0,0,.28)',
         }}
@@ -598,7 +598,7 @@ const ReferenceOption: React.FC<{
 );
 
 const directoryActionStyle: React.CSSProperties = {
-  flexShrink: 0, minHeight: 32, padding: '5px 8px', marginRight: 4, borderRadius: 4,
+  flexShrink: 0, minHeight: 32, padding: '5px 8px', marginRight: 4, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', color: 'var(--theme-text)',
   background: 'var(--theme-bg-secondary)', font: 'inherit', fontSize: 11, cursor: 'pointer',
 };
