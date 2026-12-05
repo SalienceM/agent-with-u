@@ -24,7 +24,8 @@ class EngineWorkbenchProtocolTests(unittest.TestCase):
     def test_advertises_only_implemented_contracts_without_starting_processes(self):
         result = self.capabilities()
         self.assertEqual(result['protocolVersion'], 1)
-        self.assertEqual(result['capabilities'], {'viewMode': 1, 'windowHandoff': 1, 'documents': 1, 'languageServices': 1, 'terminal': int(bool(terminal_shells()))})
+        self.assertEqual(result['capabilities'], {'viewMode': 1, 'windowHandoff': 1, 'sessionPrivacy': 1,
+                                                  'documents': 1, 'languageServices': 1, 'terminal': int(bool(terminal_shells()))})
         self.assertEqual(result['identity']['ownerId'], self.session.owner_id)
         self.assertEqual(result['identity'], self.capabilities()['identity'])
 

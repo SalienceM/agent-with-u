@@ -10,11 +10,12 @@ type Surface = 'chat' | 'reader' | 'shared';
 
 // Empty page + production components; every WebSocket and non-fixture HTTP blocked.
 async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat' as Surface, source = syntax } = {}) {
+  const origin = test.info().project.use.baseURL;
   await page.setViewportSize({ width, height: 920 });
   await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
+    if (url.origin !== origin) return route.abort();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset="utf-8"><div id="root"></div>
       <style>*{box-sizing:border-box}body{margin:0;font:14px system-ui}#root{min-height:100vh}</style>
       <script type="module">import R from '/@react-refresh';R.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script>` });
