@@ -53,6 +53,33 @@ test('error-only reply remains visible and recoverable error does not end the st
   await expect(page.getByRole('alert')).toBeVisible();
 });
 
+test('one appended text block triggers one parse, legacy history uses the last text slot', async ({ page }) => {
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    const parse = f.mod.marked.parse;
+    f.parsed = [];
+    f.mod.marked.parse = (source: string, ...args: unknown[]) => {
+      f.parsed.push(source);
+      return parse.call(f.mod.marked, source, ...args);
+    };
+    f.parts = ['first', 'second', 'third'];
+    f.renderParts = () => f.render({ id: 'm', role: 'assistant', content: f.parts.join(''), streaming: true,
+      contentBlocks: f.parts.map((text: string) => ({ type: 'text', text })) });
+    f.renderParts();
+  });
+  await expect(page.locator('.msg-content')).toHaveText(['first', 'second', 'third']);
+  expect(await page.evaluate(() => (window as any).errorsFixture.parsed)).toEqual(['first', 'second', 'third']);
+  await page.evaluate(() => {
+    const f = (window as any).errorsFixture;
+    f.parsed = []; f.parts[2] += ' tail'; f.renderParts();
+  });
+  await expect(page.locator('.msg-content').last()).toHaveText('third tail');
+  expect(await page.evaluate(() => (window as any).errorsFixture.parsed)).toEqual(['third tail']);
+  await page.evaluate(() => (window as any).errorsFixture.render({ id: 'old', role: 'assistant', content: 'legacy content',
+    contentBlocks: [{ type: 'text' }, { type: 'text' }] }));
+  await expect(page.locator('.msg-content')).toHaveText(['legacy content']);
+});
+
 test('diagnostics survive stream handoff but cannot leak to another node or new reply', async ({ page }) => {
   const result = await page.evaluate(() => {
     const { mod } = (window as any).errorsFixture;

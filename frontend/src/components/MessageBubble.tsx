@@ -1159,6 +1159,16 @@ const BubbleActionMenu: React.FC<{
   );
 };
 
+const MessageText = memo(function MessageText({ text, markdown, onClick }: {
+  text: string; markdown: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
+}) {
+  const html = useMemo(() => markdown && text ? markdownToHtml(text) : '', [markdown, text]);
+  if (!text) return null;
+  return html
+    ? <div className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+    : <div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>;
+});
+
 function MessageBubbleInner({
   message,
   currentUser,
@@ -1549,13 +1559,6 @@ function MessageBubbleInner({
     && (!!thinkingContent || !!message.waitingForFirstDelta);
 
   // ★ useMemo 避免每次渲染重新解析 Markdown（message.content 不变则复用缓存）
-  const contentHtml = useMemo(
-    () => !isUser && renderMarkdown && message.content ? markdownToHtml(message.content) : null,
-    [isUser, renderMarkdown, message.content],
-  );
-
-  // 新版流式块携带各自 text；旧版块没有 text 时，仅在最后一个 text 块
-  // 渲染完整正文一次，避免一条回复被复制成多份。
   const orderedTextBlockText = useMemo(() => {
     const blocks = message.contentBlocks || [];
     const hasExplicitText = blocks.some(
@@ -1577,12 +1580,7 @@ function MessageBubbleInner({
     });
   }, [message.content, message.contentBlocks]);
 
-  const orderedTextBlockHtml = useMemo(
-    () => orderedTextBlockText.map((text) => (
-      !isUser && renderMarkdown && text ? markdownToHtml(text) : null
-    )),
-    [isUser, orderedTextBlockText, renderMarkdown],
-  );
+
 
   // 最后一道显示防线：兼容旧版本已经写入的空 Assistant 记录。运行中的
   // Thinking 占位仍然保留，只有 finalized 且完全无载荷的消息会被隐藏。
@@ -1818,17 +1816,7 @@ function MessageBubbleInner({
             }
             if (block.type === 'text') {
               const blockText = orderedTextBlockText[i] || '';
-              const blockHtml = orderedTextBlockHtml[i];
-              return blockHtml ? (
-                <div
-                  key={`blk-${i}`}
-                  className="msg-content"
-                  onClick={handleContentClick}
-                  dangerouslySetInnerHTML={{ __html: blockHtml }}
-                />
-              ) : blockText ? (
-                <div key={`blk-${i}`} style={{ whiteSpace: 'pre-wrap' }}>{blockText}</div>
-              ) : null;
+              return <MessageText key={`blk-${i}`} text={blockText} markdown={renderMarkdown} onClick={handleContentClick} />;
             }
             return null;
           })
@@ -1848,15 +1836,7 @@ function MessageBubbleInner({
                   ))}
               </div>
             )}
-            {contentHtml ? (
-              <div
-                className="msg-content"
-                onClick={handleContentClick}
-                dangerouslySetInnerHTML={{ __html: contentHtml }}
-              />
-            ) : message.content ? (
-              <div style={{ whiteSpace: 'pre-wrap' }}>{message.content}</div>
-            ) : null}
+            <MessageText text={message.content} markdown={!isUser && renderMarkdown} onClick={handleContentClick} />
           </>
         )}
 
