@@ -74,9 +74,7 @@ class SessionDestroyTests(unittest.IsolatedAsyncioTestCase):
                     bridge._emit_session_updated.assert_called_once_with(
                         {"type": "session_deleted", "sessionId": session.id}, owner_id="local")
                 finally:
-                    store._io_running = False
-                    if store._index_save_timer:
-                        store._index_save_timer.cancel()
+                    store.close()
 
     async def test_destroy_removes_workspace_then_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

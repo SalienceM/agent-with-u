@@ -242,8 +242,7 @@ class ComputerUseTests(unittest.IsolatedAsyncioTestCase):
             if store._index_save_timer:
                 store._index_save_timer.cancel()
                 store._index_save_timer.join()
-            store._io_running = False
-            store._io_thread.join(timeout=1)
+            store.close()
 
     def test_codex_transport_conflicts_do_not_silently_change_meaning(self):
         for row in ({'type': 'sse', 'url': 'https://example.invalid'},

@@ -133,16 +133,7 @@ class EngineFixture:
     def __exit__(self, *exc: Any) -> None:
         try:
             for store in self._stores:
-                store._io_running = False
-                if store._io_thread:
-                    store._io_thread.join(timeout=2)
-                    if store._io_thread.is_alive():
-                        raise RuntimeError('Fixture store worker has not exited')
-                if store._index_save_timer:
-                    store._index_save_timer.cancel()
-                    store._index_save_timer.join(timeout=2)
-                    if store._index_save_timer.is_alive():
-                        raise RuntimeError('Fixture index writer has not exited')
+                store.close()
             # 只清理本次 TemporaryDirectory；清理前再核对没有路径替换。
             if self._temp and Path(self._temp.name).resolve() == self.root:
                 self._temp.cleanup()

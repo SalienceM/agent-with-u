@@ -190,7 +190,7 @@ class HandoffIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with patch('src.backend.loop_store.paths.sub', return_value=Path(self.temp.name)):
             store = LoopStore()
         self.state = LoopState(session_id='s', stage='loopexecute')
-        self.session = SimpleNamespace(id='s', owner_id='local', session_type='loop',
+        self.session = SimpleNamespace(id='s', owner_id='local', session_type='loop', relation_kind='',
             messages=[], working_dir=self.temp.name, backend_id='fake', agent_session_id='',
             loop_control_mode='loop')
         self.bridge = BridgeWS.__new__(BridgeWS)
@@ -440,8 +440,7 @@ class HandoffIntegrationTests(unittest.IsolatedAsyncioTestCase):
             if store._index_save_timer:
                 store._index_save_timer.cancel()
                 await asyncio.to_thread(store._index_save_timer.join, 3)
-            store._io_running = False
-            await asyncio.to_thread(store._io_thread.join, 3)
+            await asyncio.to_thread(store.close)
 
     async def test_session_index_preserves_dirty_new_values_and_failed_writes(self):
         with patch('src.backend.session_store.paths.sub', return_value=Path(self.temp.name) / 'sessions'):
@@ -475,8 +474,7 @@ class HandoffIntegrationTests(unittest.IsolatedAsyncioTestCase):
         finally:
             proceed.set()
             await write
-            store._io_running = False
-            await asyncio.to_thread(store._io_thread.join, 3)
+            await asyncio.to_thread(store.close)
 
     async def test_commit_merges_concurrent_addon_and_mirror_failure_is_not_retry(self):
         entered, finish = threading.Event(), threading.Event()

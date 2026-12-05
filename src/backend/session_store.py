@@ -14,8 +14,10 @@ from __future__ import annotations
 import json
 import copy
 import os
+import sys
 import time
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Optional
 
@@ -40,39 +42,47 @@ class SessionStore:
         self._load_index()
 
         # ★ Worker thread for async file I/O
-        self._io_queue: list = []
-        self._io_thread: Optional[threading.Thread] = None
-        self._io_running = False
-        self._start_io_thread()
-
-    def _start_io_thread(self):
-        """Start background thread for file I/O operations."""
-        def io_loop():
-            self._io_running = True
-            while self._io_running:
-                work_items = []
-                with self._lock:
-                    if self._io_queue:
-                        work_items = self._io_queue[:]
-                        self._io_queue.clear()
-
-                # Execute outside lock
-                for func, args in work_items:
-                    try:
-                        func(*args)
-                    except Exception as e:
-                        print(f"IO thread error: {e}")
-
-                # Small sleep to avoid busy-waiting
-                time.sleep(0.01)
-
-        self._io_thread = threading.Thread(target=io_loop, daemon=True)
+        self._io_queue: list[tuple[Callable, tuple]] = []
+        self._io_ready = threading.Condition()
+        self._io_closed = False
+        self._io_thread = threading.Thread(target=self._io_loop, daemon=True)
         self._io_thread.start()
 
-    def _queue_io_operation(self, func, *args):
-        """Queue an I/O operation for background execution."""
-        with self._lock:
+    def _io_loop(self) -> None:
+        while True:
+            with self._io_ready:
+                self._io_ready.wait_for(lambda: self._io_queue or self._io_closed)
+                if not self._io_queue:
+                    return
+                work_items, self._io_queue = self._io_queue, []
+            for func, args in work_items:
+                try:
+                    func(*args)
+                except Exception as exc:
+                    print(f"IO thread error: {exc}", file=sys.stderr)
+
+    def _queue_io_operation(self, func: Callable, *args: object, publish: Optional[Session] = None) -> None:
+        with self._io_ready:
+            if self._io_closed:
+                raise RuntimeError("会话存储写入队列已关闭")
+            if publish is not None:
+                self.update_meta(publish)
             self._io_queue.append((func, args))
+            self._io_ready.notify()
+
+    def close(self) -> None:
+        """停止接收异步写入，排空已接收的工作并保存最后一份索引。"""
+        with self._io_ready:
+            self._io_closed = True
+            self._io_ready.notify()
+        self._io_thread.join()
+        with self._lock:
+            timer = self._index_save_timer
+        if timer:
+            timer.cancel()
+            timer.join()
+        if self._index_dirty:
+            self._save_index_sync()
 
     def _load_index(self):
         if self._index_path.exists():
@@ -582,12 +592,10 @@ class SessionStore:
         session.updated_at = time.time()
         # 正文可以异步落盘，但列表摘要必须立即可见。否则紧随事件而来的
         # listSessions 会读到旧索引，把前端的乐观更新覆盖回去。
-        self.update_meta(session)
-
         if async_:
-            # Queue I/O operation for background execution
-            self._queue_io_operation(self._save_sync_impl, session)
+            self._queue_io_operation(self._save_sync_impl, session, publish=session)
         else:
+            self.update_meta(session)
             self._save_sync_impl(session)
 
     async def save_confirmed(self, session: Session) -> None:
