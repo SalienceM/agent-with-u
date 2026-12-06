@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { uuid } from '../utils/uuid';
+import { formatCodexFileCitations } from '../utils/markdown';
 import { childActivityLabel, childStatusLabel, type ChildActivity, type ChildCard, type ChildDetail } from '../utils/codexCollaboration';
 import { AppModalPortal, AppModalVisibilityContext, WorkbenchInteractionContext } from './AppModalPortal';
 import { WorkflowButton, WorkflowIcon, workflowDialogStyle, workflowFieldStyle, workflowHeaderStyle, workflowNoticeStyle } from './WorkflowControls';
@@ -35,7 +36,7 @@ function ActivityList({ items }: { items: ChildActivity[] }) {
       return <li key={row.id + ':' + index} style={{ borderTop: index ? border : undefined, padding: '6px 10px', fontSize: 12 }}>
         {row.detail ? <details><summary style={{ cursor: 'pointer' }}>{heading}</summary>
           <pre style={{ ...textStyle, background: 'var(--theme-code-bg, #f4f6fa)', borderRadius: 'var(--ui-radius-sm, 2px)',
-            margin: '6px 0 2px', padding: '8px 10px' }}>{row.detail}</pre></details> : heading}
+            margin: '6px 0 2px', padding: '8px 10px' }}>{row.name === 'agentMessage' ? formatCodexFileCitations(row.detail) : row.detail}</pre></details> : heading}
       </li>;
     })}
   </ol>;
@@ -179,7 +180,7 @@ export function CodexChildPanel({ session, executor, messageId, rootTurn, select
           {!!detail.actions?.length && <details><summary style={{ ...headingStyle, cursor: 'pointer' }}>主代理协作记录（{detail.actions.length}）</summary><ActivityList items={detail.actions} /></details>}
           <section><h3 style={headingStyle}>操作时间线</h3>{detail.timeline?.length ? <ActivityList items={detail.timeline} />
             : <span style={secondaryStyle}>暂无可读取的子代理活动</span>}</section>
-          <PanelText title="结果" text={detail.result} empty="暂无结果" />
+          <PanelText title="结果" text={detail.result && formatCodexFileCitations(detail.result)} empty="暂无结果" />
         </>}
       </div>
       <footer style={{ borderTop: border, padding: '12px 18px', background: 'var(--theme-bg-secondary)',

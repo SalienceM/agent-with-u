@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef, memo, useMemo } from 'react';
-import { markdownToHtml } from '../utils/markdown';
+import { formatCodexFileCitations, markdownToHtml } from '../utils/markdown';
+import { observeInlineDiagrams } from '../utils/inlineDiagrams';
 import { parseWorkspaceSessionLink } from '../utils/workspaceTools';
 import { suggestedSlashCommand } from '../utils/skillCommands';
 import { api, getSessionExecKey, loadSkillImageDataUrl } from '../api';
@@ -15,7 +16,7 @@ import { KitDelegationBadge } from './KitDelegationFeedback';
 import { OpinionReferencePreview } from './OpinionReferencePreview';
 import { ImageLightbox } from './ImageLightbox';
 import { AppModalPortal } from './AppModalPortal';
-import { resolveFileLink, type ResolvedFileLink } from '../utils/fileFocus';
+import { citationRelativePath, resolveFileLink, type FileCitationLocation, type ResolvedFileLink } from '../utils/fileFocus';
 import {
   TTS_STATE_EVENT,
   toggleSpeech,
@@ -155,8 +156,25 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       opacity: 0;
       transition: opacity 0.15s ease;
     }
-    .message-bubble-wrapper:hover .bubble-action-btn {
+    .message-bubble-wrapper:hover .bubble-action-btn, .message-bubble-wrapper:focus-within .bubble-action-btn {
       opacity: 1;
+    }
+    .message-view-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 6px;
+    }
+    .message-view-controls button {
+      padding: 2px 7px; border: 1px solid transparent; border-radius: var(--ui-radius-sm, 2px);
+      background: transparent; color: var(--theme-text-muted);
+      font-family: inherit; font-size: 12px; line-height: 1.5; cursor: pointer;
+    }
+    .message-view-controls button[aria-pressed="true"] {
+      background: var(--theme-bg-tertiary); border-color: var(--theme-border); color: var(--theme-text);
+    }
+    .message-view-controls button:hover { color: var(--theme-accent); }
+    .message-view-controls button:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+    .message-source {
+      margin: 0; padding: .5em 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+      font: .92em/1.55 Consolas, monospace; user-select: text;
     }
     /* ── 代码块复制按钮 ── */
     .command-draft-btn {
@@ -867,14 +885,21 @@ function ToolActivityGroup({ indices, tools, execKey, owner }: {
   </div>;
 }
 
-const MessageText = memo(function MessageText({ text, markdown, onClick }: {
-  text: string; markdown: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
+const MessageText = memo(function MessageText({ text, markdown, assistant, onClick }: {
+  text: string; markdown: boolean; assistant: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
 }) {
-  const html = useMemo(() => markdown && text ? markdownToHtml(text) : '', [markdown, text]);
+  const content = useRef<HTMLDivElement>(null);
+  const diagramScope = React.useId();
+  const html = useMemo(() => markdown && text ? markdownToHtml(text, assistant ? diagramScope : undefined) : '',
+    [markdown, text, assistant, diagramScope]);
+  const hasDiagrams = html.includes('data-diagram-block=');
+  useEffect(() => {
+    if (hasDiagrams && content.current) return observeInlineDiagrams(content.current, diagramScope);
+  }, [hasDiagrams, diagramScope]);
   if (!text) return null;
   return html
-    ? <div className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
-    : <div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>;
+    ? <div ref={content} className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+    : <div style={{ whiteSpace: 'pre-wrap' }}>{assistant ? formatCodexFileCitations(text) : text}</div>;
 });
 
 // ═══════════════════════════════════════
@@ -920,7 +945,7 @@ interface Props {
   ttsVoice?: string;
   ttsRate?: number;
   workingDir?: string;
-  onFocusFile?: (relativePath: string, line?: number, column?: number) => void;
+  onFocusFile?: (relativePath: string, line?: number, column?: number, citation?: FileCitationLocation) => void | string;
   onRedoMessage?: (message: ChatMessage) => void | Promise<void>;
   onInsertCommand?: (command: string) => void;
   onReviewAnswer?: (messageId: string) => void;
@@ -949,6 +974,33 @@ const copyToClipboard = async (content: string) => {
     }
   }
 };
+
+type MessageView = 'preview' | 'source' | 'plain';
+
+function MessageViewControls({ view, onChange, message }: {
+  view: MessageView; onChange: (view: 'preview' | 'source') => void; message: ChatMessage;
+}) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const reset = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(reset.current), []);
+
+  async function copySource() {
+    const text = message.content || message.contentBlocks?.filter(block => block.type === 'text')
+      .map(block => block.text || '').join('') || '';
+    const copied = await copyToClipboard(text);
+    setCopyStatus(copied ? '已复制' : '复制失败');
+    clearTimeout(reset.current);
+    reset.current = setTimeout(() => setCopyStatus(''), 2000);
+  }
+
+  return <div className="message-view-controls" role="group" aria-label="消息显示方式">
+    <button type="button" aria-pressed={view === 'preview'} onClick={() => onChange('preview')}>预览</button>
+    <button type="button" aria-pressed={view === 'source'} onClick={() => onChange('source')}>原文</button>
+    {view === 'source' && <button type="button" onClick={() => void copySource()} aria-live="polite">
+      {copyStatus || '复制原文'}
+    </button>}
+  </div>;
+}
 
 // 气泡操作菜单组件
 const BubbleActionMenu: React.FC<{
@@ -1277,6 +1329,9 @@ function MessageBubbleInner({
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const node = executor || getSessionExecKey(sessionId) || '';
   const scope = JSON.stringify([currentUser?.userId, sessionId, node, message.id]);
+  const [viewOverride, setViewOverride] = useState<{ scope: string; view: 'preview' | 'source' }>();
+  const view: MessageView = viewOverride?.scope === scope ? viewOverride.view : renderMarkdown ? 'preview' : 'plain';
+  const [citationNotice, setCitationNotice] = useState<{ scope: string; text: string } | null>(null);
   const [panel, setPanel] = useState<{ scope: string; turn: string; child: string }>();
   const openAgent = useCallback((card: ChildCard) => setPanel({ scope, turn: card.rootTurn, child: card.child }), [scope]);
   const agents = useMemo(() => {
@@ -1306,7 +1361,7 @@ function MessageBubbleInner({
   // 命令来自 code 的可见文本，而非 Markdown 可伪造的 data-*；点击仅填草稿。
   useEffect(() => {
     const root = contentRef.current;
-    if (!root || !renderMarkdown || message.role !== 'assistant' || message.streaming || !onInsertCommand) return;
+    if (!root || view !== 'preview' || message.role !== 'assistant' || message.streaming || !onInsertCommand) return;
     const buttons: HTMLButtonElement[] = [];
     root.querySelectorAll<HTMLElement>('.msg-content code.md-code-inline, .msg-content pre.md-pre > code').forEach(code => {
       if (code.closest('a, button')) return;
@@ -1329,7 +1384,7 @@ function MessageBubbleInner({
       buttons.push(button);
     });
     return () => buttons.forEach(button => { button.onclick = null; button.remove(); });
-  }, [message.id, message.role, message.content, message.contentBlocks, message.streaming, renderMarkdown, onInsertCommand]);
+  }, [message.id, message.role, message.content, message.contentBlocks, message.streaming, view, onInsertCommand]);
 
   // React 流式更新可能在 MutationObserver 两次回调之间替换链接节点。
   // 这里既供批量 hydrate 使用，也在真实 pointer/focus 事件发生时即时兜底，
@@ -1384,8 +1439,32 @@ function MessageBubbleInner({
   }, []);
 
   // 委托捕获气泡内 Markdown 文件链接和图片点击。
+  const openCitation = useCallback((element: HTMLElement) => {
+    const path = element.dataset.citationPath || '';
+    const location = citationRelativePath(path, workingDir || '');
+    let reason = '';
+    if (element.hasAttribute('data-citation-mode')) reason = '此引用来自外部制品，当前文件面板无法打开。';
+    else if (!workingDir || !onFocusFile) reason = '当前视图没有可用于预览的会话工作目录。';
+    else if (!location) reason = '此引用无法在当前会话工作目录内打开。';
+    if (!reason && location && onFocusFile) {
+      const feedback = onFocusFile(location, undefined, undefined, {
+        ...(element.dataset.citationSheet ? { sheet: element.dataset.citationSheet } : {}),
+        ...(element.dataset.citationRange ? { range: element.dataset.citationRange } : {}),
+      });
+      if (typeof feedback === 'string') reason = feedback;
+    }
+    setCitationNotice(reason ? { scope, text: reason + ' ' + path } : null);
+  }, [workingDir, onFocusFile, scope]);
+
   const handleContentClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+    const citation = target.closest<HTMLElement>('.md-file-citation[data-citation-path]');
+    if (citation) {
+      e.preventDefault();
+      e.stopPropagation();
+      openCitation(citation);
+      return;
+    }
     const sessionLink = target.closest<HTMLAnchorElement>('a.md-link');
     const destination = sessionLink && parseWorkspaceSessionLink(sessionLink.getAttribute('href') || '');
     if (destination) {
@@ -1403,13 +1482,15 @@ function MessageBubbleInner({
       onFocusFile(hit.resolved.relativePath, hit.resolved.line, hit.resolved.column);
       return;
     }
-    if (target.tagName === 'IMG') {
+    const diagramButton = target.closest<HTMLButtonElement>('button.md-diagram-image');
+    const image = target instanceof HTMLImageElement ? target : diagramButton?.querySelector('img');
+    if (image) {
       e.preventDefault();
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      setLightboxSrc((target as HTMLImageElement).src);
+      if (!diagramButton) image.tabIndex = -1;
+      (diagramButton || image).focus({ preventScroll: true });
+      setLightboxSrc(image.src);
     }
-  }, [onFocusFile, resolveFileLinkHit]);
+  }, [onFocusFile, resolveFileLinkHit, openCitation]);
 
   const handleFileLinkPointerOver = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const hit = resolveFileLinkHit(e.target);
@@ -1484,7 +1565,7 @@ function MessageBubbleInner({
   // contentRef 指向整个气泡而不是某个 text block，避免多块消息只命中最后一块。
   useEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
+    if (!el || view !== 'preview') return;
     const selectAll = <T extends Element,>(root: ParentNode, selector: string): T[] => {
       const self = root instanceof Element && root.matches(selector) ? [root as T] : [];
       return [...self, ...Array.from(root.querySelectorAll<T>(selector))];
@@ -1521,6 +1602,10 @@ function MessageBubbleInner({
     // 只增强当前 Session 工作目录内的文件链接；网页链接仍按原逻辑新窗口打开。
     selectAll<HTMLAnchorElement>(root, '.msg-content a.md-link').forEach((anchor) => {
       enhanceFileLink(anchor);
+    });
+    selectAll<HTMLElement>(root, '.msg-content .md-file-citation[data-citation-path]').forEach(citation => {
+      citation.setAttribute('role', 'button');
+      citation.tabIndex = 0;
     });
 
     const renderImageError = (img: HTMLImageElement, label: string, href = '') => {
@@ -1625,7 +1710,7 @@ function MessageBubbleInner({
       attributeFilter: ['href'],
     });
     return () => observer.disconnect();
-  }, [enhanceFileLink, message.id, renderMarkdown]);
+  }, [enhanceFileLink, message.id, view]);
 
   const ordered = !!message.contentBlocks?.length;
   const activity = useMemo(() => {
@@ -1654,6 +1739,9 @@ function MessageBubbleInner({
   // 早期历史仅保存完整正文，在最后一个无 text 的文本块展示一次。
   const legacyText = activity.some(block => block.type === 'text' && typeof block.text === 'string')
     ? -1 : activity.reduce((last, block, i) => block.type === 'text' ? i : last, -1);
+  const renderText = (text: string, key?: string) => !isUser && view === 'source'
+    ? text && <pre key={key} className="message-source">{text}</pre>
+    : <MessageText key={key} text={text} markdown={!isUser && view === 'preview'} assistant={!isUser} onClick={handleContentClick} />;
   const renderActivity = (block: ActivityBlock, i: number) => {
     const tools = message.toolCalls;
     if (block.type === 'group' && tools) {
@@ -1669,9 +1757,8 @@ function MessageBubbleInner({
     if (block.type === 'thinking' && (thinkingContent || isThinkingPhase)) {
       return <ThinkingBlock key={`thinking-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
     }
-    if (block.type === 'text') return <MessageText key={`text-${i}`}
-      text={typeof block.text === 'string' ? block.text : i === legacyText ? message.content : ''}
-      markdown={renderMarkdown} onClick={handleContentClick} />;
+    if (block.type === 'text') return renderText(
+      typeof block.text === 'string' ? block.text : i === legacyText ? message.content : '', `text-${i}`);
     return null;
   };
 
@@ -1805,6 +1892,12 @@ function MessageBubbleInner({
         onPointerOut={handleFileLinkPointerOut}
         onFocus={handleFileLinkFocus}
         onBlur={handleFileLinkBlur}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          const citation = (event.target as HTMLElement).closest<HTMLElement>('.md-file-citation[data-citation-path]');
+          if (!citation) return;
+          event.preventDefault(); event.stopPropagation(); openCitation(citation);
+        }}
         style={{
           position: 'relative',
           maxWidth: '82%',
@@ -1820,6 +1913,11 @@ function MessageBubbleInner({
         }}
       >
         {/* 操作菜单（悬停显示） */}
+        {!isUser && (message.content || activity.some(block => block.type === 'text' && block.text)) &&
+          <MessageViewControls key={scope} view={view} message={message} onChange={next => {
+            setViewOverride({ scope, view: next });
+            setCitationNotice(null); setFileLinkMenu(null); setFileLinkHover(null);
+          }} />}
         {sessionId && agents.length > 0 && <button type="button" aria-haspopup="dialog"
           onClick={() => openAgent(agents[agents.length - 1])}
           style={{ ...sectionHeader, background: 'transparent', color: 'inherit', border: 0, cursor: 'pointer' }}>本轮子代理 ›</button>}
@@ -1910,9 +2008,12 @@ function MessageBubbleInner({
                 {activity.map(renderActivity)}
               </div>
             )}
-            <MessageText text={message.content} markdown={!isUser && renderMarkdown} onClick={handleContentClick} />
+            {renderText(message.content)}
           </>
         )}
+        {citationNotice?.scope === scope && <div role="status" style={{ fontSize: '.9em', overflowWrap: 'anywhere', marginTop: 6 }}>
+          {citationNotice.text}
+        </div>}
 
         {!isUser && message.error && (
           <div role="alert" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',

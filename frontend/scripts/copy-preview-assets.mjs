@@ -21,5 +21,11 @@ cpSync(join(pdfRoot, 'LICENSE'), join(targetRoot, 'LICENSE'));
 rmSync(docxTarget, { recursive: true, force: true });
 mkdirSync(docxTarget, { recursive: true });
 cpSync(join(docxRoot, 'LICENSE'), join(docxTarget, 'LICENSE'));
+const mermaidTarget = join(frontendRoot, 'public', 'vendor', 'mermaid');
+mkdirSync(mermaidTarget, { recursive: true });
+cpSync(join(frontendRoot, 'node_modules', 'mermaid', 'LICENSE'), join(mermaidTarget, 'LICENSE'));
+const plantumlTarget = join(frontendRoot, 'public', 'vendor', 'plantuml');
+mkdirSync(plantumlTarget, { recursive: true });
+cpSync(join(frontendRoot, 'node_modules', '@plantuml', 'core', 'LICENSE'), join(plantumlTarget, 'LICENSE'));
 
 console.log('[preview-assets] PDF.js assets and preview-engine licenses prepared for offline preview.');

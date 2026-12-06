@@ -5,11 +5,46 @@ const syntax = '# 渲染验收\n\n## 层级与内容\n\n### 三级\n\n#### 四�
 const wide = '| A | B | C | D | E | F |\n|---|---|---|---|---|---|\n| ' + Array(6).fill('identifier_' + 'x'.repeat(25)).join(' | ') + ' |';
 const longCode = '  const data = "' + 'x'.repeat(240) + '";  ';
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS7kAAAAASUVORK5CYII=';
+const flightDiagram = [
+  'flowchart TD',
+  '    A[加载本次覆盖范围内的有效航段] --> B[建立二次比对索引及待取消集合]',
+  '    B --> C[分批读取SCH文件]',
+  '    C --> D{是否匹配旧航段}',
+  '    D -->|否| E[新增航段]',
+  '    D -->|是| F[从待取消集合移除匹配ID]',
+  '    F --> G{业务字段是否变化}',
+  '    G -->|变化| H[更新原航段]',
+  '    G -->|未变化| I[无需写数据库]',
+  '    E --> J{文件是否全部处理成功}',
+  '    H --> J',
+  '    I --> J',
+  '    J -->|继续读取| C',
+  '    J -->|全部成功| K[取消集合中剩余的旧航段]',
+  '    J -->|失败| L[停止收尾和发布]',
+  '    K --> M[完成并发布SCH]',
+].join('\n');
+const mermaidFence = (source: string) => '```mermaid\n' + source + '\n```';
+const diagramImages = (page: Page) => page.getByRole('img', { name: 'Mermaid 图表', exact: true });
+const displayMode = (page: Page) => page.getByRole('group', { name: '消息显示方式' });
+
+async function expectDesignDiagram(page: Page, name: string, labels: string[]) {
+  const image = page.getByRole('img', { name, exact: true });
+  await expect(image).toBeVisible({ timeout: 15_000 });
+  const text = await image.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight || !/^(blob:|data:image\/svg\+xml)/.test(image.src)) {
+      throw new Error('Expected a decodable local SVG');
+    }
+    const svg = new DOMParser().parseFromString(await (await fetch(image.src)).text(), 'image/svg+xml');
+    return Array.from(svg.querySelectorAll('text, foreignObject')).map(element => element.textContent).join(' ');
+  });
+  for (const label of labels) expect(text).toContain(label);
+}
 
 type Surface = 'chat' | 'reader' | 'shared';
 
 // Empty page + production components; every WebSocket and non-fixture HTTP blocked.
-async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat' as Surface, source = syntax } = {}) {
+async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat' as Surface, source = syntax, renderMarkdown = true } = {}) {
   const origin = test.info().project.use.baseURL;
   await page.setViewportSize({ width, height: 920 });
   await page.routeWebSocket(/.*/, socket => socket.close());
@@ -23,7 +58,7 @@ async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat
   });
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
-  await page.evaluate(async ({ theme, surface, source, image }) => {
+  await page.evaluate(async ({ theme, surface, source, image, renderMarkdown }) => {
     const { React, createRoot } = await import('/tests/engine/react-harness.ts');
     const { MessageBubble } = await import('/src/components/MessageBubble.tsx');
     const { MarkdownPreview } = await import('/src/components/MarkdownPreview.tsx');
@@ -54,14 +89,14 @@ async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat
       ? React.createElement('div', { style: { height: '900px', minWidth: 0 } }, React.createElement(MarkdownPreview, { source: fixture.message.content, initialDark: theme === 'dark' }))
       : surface === 'shared'
         ? React.createElement(MarkdownBody, { style: { padding: 16, minWidth: 0 }, text: fixture.message.content })
-        : React.createElement(MessageBubble, { message: fixture.message, renderMarkdown: true, sessionId: 'md-fixture', executor: 'fixture-node', workingDir: 'C:/fixture',
+        : React.createElement(MessageBubble, { message: fixture.message, renderMarkdown, sessionId: 'md-fixture', executor: 'fixture-node', workingDir: 'C:/fixture',
           onFocusFile: (...args: unknown[]) => fixture.focused.push(args), onInsertCommand: (value: string) => { fixture.draft = value; } })));
     fixture.update = (patch: any) => { fixture.message = { ...fixture.message, ...patch }; render(); };
     const { buildStandaloneMarkdownHtml } = await import('/src/utils/markdownExport.ts');
     fixture.export = (text: string) => buildStandaloneMarkdownHtml('验收.md', markdownToHtml(text));
     render();
-  }, { theme, surface, source, image });
-  await expect(page.locator('.md-content').first()).toBeVisible();
+  }, { theme, surface, source, image, renderMarkdown });
+  await expect(page.locator(renderMarkdown ? '.md-content' : '.message-bubble-wrapper').first()).toBeVisible();
 }
 
 async function tableStyles(page: Page) {
@@ -176,6 +211,79 @@ test('streaming prefixes converge, actions remain unique and tool blocks stay or
   expect(text.indexOf('Read')).toBeLessThan(text.indexOf('after table'));
 });
 
+test('Codex workbook citations render in paragraphs and open only files in the current workspace', async ({ page }, info) => {
+  const output = ':codex-file-citation{path="C:/fixture/outputs/项目验收金额确认单-A版.xlsx" artifact_kind="workbook" purpose="output"}';
+  const source = ':codex-file-citation{path="C:/fixture/资料/B-1表-汇总人月价格.xlsx" artifact_kind="workbook" purpose="source" sheet="1" range="A9:G9"}';
+  const otherSession = ':codex-file-citation{path="C:/other-session/outputs/人员 明细.xlsx" artifact_kind="workbook" purpose="source" sheet="1" range="A4:X288"}';
+  const body = '确认单已生成。\n\n' + output + '\n\n汇总金额已复核。' + source + otherSession;
+  await mount(page, { source: body, width: 360 });
+  const citations = page.locator('.msg-content .md-file-citation');
+  await expect(citations).toHaveCount(3);
+  await expect(citations.nth(0)).toContainText('项目验收金额确认单-A版.xlsx');
+  await expect(citations.nth(1)).toContainText('B-1表-汇总人月价格.xlsx');
+  await expect(citations.nth(1)).toContainText('A9:G9');
+  await expect(citations.nth(2)).toContainText('人员 明细.xlsx');
+  await expect(citations.nth(2)).toContainText('A4:X288');
+  await expect(page.locator('.msg-content p').last()).toContainText('汇总金额已复核。');
+  await expect(page.locator('.msg-content')).not.toContainText(':codex-file-citation');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.locator('.msg-content').screenshot({ path: info.outputPath('codex-workbook-citations.png') });
+  const focused = () => page.evaluate(() => (window as any).mdFixture.focused);
+  expect(await focused()).toEqual([]);
+  await citations.nth(0).click();
+  await citations.nth(1).focus();
+  await page.keyboard.press('Enter');
+  const requests = await focused();
+  expect(requests.map((args: unknown[]) => args[0])).toEqual(['outputs/项目验收金额确认单-A版.xlsx', '资料/B-1表-汇总人月价格.xlsx']);
+  expect(requests[1][3]).toMatchObject({ sheet: '1', range: 'A9:G9' });
+  await citations.nth(2).click();
+  await expect(page.getByRole('status')).toContainText('C:/other-session/outputs/人员 明细.xlsx');
+  expect(await focused()).toEqual(requests);
+});
+
+test('a streamed Codex citation renders once and reopens identically from a historical content block', async ({ page }) => {
+  const directive = ':codex-file-citation{path="C:/fixture/产物.xlsx" purpose="output"}';
+  const partial = directive.slice(0, -1);
+  await mount(page, { source: '正在生成' });
+  const update = (patch: object) => page.evaluate(value => (window as any).mdFixture.update(value), patch);
+  await update({ streaming: true, content: partial });
+  await expect(page.locator('.msg-content')).toContainText(partial);
+  await expect(page.locator('.md-file-citation')).toHaveCount(0);
+  await update({ streaming: false, content: directive });
+  await expect(page.locator('.md-file-citation')).toHaveCount(1);
+  const label = await page.locator('.md-file-citation').innerText();
+  await update({ id: 'history-with-citations', content: '', contentBlocks: [
+    { type: 'text', text: directive }, { type: 'text', text: '`' + directive + '`' },
+  ] });
+  await expect(page.locator('.md-file-citation')).toHaveCount(1);
+  await expect(page.locator('.md-file-citation')).toHaveText(label, { useInnerText: true });
+  await expect(page.locator('.msg-content code')).toHaveText(directive);
+});
+
+test('shared Markdown and offline HTML show file references without links to the local disk', async ({ page }) => {
+  const source = '审阅结果。:codex-file-citation{path="/project/审阅报告.pdf" purpose="source"}';
+  await mount(page, { surface: 'shared', source });
+  const citation = page.locator('.md-file-citation');
+  await expect(citation).toContainText('审阅报告.pdf');
+  await expect(page.locator('.md-content a, .md-content [role="button"]')).toHaveCount(0);
+  const html = await page.evaluate(source => (window as any).mdFixture.export(source), source);
+  await page.setContent(html);
+  await expect(citation).toContainText('审阅报告.pdf');
+  await expect(page.locator('.md-content a, .md-content [role="button"]')).toHaveCount(0);
+});
+
+test('plain assistant messages format citations while preserving literal user text', async ({ page }) => {
+  const citation = ':codex-file-citation{path="/project/说明.pdf" purpose="source"}';
+  const source = '**说明** ' + citation + '\n示例 `' + citation + '`';
+  await mount(page, { source, renderMarkdown: false });
+  const bubble = page.locator('.message-bubble-wrapper');
+  await expect(bubble).toContainText('**说明** 【来源 · 说明.pdf】');
+  await expect(bubble).toContainText('示例 `' + citation + '`');
+  await expect(bubble.locator('.md-file-citation')).toHaveCount(0);
+  await page.evaluate(() => (window as any).mdFixture.update({ role: 'user' }));
+  await expect(bubble).toContainText('**说明** ' + citation);
+});
+
 test('generated image loads by RPC, retains metadata and opens the image viewer', async ({ page }) => {
   await mount(page, { source: '![测试图片](http://127.0.0.1:9999/api/skill-images/fixture.png "图片说明")' });
   const img = page.getByAltText('测试图片');
@@ -187,6 +295,212 @@ test('generated image loads by RPC, retains metadata and opens the image viewer'
   await expect(page.getByRole('dialog', { name: '图片预览', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Mermaid flowchart previews by default and the bubble copies the exact Markdown source', async ({ page }, info) => {
+  const source = '## 航段处理\n\n' + mermaidFence(flightDiagram) + '\n\n完成后发布。';
+  await mount(page, { source, width: 390 });
+  const mode = displayMode(page);
+  const diagram = diagramImages(page);
+  await expect(mode.getByRole('button', { name: '预览', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(diagram).toBeVisible({ timeout: 15_000 });
+  await diagram.evaluate((img: HTMLImageElement) => img.decode());
+  expect(await diagram.evaluate((img: HTMLImageElement) => img.naturalWidth > 0 && img.naturalHeight > 0)).toBe(true);
+  const labels = await diagram.evaluate(async (img: HTMLImageElement) => {
+    if (!/^(blob:|data:image\/svg\+xml)/.test(img.src)) throw Error('Expected an in-memory SVG image');
+    const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+    return svg.documentElement.textContent;
+  });
+  for (const label of ['是否匹配旧航段', '新增航段', '未变化', '取消集合中剩余的旧航段', '停止收尾和发布']) expect(labels).toContain(label);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.setViewportSize({ width: 1200, height: 920 });
+  await page.locator('.message-bubble-wrapper').screenshot({ path: info.outputPath('mermaid-flight-flow.png') });
+  await page.setViewportSize({ width: 390, height: 920 });
+  const enlarge = page.getByRole('button', { name: '放大 Mermaid 图表' });
+  await enlarge.focus();
+  await enlarge.press('Enter');
+  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(enlarge).toBeFocused();
+  await mode.getByRole('button', { name: '原文', exact: true }).click();
+  expect(await page.locator('pre.message-source').textContent()).toBe(source);
+  await expect(diagram).toHaveCount(0);
+  await mode.getByRole('button', { name: '复制原文', exact: true }).click();
+  expect(await page.evaluate(() => (window as any).mdFixture.copied)).toBe(source);
+  await mode.getByRole('button', { name: '预览', exact: true }).click();
+  await expect(diagram).toBeVisible();
+  await expect(page.getByRole('heading', { name: '航段处理' })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).mdFixture.message.content)).toBe(source);
+});
+
+test('multiple Mermaid diagrams keep their positions around tool activity in old messages', async ({ page }) => {
+  const first = mermaidFence('flowchart LR\nA[输入] --> B[输出]');
+  const second = mermaidFence('sequenceDiagram\nAlice->>Bob: 接收结果');
+  const last = second + '\n\n```js\nconst value = 7;\n```';
+  await mount(page, { source: '开始' });
+  await page.evaluate(({ first, last }) => (window as any).mdFixture.update({
+    id: 'saved-mermaid-history', content: first + '\n\n' + last,
+    toolCalls: [{ id: 'read-1', name: 'Read', status: 'done', output: '读取完成' }],
+    contentBlocks: [{ type: 'text', text: first }, { type: 'tool', toolIndex: 0 }, { type: 'text', text: last }],
+  }), { first, last });
+  const diagrams = diagramImages(page);
+  await expect(diagrams).toHaveCount(2, { timeout: 15_000 });
+  const read = page.locator('[data-tool-activity]');
+  await expect(read).toContainText('Read');
+  await expect(page.locator('pre.md-pre > code:visible')).toHaveText('const value = 7;');
+  const ordered = () => read.evaluate(tool => {
+    const textBlocks = tool.closest('.message-bubble-wrapper')!.querySelectorAll('img[alt="Mermaid 图表"], pre.message-source');
+    return textBlocks.length === 2 && !!(textBlocks[0].compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !!(tool.compareDocumentPosition(textBlocks[1]) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(await ordered()).toBe(true);
+  await displayMode(page).getByRole('button', { name: '原文', exact: true }).click();
+  expect(await page.locator('pre.message-source').allTextContents()).toEqual([first, last]);
+  expect(await ordered()).toBe(true);
+  await displayMode(page).getByRole('button', { name: '复制原文' }).click();
+  expect(await page.evaluate(() => (window as any).mdFixture.copied)).toBe(first + '\n\n' + last);
+  await page.evaluate(() => (window as any).mdFixture.update({ id: 'a-different-history-message', content: '**另一条消息**', contentBlocks: undefined, toolCalls: undefined }));
+  await expect(page.locator('.msg-content strong')).toHaveText('另一条消息');
+});
+
+const mermaidDesigns = [
+  { kind: 'class', source: 'classDiagram\nclass Invoice {\n  +approve()\n}\nInvoice --> Ledger : posts', labels: ['Invoice', 'approve', 'Ledger', 'posts'] },
+  { kind: 'entity relationship', source: 'erDiagram\n  CUSTOMER ||--o{ INVOICE : receives\n  INVOICE {\n    int invoice_id PK\n  }', labels: ['CUSTOMER', 'INVOICE', 'invoice_id', 'receives'] },
+  { kind: 'state', source: 'stateDiagram-v2\n  [*] --> Draft\n  Draft --> Approved : confirm\n  Approved --> [*]', labels: ['Draft', 'Approved', 'confirm'] },
+  { kind: 'C4 context', source: 'C4Context\n  Person(customer, "Customer")\n  System(orders, "Order System")\n  Rel(customer, orders, "Places orders")', labels: ['Customer', 'Order System', 'Places orders'] },
+  { kind: 'architecture', source: 'architecture-beta\n  group api(cloud)[应用环境]\n  service db(database)[订单库] in api\n  service app(server)[订单服务] in api\n  app:R -- L:db', labels: ['应用环境', '订单库', '订单服务'] },
+  { kind: 'mind map', source: 'mindmap\n  root((Design))\n    Review\n    Ship', labels: ['Design', 'Review', 'Ship'] },
+  { kind: 'Gantt', source: 'gantt\n  title Delivery\n  dateFormat YYYY-MM-DD\n  section Beta\n  Prototype :p1, 2025-01-01, 2d\n  Review :after p1, 1d', labels: ['Delivery', 'Prototype', 'Review'] },
+];
+
+for (const { kind, source, labels } of mermaidDesigns) {
+  test(`Mermaid design diagram renders ${kind} labels inside the chat image`, async ({ page }) => {
+    await mount(page, { source: mermaidFence(source) });
+    await expectDesignDiagram(page, 'Mermaid 图表', labels);
+  });
+}
+
+const dotDesign = 'digraph Components { client [label="前端"]; service [label="服务"]; client -> service [label="查询"]; }';
+const umlDesign = '@startuml\nparticipant Client\nparticipant Ledger\nClient -> Ledger : 确认订单\nLedger --> Client : 完成\n@enduml';
+const svgDesign = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60"><rect x="1" y="1" width="218" height="58" fill="#fff"/><text x="12" y="30" fill="#111">订单概览</text></svg>';
+const otherDesigns = [
+  { kind: 'Graphviz', fences: ['dot', 'graphviz', ''], code: dotDesign, labels: ['前端', '服务', '查询'] },
+  { kind: 'PlantUML', fences: ['plantuml', 'puml', ''], code: umlDesign, labels: ['Client', 'Ledger', '确认订单', '完成'] },
+  { kind: 'SVG', fences: ['svg'], code: svgDesign, labels: ['订单概览'] },
+  { kind: 'Mermaid', fences: ['mmd'], code: 'sequenceDiagram\nClient->>Store: 更新记录', labels: ['Client', 'Store', '更新记录'] },
+];
+
+for (const { kind, fences, code, labels } of otherDesigns) {
+  for (const fence of fences) {
+    test(`inline design diagram renders ${kind} with ${fence || 'an unlabelled fence'} and preserves the original`, async ({ page }) => {
+      const source = '```' + fence + '\n' + code + '\n```';
+      await mount(page, { source });
+      await expectDesignDiagram(page, kind + ' 图表', labels);
+      await displayMode(page).getByRole('button', { name: '原文', exact: true }).click();
+      expect(await page.locator('pre.message-source').textContent()).toBe(source);
+      await expect(page.getByRole('img', { name: kind + ' 图表', exact: true })).toHaveCount(0);
+    });
+  }
+}
+
+test('static SVG preserves its paper, aspect ratio and original when shown alongside rejected diagrams', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'diagram-image.invalid') requests.push(request.url());
+  });
+  const sources = [
+    '<svg width="160" viewBox="0 0 80 20"><text x="4" y="12">流程</text></svg>',
+    '<svg viewBox="0 0 30 20"><style>svg { background: navy }</style></svg>',
+    '<svg><image href="https://diagram-image.invalid/missing.png"/></svg>',
+    '<svg><rect></svg>',
+  ];
+  await mount(page, { source: sources.map(svg => '```svg\n' + svg + '\n```').join('\n\n') });
+  const images = page.getByRole('img', { name: 'SVG 图表', exact: true });
+  await expect(images).toHaveCount(2);
+  const pixels = await images.evaluateAll(async elements => Promise.all(elements.map(async element => {
+    const image = element as HTMLImageElement;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return [image.naturalWidth, image.naturalHeight, ...context.getImageData(0, 0, 1, 1).data];
+  })));
+  expect(pixels).toEqual([[160, 40, 255, 255, 255, 255], [30, 20, 0, 0, 128, 255]]);
+  await expect(page.locator('.md-diagram-error')).toHaveCount(2);
+  await expect(page.locator('pre > code:visible')).toHaveText(sources.slice(2));
+  expect(requests).toEqual([]);
+});
+
+test('PlantUML class design diagram includes members and the labelled relation', async ({ page }) => {
+  const source = ['```plantuml', '@startuml', 'class Invoice {', '  +approve()', '}', 'class Ledger', 'Invoice --> Ledger : 记账', '@enduml', '```'].join('\n');
+  await mount(page, { source });
+  await expectDesignDiagram(page, 'PlantUML 图表', ['Invoice', 'approve()', 'Ledger', '记账']);
+});
+
+test('component and sequence design diagrams can share one assistant bubble', async ({ page }, info) => {
+  const source = [
+    '## 订单服务设计', '### 组件关系',
+    '```dot\ndigraph Orders { rankdir=LR; node [shape=box]; A [label="客户端"]; B [label="订单服务"]; C [label="账本"]; A -> B [label="提交"]; B -> C [label="记账"]; }\n```',
+    '### 下单时序', '```plantuml\n' + umlDesign + '\n```',
+  ].join('\n\n');
+  await mount(page, { source, theme: 'light' });
+  await expectDesignDiagram(page, 'Graphviz 图表', ['客户端', '订单服务', '账本']);
+  await page.getByRole('heading', { name: '下单时序' }).scrollIntoViewIfNeeded();
+  await expectDesignDiagram(page, 'PlantUML 图表', ['Client', 'Ledger', '确认订单', '完成']);
+  await page.locator('.message-bubble-wrapper').screenshot({ path: info.outputPath('design-diagrams.png') });
+  await displayMode(page).getByRole('button', { name: '原文', exact: true }).click();
+  expect(await page.locator('pre.message-source').textContent()).toBe(source);
+});
+
+test('ordinary code containing diagram syntax stays code and an invalid design diagram keeps its source', async ({ page }) => {
+  const code = 'digraph Inventory { store -> stock }';
+  const broken = 'digraph Inventory { store -> }';
+  const brokenUml = '@startuml\nparticipant One\n???? clearly invalid syntax ????\n@enduml';
+  const source = ['```text\n' + code + '\n```', '```dot\n' + broken + '\n```', '```puml\n' + brokenUml + '\n```', mermaidFence('flowchart LR\nA[Receive] --> B[Confirm]')].join('\n\n');
+  await mount(page, { source });
+  await expect(page.locator('.md-diagram-error')).toHaveCount(2, { timeout: 15_000 });
+  await expectDesignDiagram(page, 'Mermaid 图表', ['Receive', 'Confirm']);
+  await expect(page.locator('pre.md-pre > code:visible')).toHaveText([code, broken, brokenUml]);
+  await expect(page.getByRole('img', { name: 'Graphviz 图表', exact: true })).toHaveCount(0);
+});
+
+test('streaming a Mermaid fence preserves its source and malformed diagrams leave adjacent content usable', async ({ page }) => {
+  await mount(page, { source: '正在生成' });
+  const update = (content: string, streaming: boolean) => page.evaluate(patch => (window as any).mdFixture.update(patch), { content, streaming });
+  const graph = 'flowchart LR\nA[开始] --> B[完成]';
+  await update('```mermaid\n' + graph, true);
+  await expect(page.locator('pre code')).toHaveText(graph);
+  await expect(diagramImages(page)).toHaveCount(0);
+  const broken = 'flowchart TD\nA[未闭合';
+  await update(mermaidFence(graph) + '\n\n' + mermaidFence(broken) + '\n\n**后续正文**', false);
+  await expect(diagramImages(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('.md-diagram-error')).toBeVisible();
+  await expect(page.locator('pre code:visible')).toHaveText(broken);
+  await expect(page.locator('.msg-content strong')).toHaveText('后续正文');
+});
+
+test('a local Mermaid preview does not request remote images embedded in labels', async ({ page }) => {
+  const requested: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'diagram-image.invalid') requested.push(request.url());
+  });
+  const source = mermaidFence('flowchart LR\nA["<img src=\'https://diagram-image.invalid/fixture.png\'>"] --> B[流程结束]');
+  await mount(page, { source });
+  await expect(page.locator('img[alt="Mermaid 图表"], .md-diagram-error')).toHaveCount(1, { timeout: 15_000 });
+  expect(requested).toEqual([]);
+});
+
+test('an individual Mermaid bubble can preview when Markdown is disabled globally and user text stays literal', async ({ page }) => {
+  const source = mermaidFence('flowchart LR\nA --> B');
+  await mount(page, { source, renderMarkdown: false });
+  await expect(diagramImages(page)).toHaveCount(0);
+  await expect(page.locator('.message-bubble-wrapper')).toContainText(source);
+  await displayMode(page).getByRole('button', { name: '预览', exact: true }).click();
+  await expect(diagramImages(page)).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => (window as any).mdFixture.update({ role: 'user' }));
+  await expect(displayMode(page)).toHaveCount(0);
+  await expect(diagramImages(page)).toHaveCount(0);
+  await expect(page.locator('.message-bubble-wrapper')).toContainText(source);
 });
 
 for (const ordered of [true, false]) {

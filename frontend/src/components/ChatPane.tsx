@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { api, getCurrentUserProfile, getSessionExecKey } from '../api';
+import { api, getCurrentUserProfile, getPreviewIdentity, getSessionExecKey } from '../api';
 import type { ImageDraftContext } from '../utils/harnessImageSubmission';
+import type { FileCitationLocation, FileFocusRequest } from '../utils/fileFocus';
 import { handoffParticipants, handoffScope } from '../utils/workbenchHandoffState';
 import { backendCatalog } from '../backendCatalog';
 import { mergeSessionRouting, isSessionMetaReady } from '../utils/sessionRouting';
@@ -167,13 +168,7 @@ export interface ChatPaneProps {
   onGhostStateChange?: (state: SmoothGhostState) => void;
   // 对话字号步进(全局 config.fontSize),由 App 注入
   onAdjustFontSize?: (delta: number) => void;
-  onRequestFileFocus?: (request: {
-    sessionId: string;
-    workingDir: string;
-    relativePath: string;
-    line?: number;
-    column?: number;
-  }) => void;
+  onRequestFileFocus?: (request: Omit<FileFocusRequest, 'requestId'>) => void;
 }
 
 export const ChatPane: React.FC<ChatPaneProps> = ({
@@ -365,12 +360,22 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     sessionMetaReady && activeSession?.sessionType === 'loop' && isVisible);
   const [loopViewRetry, setLoopViewRetry] = useState(0);
 
-  const handleFocusLinkedFile = useCallback((relativePath: string, line?: number, column?: number) => {
+  const handleFocusLinkedFile = useCallback((relativePath: string, line?: number, column?: number, citation?: FileCitationLocation) => {
     const workingDir = activeSession?.workingDir;
-    if (!sessionId || activeSession?.id !== sessionId || !workingDir) return;
+    if (!sessionId || activeSession?.id !== sessionId || !workingDir || !onRequestFileFocusRef.current) {
+      return citation ? '会话工作目录尚未就绪。' : undefined;
+    }
+    const executor = activeSession.execKey || getSessionExecKey(sessionId);
+    const identity = citation ? getPreviewIdentity() : undefined;
+    if (identity && (identity.owner !== currentUser.userId || identity.mode !== currentUser.mode
+      || (identity.mode === 'relay' && identity.realm !== currentUser.realm))) return '会话身份已变化，请重新打开文件引用。';
+    if (citation && (!executor || activeSession.codexRemoteHost || activeSession.codexConnectionMode === 'ssh')) {
+      return executor ? '文件位于 SSH 主机，当前文件面板无法预览。' : '会话执行节点尚未就绪。';
+    }
     onFocusRef.current();
-    onRequestFileFocusRef.current?.({ sessionId, workingDir, relativePath, line, column });
-  }, [sessionId, activeSession?.id, activeSession?.workingDir]);
+    onRequestFileFocusRef.current({ sessionId, workingDir, relativePath, line, column, executor, identity, citation });
+  }, [sessionId, activeSession?.id, activeSession?.workingDir, activeSession?.execKey,
+    activeSession?.codexRemoteHost, activeSession?.codexConnectionMode, currentUser.userId, currentUser.mode, currentUser.realm]);
 
   const handleSessionRuntimeChange = useCallback(async (runtime: ModelRuntime) => {
     if (!sessionId || activeSession?.id !== sessionId) return { status: 'error', message: '请等待当前会话加载后再设置运行参数。' };

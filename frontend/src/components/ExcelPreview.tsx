@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePreviewPan } from '../hooks/usePreviewPan';
 import { usePreviewSize } from '../hooks/usePreviewLayout';
+import { parseWorkbookRange, type FileCitationLocation } from '../utils/fileFocus';
 
 export interface ExcelBorder {
   style?: string;
@@ -74,6 +75,7 @@ interface Props {
   sheets: ExcelSheet[];
   styles?: ExcelCellStyle[];
   calculation?: { mode?: string; date1904?: boolean };
+  citation?: FileCitationLocation;
 }
 
 type Coordinate = { row: number; column: number };
@@ -133,7 +135,7 @@ function workbookCellStyle(style: ExcelCellStyle | undefined, cell: ExcelCell | 
   return result;
 }
 
-export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation }) => {
+export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation, citation }) => {
   const [active, setActive] = useState(0);
   const [selected, setSelected] = useState<Coordinate>({ row: 1, column: 0 });
   const [zoom, setZoom] = useState(100);
@@ -152,10 +154,26 @@ export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation
   const dragging = usePreviewPan(gridRef, true, sheet);
   useEffect(() => { if (gridRef.current) { gridRef.current.scrollLeft = 0; gridRef.current.scrollTop = 0; } }, [sheet]);
 
+  const target = useMemo(() => {
+    const index = citation?.sheet ? sheets.findIndex(item => item.name === citation.sheet) : 0;
+    const targetSheet = sheets[index];
+    let bounds = citation?.range ? parseWorkbookRange(citation.range) : null;
+    let notice = '';
+    if (!targetSheet && citation?.sheet) notice = `当前预览中找不到工作表「${citation.sheet}」。`;
+    else if (citation?.range && !citation.sheet && sheets.length > 1) notice = '此引用未指定工作表，无法定位区域。';
+    else if (citation?.range && !bounds) notice = `无法定位引用区域「${citation.range}」。`;
+    else if (bounds && (bounds.endRow > Math.min(MAX_ROWS, Math.max(MIN_ROWS, targetSheet?.rowCount || 0))
+      || bounds.endColumn >= Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, targetSheet?.columnCount || 0)))) {
+      notice = `引用区域「${citation?.range}」超出当前预览范围。`;
+    }
+    if (notice) bounds = null;
+    return { index, bounds, notice };
+  }, [sheets, citation]);
+
   useEffect(() => {
-    setActive(0);
+    setActive(Math.max(0, target.index));
     setSelected({ row: 1, column: 0 });
-  }, [sheets]);
+  }, [target]);
 
   useEffect(() => {
     setMatchIndex(0);
@@ -245,12 +263,23 @@ export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation
     if (text && navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).catch(() => undefined);
   };
 
-  if (!sheet) return <div style={emptyStyle}>工作簿没有可显示的工作表</div>;
-
-  const frozenRows = Math.min(8, Math.max(0, sheet.frozen?.rows || 0));
-  const frozenColumns = Math.min(5, Math.max(0, sheet.frozen?.columns || 0));
+  const frozenRows = Math.min(8, Math.max(0, sheet?.frozen?.rows || 0));
+  const frozenColumns = Math.min(5, Math.max(0, sheet?.frozen?.columns || 0));
   const frozenTop = (row: number) => COLUMN_HEADER_HEIGHT + rowHeights.slice(1, row).reduce((sum, value) => sum + value, 0);
   const frozenLeft = (column: number) => ROW_HEADER_WIDTH + columnWidths.slice(0, column).reduce((sum, value) => sum + value, 0);
+  const citedRange = target.index === safeActive ? target.bounds : null;
+  const appliedTarget = useRef<typeof target>();
+  const [hiddenTarget, setHiddenTarget] = useState<typeof target>();
+  useEffect(() => {
+    if (!citedRange || appliedTarget.current === target) return;
+    appliedTarget.current = target;
+    // 取实际可见的第一个引用单元格，兼容隐藏行列及交叠的合并单元格。
+    const first = gridRef.current?.querySelector<HTMLElement>('[data-cited-cell]');
+    const cell = first && parseWorkbookRange(first.dataset.cell || '');
+    if (cell) selectCell(cell.startRow, cell.startColumn, true);
+    else setHiddenTarget(target);
+  }, [target, citedRange]);
+  if (!sheet) return <div style={emptyStyle}>工作簿没有可显示的工作表</div>;
 
   return (
     <section ref={size.ref} data-excel-preview style={{ ...shellStyle, minWidth: 0, overflow: 'hidden' }} onKeyDown={(event) => {
@@ -308,6 +337,12 @@ export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation
           </select>
         </div>
       </header>
+      {citation && (citation.sheet || citation.range) && <div role="status" style={{
+        padding: '3px 8px', fontSize: 12, color: '#28543c', background: '#edf7f0', overflowWrap: 'anywhere',
+      }}>
+        {target.notice || (hiddenTarget === target ? `引用区域「${citation.range}」的单元格均已隐藏。`
+          : `引用位置 · ${[citation.sheet, citation.range].filter(Boolean).join('!')}`)}
+      </div>}
 
       {compact && toolsOpen && <div style={{ flexShrink: 0, maxHeight: '15%', overflow: 'auto', padding: '4px 8px', fontSize: 11, background: '#fff' }}>
         {sheet.rowCount || 0} 行 × {sheet.columnCount || 0} 列 · {sheet.name}
@@ -371,6 +406,8 @@ export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation
                     const style = styles[cell?.style || 0];
                     const isSelected = selected.row === row && selected.column === column;
                     const isMatch = matchKeys.has(`${row}:${column}`);
+                    const isCited = citedRange && row <= citedRange.endRow && (merge?.endRow ?? row) >= citedRange.startRow
+                      && column <= citedRange.endColumn && (merge?.endColumn ?? column) >= citedRange.startColumn;
                     const sticky: React.CSSProperties = {
                       ...(row <= frozenRows ? { position: 'sticky', top: frozenTop(row), zIndex: 4 } : {}),
                       ...(column < frozenColumns ? { position: 'sticky', left: frozenLeft(column), zIndex: row <= frozenRows ? 6 : 3 } : {}),
@@ -380,12 +417,14 @@ export const ExcelPreview: React.FC<Props> = ({ sheets, styles = [], calculation
                       <td key={column} rowSpan={merge ? merge.endRow - merge.startRow + 1 : undefined}
                         colSpan={merge ? merge.endColumn - merge.startColumn + 1 : undefined}
                         data-cell={addressOf(row, column)}
+                        data-cited-cell={isCited ? '' : undefined}
                         onClick={() => selectCell(row, column)}
                         title={cell?.formula ? `${cell.address}: =${cell.formula}${cell.formulaCached === false ? '\n文件中没有缓存计算结果' : ''}` : (cell?.value || addressOf(row, column))}
                         style={{
                           ...cellBaseStyle, ...workbookCellStyle(style, cell), ...sticky, cursor: dragging ? 'grabbing' : 'grab',
                           height,
                           ...(isMatch ? matchCellStyle : {}),
+                          ...(isCited ? { boxShadow: 'inset 0 0 0 1px #4b9470', background: '#dcf2e3' } : {}),
                           ...(cell?.formula && cell.formulaCached === false ? pendingFormulaCellStyle : {}),
                           ...(isSelected ? selectedCellStyle : {}),
                         }}>

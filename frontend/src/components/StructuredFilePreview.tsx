@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import ExcelPreview, { type ExcelCellStyle, type ExcelSheet } from './ExcelPreview';
+import type { FileCitationLocation } from '../utils/fileFocus';
 
 export interface StructuredPreviewPayload {
   status: 'ok' | 'error' | 'unsupported';
@@ -21,13 +22,14 @@ export interface StructuredPreviewPayload {
 interface Props {
   preview: StructuredPreviewPayload;
   onReveal?: () => void;
+  citation?: FileCitationLocation;
 }
 
 const Empty: React.FC<{ text: string }> = ({ text }) => (
   <div style={{ padding: 32, textAlign: 'center', color: 'var(--theme-text-muted)', fontSize: 13 }}>{text}</div>
 );
 
-export const StructuredFilePreview: React.FC<Props> = ({ preview, onReveal }) => {
+export const StructuredFilePreview: React.FC<Props> = ({ preview, onReveal, citation }) => {
   const [active, setActive] = useState(0);
   const pages = preview.kind === 'drawio' ? preview.pages : undefined;
   const safeActive = Math.min(active, Math.max(0, (pages?.length || 1) - 1));
@@ -92,7 +94,7 @@ export const StructuredFilePreview: React.FC<Props> = ({ preview, onReveal }) =>
 
         {preview.kind === 'excel' && (
           (preview.sheets || []).length
-            ? <ExcelPreview sheets={preview.sheets!} styles={preview.styles} calculation={preview.calculation} />
+            ? <ExcelPreview sheets={preview.sheets!} styles={preview.styles} calculation={preview.calculation} citation={citation} />
             : <Empty text="工作簿没有可显示的数据" />
         )}
 

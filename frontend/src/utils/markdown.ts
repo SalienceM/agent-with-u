@@ -4,11 +4,18 @@
  *
  * marked v9 renderer 使用位置参数（非 token 对象），适配该版本 API
  */
-import { marked, Renderer } from 'marked';
+import { marked, Marked, Renderer, type RendererExtension, type Token } from 'marked';
 import hljs from 'highlight.js';
+import { diagramFormat } from './diagramFormat';
+import { codexFileCitationExtension, codexFileCitationMarker, formatCitationText } from './codexFileCitation';
 
 // ── 自定义渲染器（marked v9 positional-arg API）───────────────
 const renderer = new Renderer();
+
+function renderCodeBlock(highlighted: string, info?: string): string {
+  const langLabel = info ? `<span class="md-code-lang">${escapeHtml(info)}</span>` : '';
+  return `<pre class="md-pre">${langLabel}<code class="hljs">${highlighted}</code></pre>\n`;
+}
 
 renderer.code = function (code: string, info: string | undefined): string {
   const safeCode = code ?? '';
@@ -23,8 +30,7 @@ renderer.code = function (code: string, info: string | undefined): string {
   } catch {
     // 高亮失败只降级当前代码块；未知显式语言不自动猜测成其他语言。
   }
-  const langLabel = info ? `<span class="md-code-lang">${escapeHtml(info)}</span>` : '';
-  return `<pre class="md-pre">${langLabel}<code class="hljs">${highlighted}</code></pre>\n`;
+  return renderCodeBlock(highlighted, info);
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -81,10 +87,39 @@ function skillImageFilename(href: string): string | null {
   return `<img src="${escapeMarkedAttribute(href)}" ${metadata} loading="lazy" class="md-img" />\n`;
 };
 
-marked.use({
+const diagramFence: RendererExtension = {
+  name: 'awuDiagramFence',
+  renderer(token) {
+    const source = renderCodeBlock(escapeHtml(token.text), token.lang);
+    return `<div data-diagram-block="${escapeHtml(token.scope)}" data-diagram-format="${token.format}">${source}</div>\n`;
+  },
+};
+
+// Marked 也会把流式未闭合的围栏标记为 code。使用原始 token 核对结束符，
+// 兼容列表、引用和波浪线围栏，避免在每个增量上解析半张图。
+function markDiagramFence(token: Token, scope: string): void {
+  if (token.type !== 'code') return;
+  const opening = /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1];
+  if (!opening) return;
+  const format = diagramFormat(token.lang?.trim().split(/\s+/, 1)[0] || '', token.text);
+  if (!format) return;
+  const raw = token.raw.trimEnd();
+  const lastLine = raw.lastIndexOf('\n');
+  if (lastLine < 0) return;
+  const closing = raw.slice(lastLine + 1).trimStart();
+  if (!closing.startsWith(opening) || ![...closing].every(char => char === opening[0])) return;
+  Object.assign(token, { type: diagramFence.name, scope, format });
+}
+
+const markdownOptions = {
   renderer,
+  extensions: [diagramFence],
   gfm: true,    // GitHub Flavored Markdown（表格、task list 等）
   breaks: true, // 单换行 → <br>
+};
+marked.use(markdownOptions);
+const citationMarkdown = new Marked(markdownOptions, {
+  extensions: [codexFileCitationExtension(escapeHtml)],
 });
 
 interface ProtectedInlineImage {
@@ -256,11 +291,14 @@ function restoreInlineDataImages(html: string, images: ProtectedInlineImage[]): 
   return restored;
 }
 
-export function markdownToHtml(src: string): string {
+export function markdownToHtml(src: string, diagramScope?: string): string {
   const protectedSource = protectInlineDataImages(src || '');
   let html: string;
   try {
-    html = marked.parse(protectedSource.markdown) as string;
+    const parser = protectedSource.markdown.includes(codexFileCitationMarker) ? citationMarkdown : marked;
+    const options = diagramScope && /(?:`{3}|~{3})/.test(protectedSource.markdown)
+      ? { walkTokens: (token: Token) => markDiagramFence(token, diagramScope) } : undefined;
+    html = parser.parse(protectedSource.markdown, options) as string;
   } catch (error) {
     // 单条异常消息不能再击穿整个 React 应用。回退内容严格转义并限长。
     console.error('[markdown] render failed, using safe fallback:', error);
@@ -272,6 +310,10 @@ export function markdownToHtml(src: string): string {
       + `<div style="white-space:pre-wrap">${escapeHtml(body)}</div>`;
   }
   return `<div class="md-content">${restoreInlineDataImages(html, protectedSource.images)}</div>`;
+}
+
+export function formatCodexFileCitations(text: string): string {
+  return formatCitationText(text, source => citationMarkdown.lexer(protectInlineDataImages(source).markdown));
 }
 
 export interface MarkdownOutlineItem {

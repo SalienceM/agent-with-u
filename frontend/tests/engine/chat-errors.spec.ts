@@ -302,6 +302,42 @@ test('child drawer switches target, keeps drafts and distinguishes parent relay 
   await expect(page.locator('.message-bubble-wrapper')).not.toContainText('Result b');
 });
 
+test('child results and progress display file citations while command output and assignments stay verbatim', async ({ page }) => {
+  const path = 'C:/示例/' + '很长的合成目录/'.repeat(35) + '营收分析.xlsx';
+  const source = `:codex-file-citation{path="${path}" artifact_kind="workbook" purpose="source" sheet="1" range="A9:G9"}`;
+  const output = ':codex-file-citation{path="C:/示例/核对结果.xlsx" purpose="output"}';
+  await page.evaluate(({ source, output }) => {
+    const fixture = (window as any).errorsFixture;
+    fixture.mod.api.codexChildPanel = async () => ({
+      status: 'ok', task: '请检查 ' + output, result: '证据见 ' + source + '，已核对。',
+      timeline: [
+        { id: 'progress', name: 'agentMessage', detail: '**已写入** ' + output },
+        { id: 'tool', name: 'commandExecution', detail: output },
+      ],
+    });
+    fixture.render({ id: 'm', role: 'assistant', content: '主代理答复', timestamp: 1,
+      toolCalls: [{ id: 'codex-agent:turn:child', name: '子代理', status: 'completed',
+        subagent: { codexRole: 'agent', taskId: 'child' } }] }, { sessionId: 'session', executor: 'node' });
+  }, { source, output });
+  await page.getByRole('button', { name: '本轮子代理 ›' }).click();
+  const dialog = page.getByRole('dialog', { name: '本轮子代理' });
+  const result = dialog.locator('section').filter({ has: page.getByRole('heading', { name: '结果', exact: true }) });
+  await expect(result).toContainText('营收分析.xlsx');
+  await expect(result).toContainText('A9:G9');
+  await expect(result).toContainText('，已核对。');
+  await expect(result).not.toContainText(':codex-file-citation');
+  await expect(dialog.getByText('请检查 ' + output, { exact: true })).toBeVisible();
+  const progress = dialog.locator('details').filter({ has: page.getByText('进度消息', { exact: true }) });
+  await progress.locator('summary').click();
+  await expect(progress.locator('pre')).toContainText('**已写入**');
+  await expect(progress.locator('pre')).toContainText('核对结果.xlsx');
+  await expect(progress.locator('pre')).not.toContainText(':codex-file-citation');
+  const command = dialog.locator('details').filter({ has: page.getByText('执行命令', { exact: true }) });
+  await command.locator('summary').click();
+  await expect(command.locator('pre')).toHaveText(output);
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+});
+
 test('child drawer inherits the chat theme and fits long agent names and tasks on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => {

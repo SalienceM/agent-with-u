@@ -1,9 +1,112 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  formatCodexFileCitations,
   markdownHtmlWithOutline,
   markdownToHtml,
 } = require('../../.home-test-dist/utils/markdown.js');
+
+test('only complete Markdown Mermaid fences opt into chat diagrams, including nested blocks', () => {
+  const graph = 'flowchart TD\n A[开始] --> B[结束]';
+  const fence = '```mermaid\n' + graph + '\n```';
+  const scope = 'data-diagram-block="chat"';
+  for (const src of [fence, '> ' + fence.replaceAll('\n', '\n> '), '- 图\n\n  ' + fence.replaceAll('\n', '\n  '),
+    '~~~~MERMAID\n' + graph + '\n~~~~~']) {
+    assert.ok(markdownToHtml(src, 'chat').includes(scope));
+    assert.ok(!markdownToHtml(src).includes(scope));
+    assert.match(markdownToHtml(src), /<code class="hljs">flowchart TD/);
+  }
+  for (const src of [fence.slice(0, -1), fence.replace('```mermaid', '````mermaid'),
+    '````markdown\n' + fence + '\n````', fence.replace('```mermaid', '```text')]) {
+    assert.ok(!markdownToHtml(src, 'chat').includes(scope));
+  }
+});
+
+test('chat promotes supported design fences and keeps ordinary examples literal', () => {
+  const examples = [
+    ['graphviz', ['DOT', 'graphviz', ''], 'strict digraph "依赖图" { A -> B }'],
+    ['plantuml', ['plantuml', 'puml', ''], '@startuml\nA -> B : 保存\n@enduml'],
+    ['plantuml', [''], '@startwbs\n* 发布\n** 验收\n@endwbs'],
+    ['mermaid', ['mmd', ''], 'sequenceDiagram\nA->>B: 保存'],
+    ['svg', ['svg', ''], '<svg viewBox="0 0 80 40"><text>A &amp; B</text></svg>'],
+  ];
+  for (const [format, tags, code] of examples) for (const tag of tags) {
+    const fence = '```' + tag + '\n' + code + '\n```';
+    const html = markdownToHtml(fence, 'chat');
+    assert.ok(html.includes(`data-diagram-format="${format}"`));
+    if (format === 'svg') {
+      assert.ok(html.includes('&lt;svg'));
+      assert.ok(!html.includes('<svg'));
+    }
+    for (const source of [fence.slice(0, -1), '```text\n' + code + '\n```', '````markdown\n' + fence + '\n````']) {
+      assert.doesNotMatch(markdownToHtml(source, 'chat'), /data-diagram-block=/);
+    }
+  }
+  for (const code of ['graph = read()', 'pie charts are a common example', 'journey to the store']) {
+    assert.doesNotMatch(markdownToHtml('```\n' + code + '\n```', 'chat'), /data-diagram-block=/);
+  }
+});
+
+test('Codex file citations preserve the filename, purpose and exact workbook locator', () => {
+  const path = 'C:/Users/测试人员/工作 目录/指数 (12月) 报表.xlsx';
+  const source = `:codex-file-citation{path="${path}" artifact_kind="workbook" purpose="source" sheet="1" range="A9:G9"}`;
+  const other = source.replace('A9:G9', 'A15:G15').replace(':codex-', '::codex-');
+  const output = `:codex-file-citation{purpose='output' path='${path}' artifact_kind="workbook"}`;
+  const html = markdownToHtml(`比较${source}${other}。\n\n${output}`);
+  assert.equal((html.match(/class="md-file-citation"/g) || []).length, 3);
+  assert.ok(html.includes(`data-citation-path="${path}"`));
+  assert.match(html, /指数 \(12月\) 报表\.xlsx<\/span>/);
+  assert.match(html, />来源<\/span>/);
+  assert.match(html, />产出<\/span>/);
+  assert.match(html, />1!A9:G9<\/span>/);
+  assert.match(html, />1!A15:G15<\/span>/);
+  assert.doesNotMatch(html, /codex-file-citation\{|href=|target=/);
+});
+
+test('Codex path and locator text are escaped and unknown fields cannot become HTML attributes', () => {
+  const path = String.raw`C:\财务\A & B\明细.xlsx`;
+  const markup = `:codex-file-citation{path="${path}" sheet='收支 & "<img>"' range="B9" onpointerover="evil" __proto__="bad"}`;
+  const html = markdownToHtml(markup);
+  assert.ok(html.includes(String.raw`data-citation-path="C:\财务\A &amp; B\明细.xlsx"`));
+  assert.match(html, /收支 &amp; &quot;&lt;img&gt;&quot;!B9/);
+  assert.doesNotMatch(html, /<img|onpointerover|__proto__|href=/);
+  assert.match(markdownToHtml(':codex-file-citation{path="javascript:alert(1)"}'), /data-citation-path=/);
+  assert.doesNotMatch(markdownToHtml(':codex-file-citation{path="javascript:alert(1)"}'), /href=|src=/);
+});
+
+test('streaming, malformed and code examples do not create a partial or executable citation', () => {
+  const citation = ':codex-file-citation{path="C:/工作/{已核实}/<report>.xlsx" sheet="1" range="B9"}';
+  for (let i = 1; i < citation.length; i++) {
+    const fragment = markdownToHtml(citation.slice(0, i));
+    assert.doesNotMatch(fragment, /class="md-file-citation"|<report>|md-render-warning/);
+  }
+  const examples = ['`' + citation + '`', '```text\n' + citation + '\n```', '    ' + citation,
+    '<code>' + citation + '</code>', '\\' + citation, '\\:' + citation];
+  for (const example of examples) assert.doesNotMatch(markdownToHtml(example), /class="md-file-citation"/);
+  const malformed = ':codex-file-citation{path="bad" path="duplicate"}';
+  const mixed = markdownToHtml(malformed + citation);
+  assert.match(mixed, /:codex-file-citation\{path=&quot;bad&quot;/);
+  assert.equal((mixed.match(/class="md-file-citation"/g) || []).length, 1);
+  for (const separator of ['', '\n', '\r\n']) {
+    const incomplete = ':codex-file-citation{path="missing';
+    const followed = incomplete + separator + citation;
+    assert.equal((markdownToHtml(followed).match(/class="md-file-citation"/g) || []).length, 1);
+    assert.equal(formatCodexFileCitations(followed), incomplete + separator + '【文件 · <report>.xlsx · 1!B9】');
+  }
+});
+
+test('plain text results format only citation tokens and retain source text around them', () => {
+  const cite = ':codex-file-citation{path="/目录/A.pdf" purpose="source"}';
+  const document = ':codex-file-citation{page_number="4" path="/目录/D.docx" purpose="source"}';
+  const code = '```text\r\n' + cite + '\r\n```';
+  const text = `**结论** ${cite} / \`${cite}\`\r\n\r\n${code}\r\n\r\n> ${document}`;
+  assert.equal(formatCodexFileCitations(text), `**结论** 【来源 · A.pdf】 / \`${cite}\`\r\n\r\n${code}\r\n\r\n> 【来源 · D.docx · 第 4 页】`);
+  const slide = ':codex-file-citation{path="returnedArtifact" mode="live" artifact_kind="presentation" page_id="slide_3"}';
+  assert.match(markdownToHtml(slide), /data-citation-mode="live"/);
+  assert.match(formatCodexFileCitations(slide), /幻灯片 slide_3/);
+  const object = ':codex-file-citation{path="/src.xlsx" sheet="图表" object_id="chart-01" label="年度趋势"}';
+  assert.match(formatCodexFileCitations(object), /图表!chart-01 · 年度趋势/);
+});
 
 test('GFM tables retain structure, alignment, empty cells and inline formatting', () => {
   const html = markdownToHtml('| Left | Center | Right |\n| :--- | :---: | ---: |\n| **bold** | `x` | [link](https://example.test) |\n| a\\|b | | end |');
@@ -94,6 +197,8 @@ test('large inline images bypass marked tokenization without losing the image', 
   assert.match(html, /<img src="data:image\/png;base64,/);
   assert.match(html, /alt="generated"/);
   assert.doesNotMatch(html, /AWUINLINEIMAGEPLACEHOLDER/);
+  const source = `![generated](data:image/png;base64,${payload})\r\n\r\n:codex-file-citation{path='/x/output.pdf' purpose='output'}`;
+  assert.equal(formatCodexFileCitations(source), `![generated](data:image/png;base64,${payload})\r\n\r\n【产出 · output.pdf】`);
 });
 
 test('malformed inline image payload is removed before markdown parsing', () => {

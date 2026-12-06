@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function mount(page: Page) {
+async function mount(page: Page, citation = false) {
+  await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
@@ -10,9 +11,9 @@ async function mount(page: Page) {
   });
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
-  await page.evaluate(async () => {
+  await page.evaluate(async citation => {
     const { React, createRoot } = await import('/tests/engine/react-harness.ts');
-    const { api } = await import('/src/api.ts');
+    const { api, getPreviewIdentity } = await import('/src/api.ts');
     const { FileTreePanel } = await import('/src/components/FileTreePanel.tsx');
     const { MessageBubble } = await import('/src/components/MessageBubble.tsx');
     const dir = (path: string) => ({ name: path.split('/').pop(), path, isDir: true });
@@ -35,12 +36,27 @@ async function mount(page: Page) {
     for (const method of ['syncManifest', 'syncReadFile', 'workspaceDocuments', 'sendMessage']) {
       (api as any)[method] = async () => { throw new Error('Locating must not read bodies, scan or write: ' + method); };
     }
+    if (citation) {
+      f.listings.other.push(file('other/确认单.xlsx'));
+      f.previews = [];
+      api.filePreview = async (root, rel, executor) => {
+        f.previews.push([root, rel, executor]);
+        return { status: 'ok', kind: 'excel', sheets: ['封面', '1'].map(name => ({
+          name, rows: [], rowCount: 60, columnCount: 12,
+        })) };
+      };
+    }
     const message = { id: 'focus-message', role: 'assistant', timestamp: 1,
-      content: '[目标文件](/fixture/src/a/b/c/target.ts:9) [另一文件](/fixture/other/second.ts)' };
+      content: citation
+        ? '据明细表核对。:codex-file-citation{path="/fixture/other/确认单.xlsx" artifact_kind="workbook" purpose="source" sheet="1" range="B39:D40"}'
+        : '[目标文件](/fixture/src/a/b/c/target.ts:9) [另一文件](/fixture/other/second.ts)' };
     const Harness = () => {
       const [request, setRequest] = React.useState<any>(null);
       const id = React.useRef(0);
-      const locate = React.useCallback((relativePath: string) => setRequest({ sessionId: 'focus-fixture', workingDir: '/fixture', relativePath, requestId: ++id.current }), []);
+      const locate = React.useCallback((relativePath: string, line?: number, column?: number, citation?: object) => setRequest({
+        sessionId: 'focus-fixture', identity: getPreviewIdentity(), executor: 'fixture-node',
+        workingDir: '/fixture', relativePath, line, column, citation, requestId: ++id.current,
+      }), []);
       f.locate = locate;
       f.request = (scope: object) => setRequest({ sessionId: 'focus-fixture', workingDir: '/fixture', relativePath: 'other/second.ts', requestId: ++id.current, ...scope });
       return React.createElement('div', { style: { display: 'grid', gridTemplateColumns: '1fr 340px', height: '700px' } },
@@ -48,10 +64,34 @@ async function mount(page: Page) {
         React.createElement(FileTreePanel, { sessionId: 'focus-fixture', workingDir: '/fixture', execKey: 'fixture-node', execMode: 'relay', focusRequest: request }));
     };
     createRoot(document.getElementById('root')!).render(React.createElement(Harness));
-  });
+  }, citation);
   await expect(page.locator('.ftp-row').filter({ has: page.getByText('src', { exact: true }) })).toBeVisible();
   await page.evaluate(() => { const f = (window as any).focusFixture; f.reads = []; f.maxActive = 0; });
 }
+
+test('a chat citation opens the executor workbook on the named sheet and selects its range', async ({ page }) => {
+  await mount(page, true);
+  const previews = () => page.evaluate(() => (window as any).focusFixture.previews);
+  expect(await previews()).toEqual([]);
+  await page.locator('.md-file-citation').click();
+  const sheet = page.getByRole('table', { name: '工作表 1', exact: true });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('[data-cited-cell]')).toHaveCount(6);
+  await expect(sheet.locator('[data-cited-cell][data-cell="B39"]')).toBeInViewport();
+  await expect(sheet.locator('[data-cited-cell][data-cell="D40"]')).toBeVisible();
+  expect(await previews()).toEqual([['/fixture', 'other/确认单.xlsx', 'fixture-node']]);
+  await page.evaluate(() => (window as any).focusFixture.locate('other/确认单.xlsx', undefined, undefined, { sheet: '封面', range: 'A1' }));
+  const cover = page.getByRole('table', { name: '工作表 封面', exact: true });
+  await expect(cover.locator('[data-cited-cell]')).toHaveCount(1);
+  await expect(cover.locator('[data-cited-cell][data-cell="A1"]')).toBeInViewport();
+  await page.evaluate(() => (window as any).focusFixture.locate('other/确认单.xlsx', undefined, undefined, { sheet: '封面', range: 'A2000' }));
+  await expect(page.getByRole('status').filter({ hasText: 'A2000' })).toContainText('超出');
+  await expect(cover.locator('[data-cited-cell]')).toHaveCount(0);
+  await page.evaluate(() => (window as any).focusFixture.locate('other/确认单.xlsx', undefined, undefined, { sheet: '2', range: 'A1' }));
+  await expect(page.getByRole('status').filter({ hasText: '工作表' })).toContainText('找不到');
+  await expect(page.locator('[data-cited-cell]')).toHaveCount(0);
+  expect(await previews()).toHaveLength(1);
+});
 
 test('chat locate reuses loaded ancestors, then repeats without directory RPCs', async ({ page }) => {
   await mount(page);

@@ -419,7 +419,10 @@ export const App: React.FC = () => {
 
   // 顶栏弹层遵循标准菜单交互：切换焦点会话、点击外部或按 Esc 都立即收起。
   useEffect(() => {
-    setFileAttention(null); setFileFocusRequest(null); setSessionMenuRequest(null); setModeRequest(null);
+    setFileAttention(null);
+    // 分屏中点击引用可同时切换焦点会话；保留刚发给新焦点的打开请求。
+    setFileFocusRequest(request => request?.citation && request.sessionId === activeSessionId ? request : null);
+    setSessionMenuRequest(null); setModeRequest(null);
     setManualLoopMenuOpen(false);
     setManualLoopInspectorOpen(false);
     setMoreMenuOpen(false);
@@ -1469,7 +1472,7 @@ export const App: React.FC = () => {
     .findIndex((sessionId) => !sessionId);
 
   return (
-    <div className="app-root" style={{
+    <div className="app-root" data-markdown-theme={isLightTheme ? 'light' : 'dark'} style={{
       ...rootStyle,
       background: hasBg ? 'transparent' : theme.bg,
       color: theme.text,

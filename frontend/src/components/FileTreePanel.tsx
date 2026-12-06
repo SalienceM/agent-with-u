@@ -47,6 +47,7 @@ import {
 import {
   normalizeRelativeFilePath,
   sameWorkspacePath,
+  type FileCitationLocation,
   type FileFocusRequest,
 } from '../utils/fileFocus';
 import { rankFileSearchPaths } from '../utils/fileSearch';
@@ -429,7 +430,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const focusRequest = treeFocus && treeFocus.external === externalFocusRequest
     ? treeFocus.request : externalFocusRequest;
   const treeFocusId = useRef(0);
-  const navigateRef = useRef<(request: Pick<FileFocusRequest, 'relativePath' | 'line' | 'column'>) => void>(() => {});
+  const navigateRef = useRef<(request: Pick<FileFocusRequest, 'relativePath' | 'line' | 'column' | 'citation'>) => void>(() => {});
   const [editorCommand, setEditorCommand] = useState<{ id: number; relativePath: string; source: string; type: 'position' | 'search' | 'line'; line?: number; column?: number } | null>(null);
   const editorCommandId = useRef(0);
   // execMode='local' 表示“在 Backend 所在机器执行”，不代表浏览器拥有那台
@@ -539,6 +540,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
 
   // 预览 / 编辑
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [previewCitation, setPreviewCitation] = useState<FileCitationLocation>();
   const previewWindows = useRef(new Set<() => void>());
   const [previewWindowError, setPreviewWindowError] = useState('');
   useEffect(() => {
@@ -1519,6 +1521,22 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       || focusRequest.requestId === processedFocusRequestRef.current
       || focusRequest.sessionId !== sessionId
       || !sameWorkspacePath(focusRequest.workingDir, workingDir)) return;
+    // 引用指向产生答复的执行节点。即使本机有同名离线副本，也不能代替被引用的文件。
+    if (focusRequest.citation) {
+      if (!execKey || execKey !== focusRequest.executor || focusRequest.workingDir !== workingDir
+        || !focusRequest.identity || !samePreviewIdentity(focusRequest.identity, getPreviewIdentity())) return;
+      processedFocusRequestRef.current = focusRequest.requestId;
+      if (!sessionOnline) {
+        setMsg({ kind: 'err', text: '会话执行节点离线，无法打开引用文件。' });
+        return;
+      }
+      const relativePath = normalizeRelativeFilePath(focusRequest.relativePath, true);
+      if (relativePath) {
+        setSelected(relativePath);
+        navigateRef.current({ ...focusRequest, relativePath });
+      }
+      return;
+    }
     if (isRemote && !sessionOnline && !localFs) return;
 
     const relativePath = normalizeRelativeFilePath(focusRequest.relativePath);
@@ -1614,7 +1632,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       setActiveFocusRequest(null);
       if (revealFrame) cancelAnimationFrame(revealFrame);
     };
-  }, [focusRequest, sessionId, workingDir, isRemote, sessionOnline, localFs, documentHost]);
+  }, [focusRequest, sessionId, workingDir, execKey, isRemote, sessionOnline, localFs, documentHost]);
 
   useEffect(() => () => {
     if (focusFlashTimerRef.current) clearTimeout(focusFlashTimerRef.current);
@@ -2162,6 +2180,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     node: TNode,
     source: PreviewState['source'],
     maxBytes: number,
+    assertCurrent?: () => void,
   ): Promise<Uint8Array> => {
     const request = previewRequestRef.current;
     const scope = previewScopeRef.current;
@@ -2180,6 +2199,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     const output = new Uint8Array(size);
     let offset = 0;
     while (offset < size) {
+      assertCurrent?.();
       const requestSize = Math.min(TRANSFER_CHUNK_SIZE, size - offset);
       let encoded = '';
       if (source === 'local') {
@@ -2239,19 +2259,21 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   }, [execKey, reviewOpening, workingDir]);
 
   // ── 已下载优先本机副本；远端保持只读，两种来源从不共享缓冲区或隐式上传。──
-  const openPreview = useCallback(async (node: TNode, htmlFragment = '', requireReady = false) => {
+  const openPreview = useCallback(async (node: TNode, htmlFragment = '', requireReady = false, citation?: FileCitationLocation) => {
     onDocumentOpen?.();
     const source: PreviewState['source'] = node.local ? 'local' : 'remote';
     if (documentHost && extOf(node.name) === 'prov') { await openReview(node.rel, source); return; }
     const tabId = fileTabId({ rel: node.rel, source });
     const previous = tabsRef.current.find(tab => tab.id === tabId);
-    if (documentHost && preview && fileTabId(preview) === tabId && !htmlFragment) {
+    if ((documentHost || citation) && preview && fileTabId(preview) === tabId && !htmlFragment && !(citation && preview.error)) {
+      if (citation) setPreviewCitation(citation);
       if (requireReady && (preview.loading || preview.error)) throw new Error(preview.error || '活动文件仍在加载');
       return;
     }
     if (documentHost && !previous && tabsRef.current.length >= 32) {
       setMsg({ kind: 'err', text: '最多同时打开 32 个文件；请先关闭一些标签，未保存内容不会被淘汰。' }); return;
     }
+    setPreviewCitation(citation);
     const nextView = previous?.view || defaultDocumentView(node.name);
     setDocumentView(nextView); setEditNotice(''); setComparison(null); setDraftChoices(null);
     if (documentHost && extOf(node.name) !== 'prov') setFileTabs(tabs => tabs.some(tab => tab.id === tabId) ? tabs
@@ -2259,9 +2281,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     const request = ++previewRequestRef.current;
     const scope = previewScopeRef.current;
     const user = getCurrentUserProfile().userId;
+    const identity = citation ? getPreviewIdentity() : undefined;
+    const current = () => mountedRef.current && request === previewRequestRef.current && scope === previewScopeRef.current
+      && user === getCurrentUserProfile().userId && (!identity || samePreviewIdentity(identity, getPreviewIdentity()));
+    const assertCurrent = () => { if (!current()) throw new Error('文件预览上下文已变化'); };
     const publish = (value: PreviewState) => {
-      if (mountedRef.current && request === previewRequestRef.current && scope === previewScopeRef.current
-          && user === getCurrentUserProfile().userId) setPreview(value);
+      if (current()) setPreview(value);
     };
     const base: PreviewState = { rel: node.rel, name: node.name, source, htmlFragment, loading: true, loadingText: '正在准备预览…' };
     editOpenRequest.current++; setEditingDocument(null); setEditOpening(false);
@@ -2277,8 +2302,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       }
 
       publish(await loadDocumentPreview(base, {
-        bytes: max => readPreviewBytes(node, source, max),
-        structured: bytes => structuredPreviewFor(node, source, bytes),
+        bytes: max => readPreviewBytes(node, source, max, assertCurrent),
+        structured: bytes => { assertCurrent(); return structuredPreviewFor(node, source, bytes); },
         base64: async () => {
           if (source === 'local') {
             const selectedFs = localFsRef.current;
@@ -2478,11 +2503,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     setFileTabs(tabs => tabs.map(tab => tab.id === fileTabId(preview) ? { ...tab, view } : tab));
   };
   navigateRef.current = request => {
-    const rel = normalizeRelativeFilePath(request.relativePath); if (!rel) return;
-    const local = isRemote && !!localManifest?.[rel];
+    const rel = request.citation ? request.relativePath : normalizeRelativeFilePath(request.relativePath);
+    if (!rel) return;
+    const local = !request.citation && isRemote && !!localManifest?.[rel];
     if (request.line) setEditorCommand({ id: ++editorCommandId.current, relativePath: rel, source: local ? 'local' : 'remote', type: 'position', line: request.line, column: request.column });
     else setEditorCommand(null);
-    void openPreview({ rel, name: rel.split('/').pop()!, isDir: false, size: 0, remote: true, local });
+    void openPreview({ rel, name: rel.split('/').pop()!, isDir: false, size: 0, remote: true, local }, '', false, request.citation);
   };
   useEffect(() => {
     if (editorCommand?.type === 'position' && preview?.rel === editorCommand.relativePath && preview.source === editorCommand.source
@@ -3885,7 +3911,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
                   <DrawioPreview xml={preview.drawioXml} fallback={preview.structured} onReveal={revealPreview} />
                 </Suspense>
               ) : preview.structured ? (
-                <StructuredFilePreview preview={preview.structured} onReveal={revealPreview} />
+                <StructuredFilePreview preview={preview.structured} onReveal={revealPreview} citation={previewCitation} />
               ) : preview.isHtml ? (
                 <>
                   <Suspense fallback={<div style={{ padding: 24 }}>HTML 浏览器预览加载中…</div>}>

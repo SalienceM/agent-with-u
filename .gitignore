@@ -21,6 +21,8 @@ frontend/dist/
 .qa/
 frontend/public/vendor/pdfjs/
 frontend/public/vendor/docx-preview/
+frontend/public/vendor/mermaid/
+frontend/public/vendor/plantuml/
 .DS_Store
 Thumbs.db
 src-tauri/target/

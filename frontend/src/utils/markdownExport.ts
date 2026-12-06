@@ -1,4 +1,5 @@
 import { markdownHtmlWithOutline } from './markdown';
+import { fileCitationStyles } from './markdownStyles';
 
 function sourceLeaf(sourceName: string): string {
   return sourceName.replace(/\\/g, '/').split('/').filter(Boolean).pop() || 'document.md';
@@ -147,7 +148,8 @@ export function buildStandaloneMarkdownHtml(sourceName: string, renderedBody: st
     html.awu-export-root[data-awu-toc="closed"] .awu-reader-shell { grid-template-columns: 0 minmax(0, 1fr); }
     html.awu-export-root[data-awu-toc="closed"] .awu-reader-toc { opacity: 0; pointer-events: none; transform: translateX(-18px); }
     .awu-markdown-export, .awu-markdown-export * { box-sizing: border-box; }
-    .awu-markdown-export .md-content { min-width: 0; max-width: 100%; overflow-wrap: anywhere; line-height: 1.7; color: var(--awu-text) !important; }
+    ${fileCitationStyles}
+    .awu-markdown-export .md-content { --md-soft: var(--awu-soft-bg); --md-muted: var(--awu-muted); min-width: 0; max-width: 100%; overflow-wrap: anywhere; line-height: 1.7; color: var(--awu-text) !important; }
     .awu-markdown-export .md-content p,
     .awu-markdown-export .md-content li,
     .awu-markdown-export .md-content dt,
