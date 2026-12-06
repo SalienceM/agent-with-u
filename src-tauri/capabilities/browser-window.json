@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2/capability.json",
+  "identifier": "browser-window",
+  "description": "Display and close a detached Session browser",
+  "platforms": ["windows", "linux", "macOS"],
+  "windows": ["browser-*"],
+  "permissions": ["core:default", "core:window:allow-close", "core:webview:allow-set-webview-zoom"]
+}

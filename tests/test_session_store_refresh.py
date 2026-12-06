@@ -1,5 +1,7 @@
 import tempfile
 import time
+import threading
+import asyncio
 import unittest
 import json
 from pathlib import Path
@@ -10,6 +12,63 @@ from src.types import ChatMessage, Session
 
 
 class SessionStoreRefreshTests(unittest.TestCase):
+    def test_idle_writer_waits_for_notification_then_drains_fifo_on_close(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("src.backend.session_store.paths.sub", return_value=Path(tmp)):
+            store = SessionStore()
+            idle, entered, release = threading.Event(), threading.Event(), threading.Event()
+            waits, writes = [], []
+            original_wait = store._io_ready.wait
+
+            def observed_wait(timeout=None):
+                waits.append(timeout)
+                idle.set()
+                return original_wait(timeout)
+
+            def first_write():
+                entered.set()
+                release.wait(2)
+                writes.append(0)
+
+            try:
+                with patch.object(store._io_ready, "wait", observed_wait):
+                    store._queue_io_operation(lambda: None)
+                    self.assertTrue(idle.wait(2))
+                    time.sleep(0.06)
+                    self.assertEqual(waits, [None])
+                    store._queue_io_operation(first_write)
+                    self.assertTrue(entered.wait(2))
+                    for index in range(1, 21):
+                        store._queue_io_operation(writes.append, index)
+                    closer = threading.Thread(target=store.close)
+                    closer.start()
+                    release.set()
+                    closer.join(2)
+                    self.assertFalse(closer.is_alive())
+                    self.assertEqual(writes, list(range(21)))
+                    with self.assertRaises(RuntimeError):
+                        store._queue_io_operation(writes.append, 21)
+            finally:
+                release.set()
+                store.close()
+
+    def test_confirmed_write_surfaces_disk_failure_and_next_write_survives_reopen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("src.backend.session_store.paths.sub", return_value=Path(tmp)):
+            store = SessionStore()
+            session = Session(id="fixture", title="latest", created_at=1, updated_at=1, messages=[], working_dir=tmp, backend_id="qa")
+            try:
+                with patch.object(store, "_atomic_write_text", side_effect=OSError("fixture full")):
+                    with self.assertRaisesRegex(OSError, "fixture full"):
+                        asyncio.run(store.save_confirmed(session))
+                asyncio.run(store.save_confirmed(session))
+            finally:
+                store.close()
+            reopened = SessionStore()
+            try:
+                self.assertEqual(reopened.get_meta("fixture")["title"], "latest")
+                self.assertEqual(reopened.load("fixture").title, "latest")
+            finally:
+                reopened.close()
+
     def test_legacy_node_session_is_migrated_as_attached_thread(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "sessions"
@@ -29,9 +88,7 @@ class SessionStoreRefreshTests(unittest.TestCase):
                 self.assertIsNotNone(loaded)
                 self.assertTrue(loaded.codex_thread_attached)
 
-                store._io_running = False
-                if store._io_thread:
-                    store._io_thread.join(timeout=1)
+                store.close()
 
     def test_async_save_updates_list_index_immediately(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,11 +127,7 @@ class SessionStoreRefreshTests(unittest.TestCase):
                     time.sleep(0.01)
                 self.assertTrue(session_path.exists())
 
-                store._io_running = False
-                if store._io_thread:
-                    store._io_thread.join(timeout=1)
-                if store._index_save_timer:
-                    store._index_save_timer.cancel()
+                store.close()
 
     def test_loop_control_meta_update_does_not_rewrite_session_body(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -96,11 +149,7 @@ class SessionStoreRefreshTests(unittest.TestCase):
 
                 self.assertEqual(store.get_meta("loop-1")["loopControlMode"], "manual")
                 self.assertEqual(session_path.read_bytes(), before)
-                store._io_running = False
-                if store._io_thread:
-                    store._io_thread.join(timeout=1)
-                if store._index_save_timer:
-                    store._index_save_timer.cancel()
+                store.close()
 
 
 if __name__ == "__main__":

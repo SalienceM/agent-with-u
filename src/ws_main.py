@@ -592,6 +592,7 @@ async def main():
         await bridge._sequence_scheduler.stop()
         await bridge._session_prompt_scheduler.stop()
         await relay_manager.stop()
+        await asyncio.to_thread(bridge._session_store.close)
 
 
 if __name__ == "__main__":

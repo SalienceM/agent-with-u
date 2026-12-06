@@ -87,7 +87,7 @@ export const SkillMarketBatchDialog: React.FC<Props> = ({ items, sourceName, exe
 
   if (!visible) return null;
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 17500, background: '#0009', display: 'grid', placeItems: 'center', padding: 12 }}>
-    <section role="dialog" aria-modal="true" aria-label="安装仓库全部 Skill" style={{ width: 'min(900px, 100%)', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', gap: 10, padding: 16, boxSizing: 'border-box', borderRadius: 12, background: 'var(--theme-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' }}>
+    <section role="dialog" aria-modal="true" aria-label="安装仓库全部 Skill" style={{ width: 'min(900px, 100%)', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', gap: 10, padding: 16, boxSizing: 'border-box', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg)', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' }}>
       <header style={{ display: 'flex', gap: 10, alignItems: 'center' }}><strong style={{ flex: 1 }}>安装仓库全部 Skill · {items.length} 项</strong><button style={button} onClick={onClose} aria-label="关闭批量安装">✕</button></header>
       <div style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{sourceName} → {targetName}<br />包含该来源全部已扫描的兼容 Skill，不受搜索过滤；不含仓库中不合规或未扫描到的目录。</div>
       <div style={{ fontSize: 12, overflowWrap: 'anywhere' }}>文件导入目录：{libraryPath}</div>
@@ -96,7 +96,7 @@ export const SkillMarketBatchDialog: React.FC<Props> = ({ items, sourceName, exe
         <label style={label}><input type="checkbox" checked={replace} onChange={event => { setReplace(event.target.checked); setApproved(false); }} />允许覆盖同名 Skill / 本地修改（检测到 {conflicts} 项，默认保留）</label>
         <label style={label}><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} />我已核对本批全部条目、来源、安装节点及覆盖策略；Skill 可指导 Agent 执行命令。</label>
       </>}
-      <div style={{ minHeight: 100, overflow: 'auto', border: '1px solid var(--theme-border)', borderRadius: 6 }}>
+      <div style={{ minHeight: 100, overflow: 'auto', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
         {rows.map((row: any) => {
           const item = items.find(item => item.path === row.path);
           return <div key={row.path} style={{ display: 'flex', gap: 10, padding: '7px 10px', borderBottom: '1px solid var(--theme-border)', fontSize: 12 }}>
@@ -120,6 +120,6 @@ export const SkillMarketBatchDialog: React.FC<Props> = ({ items, sourceName, exe
     </section>
   </div></AppModalPortal>;
 };
-const button: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', borderRadius: 6, padding: '7px 10px', minHeight: 36, cursor: 'pointer' };
+const button: React.CSSProperties = { border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 10px', minHeight: 36, cursor: 'pointer' };
 const primary: React.CSSProperties = { ...button, background: 'var(--theme-accent)', color: '#fff' };
 const label: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, lineHeight: 1.5 };

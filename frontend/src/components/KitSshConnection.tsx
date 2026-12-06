@@ -4,7 +4,7 @@ import type { WorkspaceKit } from '../types/workspaceKits';
 import type { SshProbe, SshProfile } from '../types/sshConnections';
 
 const field: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '7px 9px',
-  borderRadius: 6, border: '1px solid var(--theme-border)', background: 'var(--theme-bg)', color: 'var(--theme-text)' };
+  borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg)', color: 'var(--theme-text)' };
 const button: React.CSSProperties = { ...field, width: 'auto', cursor: 'pointer', fontSize: 12 };
 const row: React.CSSProperties = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' };
 const muted: React.CSSProperties = { fontSize: 12, color: 'var(--theme-text-muted)', lineHeight: 1.6 };
@@ -93,7 +93,7 @@ const ConnectionForm: React.FC<React.ComponentProps<typeof KitSshConnection>> = 
         {savedId !== selected && kit.enabled && <div style={muted}>先在上方停用 Kit，再保存新版本；原版本和运行记录会保留。</div>}
       </div>}
       {mode === 'legacy' && <div style={{ ...muted, marginTop: 8 }}>当前仍是密码版。配置连接并保存为密钥版后，下面的密码输入会自动移除。</div>}
-      {expanded && <fieldset disabled={busy} style={{ minWidth: 0, border: '1px solid var(--theme-border)', borderRadius: 8, margin: '12px 0 0', padding: 12 }}>
+      {expanded && <fieldset disabled={busy} style={{ minWidth: 0, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', margin: '12px 0 0', padding: 12 }}>
         <legend style={muted}>保存连接</legend>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
           <label style={muted}>名称<input style={field} value={form.label} onChange={e => edit({ label: e.target.value })} placeholder="例如：家里的 Linux" /></label>

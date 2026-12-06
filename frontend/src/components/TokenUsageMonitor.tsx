@@ -4,6 +4,8 @@ import { AppModalPortal } from './AppModalPortal';
 import { CallDetailViewer } from './CallDetailViewer';
 import { directionalTokens, tokenCount as count, tokenTrendStats } from '../utils/tokenUsageTrend';
 import { tokenContext } from '../utils/tokenUsageContext';
+import { useCodexRateLimits } from '../hooks/useCodexRateLimits';
+import { mainRateWindows, rateLimitMessage, rateWindowLabel, remainingLabel } from '../utils/codexRateLimits';
 
 interface UsageEvent {
   id?: string;
@@ -275,9 +277,20 @@ const UsageLineChart: React.FC<{ events: UsageEvent[]; sessionId: string; detail
 
 export const TokenUsageMonitor: React.FC<{
   sessionId: string;
+  executor?: string;
+  codexBackendId?: string;
+  rateScope?: string;
+  visible?: boolean;
   placement?: 'floating' | 'header';
-}> = ({ sessionId, placement = 'header' }) => {
-  const [summary, setSummary] = useState<TokenUsageSummary>(EMPTY);
+}> = ({ sessionId, executor, codexBackendId, rateScope = '', visible = true, placement = 'header' }) => {
+  const [snapshot, setSummary] = useState<TokenUsageSummary | null>(null);
+  const summary = snapshot ?? EMPTY;
+  const quota = useCodexRateLimits(sessionId, executor, codexBackendId, rateScope, visible);
+  const windows = quota.limits?.status === 'ok' ? quota.limits.windows : [];
+  const mainWindows = mainRateWindows(windows);
+  const mainWindow = mainWindows[0];
+  const quotaName = mainWindow?.limitName || (mainWindow?.limitId !== 'codex' ? mainWindow?.limitId : '');
+  const quotaStatus = quota.limits?.status === 'error' ? rateLimitMessage(quota.limits.code) : '正在读取账户额度…';
   const [open, setOpen] = useState(false);
   const [preference, setPreference] = useState<TokenMonitorPreference>(() => loadPreference());
   const [captureBusy, setCaptureBusy] = useState(false);
@@ -290,26 +303,28 @@ export const TokenUsageMonitor: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    let pushReceived = false;
-    setSummary(EMPTY);
+    let revision = 0;
+    setSummary(null);
     setCaptureBusy(false);
     setCaptureError('');
-    void api.getSessionTokenUsage(sessionId).then((value) => {
-      if (!cancelled && !pushReceived) setSummary(normalizeSummary(value));
-    }).catch(() => { /* Keep the next authoritative push available. */ });
+    const read = () => {
+      const requested = ++revision;
+      void api.getSessionTokenUsage(sessionId, executor).then((value) => {
+        if (!cancelled && requested === revision) setSummary(value ? normalizeSummary(value) : null);
+      }).catch(() => { /* Keep the next authoritative push available. */ });
+    };
+    read();
     const unsubscribe = api.onSessionUpdated((event: any) => {
-      if (event?.sessionId !== sessionId) return;
+      if (event?.sessionId !== sessionId || (executor && event.execKey !== executor)) return;
       if (event.tokenUsage) {
-        pushReceived = true;
+        revision++;
         setSummary(normalizeSummary(event.tokenUsage));
       } else if (event.type === 'session_compacted' || event.type === 'context_cleared') {
-        void api.getSessionTokenUsage(sessionId).then((value) => {
-          if (!cancelled) setSummary(normalizeSummary(value));
-        });
+        read();
       }
     });
     return () => { cancelled = true; unsubscribe(); };
-  }, [sessionId]);
+  }, [sessionId, executor]);
 
   useEffect(() => {
     if (!open) return;
@@ -387,18 +402,30 @@ export const TokenUsageMonitor: React.FC<{
   };
 
   return (
-    <div ref={rootRef} style={placement === 'floating' ? floatingRootStyle : headerRootStyle}
+    <div ref={rootRef} style={codexBackendId ? codexRootStyle : placement === 'floating' ? floatingRootStyle : headerRootStyle}
       onClick={(event) => event.stopPropagation()}>
       <button type="button" onClick={() => setOpen((value) => !value)}
-        title={context.tokens !== null
+        aria-haspopup="dialog" aria-expanded={open}
+        title={codexBackendId ? '查看 Codex 账户额度与本会话 Token 明细' : context.tokens !== null
           ? `${context.label} ${exactTokens(contextTokens)}；${context.percent !== null ? `${contextPercent}%（${context.windowSource}）` : '窗口上限未知'}，点击查看详情`
           : '上下文尚无有效测量；点击查看独立的累计消耗'}
-        style={{ ...triggerStyle, ...(warning ? triggerWarningStyle : {}) }}>
-        <span style={triggerDotStyle} />
-        {context.percent !== null
-          ? <span><b>上下文</b> {contextPercent}%</span>
-          : <span><b>上下文</b> {context.tokens !== null ? `${formatTokens(contextTokens)} Token` : '未知'}</span>}
-        {warning && <span aria-label="达到预警线">⚠</span>}
+        style={codexBackendId ? quotaTriggerStyle : { ...triggerStyle, ...(warning ? triggerWarningStyle : {}) }}>
+        {codexBackendId ? <>
+          <span style={{ ...quotaGroupStyle, whiteSpace: 'normal', overflowWrap: 'anywhere' }}><b>Codex 额度剩余</b>
+            {quotaName && <span> · {quotaName}</span>}
+            {mainWindows.length === 0 && <span> {quota.limits?.status === 'error' ? '暂不可用' : '读取中…'}</span>}
+          </span>
+          {mainWindows.map((w, i) => <span key={i} style={quotaGroupStyle}>
+            {rateWindowLabel(w)} <strong>{remainingLabel(w, Date.now())}</strong>
+          </span>)}
+          <span style={quotaGroupStyle}>会话累计 <strong>{snapshot
+            ? `${summary.estimatedTurns ? '约 ' : ''}${formatTokens(summary.totalTokens)} Token` : '— Token'}</strong></span>
+        </> : <span style={triggerDotStyle} />}
+        <span style={{ whiteSpace: 'nowrap', ...(warning ? { color: '#d97706' } : {}) }}>
+          <b>上下文</b> {context.percent !== null ? `${contextPercent}%`
+            : context.tokens !== null ? `${formatTokens(contextTokens)} Token` : '未知'}
+          {warning && <span aria-label="达到预警线"> ⚠</span>}
+        </span>
       </button>
 
       {open && (
@@ -413,6 +440,24 @@ export const TokenUsageMonitor: React.FC<{
             </div>
             <button type="button" onClick={() => setOpen(false)} style={closeStyle}>×</button>
           </div>
+
+          {codexBackendId && <section aria-label="Codex 账户额度" style={sectionStyle}>
+            <div style={sectionHeadingStyle}>
+              <span>Codex 账户额度</span>
+              <button type="button" onClick={quota.refresh} disabled={quota.busy} style={{ ...chartToggleStyle, marginLeft: 'auto' }}>
+                {quota.busy ? '读取中…' : '刷新额度'}
+              </button>
+            </div>
+            {windows.length ? <>
+              <div style={quotaWindowsStyle}>{windows.map((w, i) => <div key={i} style={quotaWindowStyle}>
+                <span>{w.limitName || (w.limitId && w.limitId !== 'codex' ? w.limitId : '')} {rateWindowLabel(w)}{w.windowDurationMins ? '窗口' : ''}</span>
+                <strong>剩余 {remainingLabel(w, Date.now())}</strong>
+                <span>{w.resetsAt ? `${new Date(w.resetsAt * 1000).toLocaleString()} 重置` : '重置时间未知'}</span>
+              </div>)}</div>
+              {quota.limits?.status === 'ok' && Number.isFinite(Date.parse(quota.limits.fetchedAt)) &&
+                <div style={finePrintStyle}>上次读取 {new Date(quota.limits.fetchedAt).toLocaleString()}</div>}
+            </> : <div style={finePrintStyle}>{quotaStatus}</div>}
+          </section>}
 
           <div style={overviewGridStyle}>
           <section style={contextSectionStyle}>
@@ -440,7 +485,7 @@ export const TokenUsageMonitor: React.FC<{
                 </div>
                 <div style={trackStyle}>
                   <div style={{
-                    width: `${Math.min(100, contextPercent)}%`, height: '100%', borderRadius: 999,
+                    width: `${Math.min(100, contextPercent)}%`, height: '100%', borderRadius: 'var(--ui-radius-sm, 2px)',
                     background: warning ? '#f59e0b' : 'linear-gradient(90deg, #22c55e, var(--theme-accent))',
                   }} />
                   {preference.enabled && <span style={{ ...thresholdMarkStyle, left: `${preference.warningPercent}%` }} />}
@@ -468,6 +513,7 @@ export const TokenUsageMonitor: React.FC<{
           </section>
 
           <section style={cumulativeSectionStyle}>
+            {!snapshot ? <div>本会话累计 Token 暂无数据</div> : <>
             <div style={cumulativeHeaderStyle}>
               <div>
                 <div style={sectionHeadingStyle}><span>本会话累计消耗 · 输入 + 输出</span></div>
@@ -487,6 +533,7 @@ export const TokenUsageMonitor: React.FC<{
               <div aria-label="累计输出统计" style={{ ...metricStyle, color: OUTPUT_COLOR }} title={exactTokens(summary.outputTokens)}><span>累计输出</span><strong style={directionValueStyle}>{formatTokens(summary.outputTokens)}</strong><span>Token · 模型生成</span></div>
             </div>
             <div style={finePrintStyle}>共 {summary.turnCount} 次记录 · {summary.actualTurns} 次实报 / {summary.estimatedTurns} 次估算。缓存输入、推理输出为细分项，不重复计入总量。新版 Qwen 主账优先统计本轮回复上报值；累计差分及未归因差额在单笔明细中独立列出，不额外相加。旧版历史账目不会自动重算。</div>
+            </>}
           </section>
           </div>
 
@@ -570,6 +617,19 @@ export const TokenUsageMonitor: React.FC<{
 };
 
 const headerRootStyle: React.CSSProperties = { position: 'relative', flexShrink: 0 };
+const codexRootStyle: React.CSSProperties = { flex: '1 1 230px', minWidth: 0, maxWidth: '100%' };
+const quotaTriggerStyle: React.CSSProperties = {
+  display: 'flex', flexWrap: 'wrap', alignItems: 'center', width: '100%', minHeight: 32, gap: '3px 12px',
+  padding: '5px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
+  background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)', fontSize: 12,
+  lineHeight: 1.5, fontVariantNumeric: 'tabular-nums', textAlign: 'left', cursor: 'pointer',
+};
+const quotaGroupStyle: React.CSSProperties = { whiteSpace: 'nowrap', color: 'var(--theme-text)' };
+const quotaWindowsStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+const quotaWindowStyle: React.CSSProperties = {
+  display: 'grid', gap: 4, padding: '8px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
+  fontSize: 12, overflowWrap: 'anywhere',
+};
 const INPUT_COLOR = 'var(--theme-accent)';
 const OUTPUT_COLOR = 'var(--theme-success, #2da44e)';
 const TOKEN_SERIES = [
@@ -579,7 +639,7 @@ const TOKEN_SERIES = [
 const floatingRootStyle: React.CSSProperties = { position: 'absolute', top: 10, right: 96, zIndex: 70 };
 const triggerStyle: React.CSSProperties = {
   minWidth: 132, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '0 13px',
-  borderRadius: 10, border: '1px solid color-mix(in srgb, var(--theme-accent) 38%, var(--theme-border))',
+  borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid color-mix(in srgb, var(--theme-accent) 38%, var(--theme-border))',
   background: 'color-mix(in srgb, var(--theme-bg-secondary) 90%, var(--theme-accent) 10%)',
   color: 'var(--theme-text)', fontSize: 12.5, fontWeight: 650,
   fontVariantNumeric: 'tabular-nums', cursor: 'pointer', whiteSpace: 'nowrap',
@@ -600,56 +660,56 @@ const panelOverlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   position: 'relative', width: 'min(860px, calc(100vw - 28px))',
   maxHeight: 'calc(100vh - clamp(28px, 10vh, 96px))', overflow: 'auto', padding: 22,
-  border: '1px solid var(--theme-border)', borderRadius: 16,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)',
   background: 'var(--theme-popover-bg, var(--theme-bg-secondary))', color: 'var(--theme-text)', opacity: 1,
   boxShadow: '0 26px 80px rgba(0,0,0,.52)', boxSizing: 'border-box',
 };
 const panelHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 18 };
 const titleStyle: React.CSSProperties = { fontSize: 19, fontWeight: 780, letterSpacing: '.01em' };
 const subtitleStyle: React.CSSProperties = { marginTop: 5, color: 'var(--theme-text-muted)', fontSize: 12 };
-const closeStyle: React.CSSProperties = { marginLeft: 'auto', width: 34, height: 34, border: '1px solid var(--theme-border)', borderRadius: 8, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 21, cursor: 'pointer', lineHeight: 1 };
+const closeStyle: React.CSSProperties = { marginLeft: 'auto', width: 34, height: 34, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 21, cursor: 'pointer', lineHeight: 1 };
 const overviewGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 14, alignItems: 'stretch' };
 const contextSectionStyle: React.CSSProperties = {
   padding: 16, border: '1px solid color-mix(in srgb, var(--theme-accent) 30%, var(--theme-border))',
-  borderRadius: 11, background: 'color-mix(in srgb, var(--theme-bg-tertiary) 84%, var(--theme-accent) 16%)',
+  borderRadius: 'var(--ui-radius-lg, 3px)', background: 'color-mix(in srgb, var(--theme-bg-tertiary) 84%, var(--theme-accent) 16%)',
 };
-const cumulativeSectionStyle: React.CSSProperties = { padding: 16, border: '1px solid var(--theme-border)', borderRadius: 11, background: 'var(--theme-bg-tertiary)' };
+const cumulativeSectionStyle: React.CSSProperties = { padding: 16, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-tertiary)' };
 const metricGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 11 };
 const directionValueStyle: React.CSSProperties = { fontSize: 22, fontVariantNumeric: 'tabular-nums' };
-const metricStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: '10px 9px', borderRadius: 8, background: 'color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent)', minWidth: 0, fontSize: 10.5, color: 'var(--theme-text-muted)' };
+const metricStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: '10px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'color-mix(in srgb, var(--theme-bg-secondary) 76%, transparent)', minWidth: 0, fontSize: 10.5, color: 'var(--theme-text-muted)' };
 const sectionStyle: React.CSSProperties = { padding: '17px 0', borderTop: '1px solid var(--theme-border)' };
 const sectionHeadingStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9, fontSize: 13, fontWeight: 740 };
-const statusBadgeStyle: React.CSSProperties = { marginLeft: 'auto', padding: '3px 7px', borderRadius: 999, background: 'rgba(255,255,255,.06)', fontSize: 10.5, fontWeight: 700 };
+const statusBadgeStyle: React.CSSProperties = { marginLeft: 'auto', padding: '3px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(255,255,255,.06)', fontSize: 10.5, fontWeight: 700 };
 const directionTrendStyle: React.CSSProperties = { display: 'flex', gap: '6px 16px', flexWrap: 'wrap', marginBottom: 9, color: 'var(--theme-text-muted)', fontSize: 11 };
-const emptyTrendStyle: React.CSSProperties = { height: 54, display: 'grid', placeItems: 'center', color: 'var(--theme-text-muted)', fontSize: 10.5, border: '1px dashed var(--theme-border)', borderRadius: 7 };
+const emptyTrendStyle: React.CSSProperties = { height: 54, display: 'grid', placeItems: 'center', color: 'var(--theme-text-muted)', fontSize: 10.5, border: '1px dashed var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' };
 const finePrintStyle: React.CSSProperties = { marginTop: 8, color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.55 };
 const contextLineStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 13, fontVariantNumeric: 'tabular-nums' };
 const contextPercentStyle: React.CSSProperties = { fontSize: 32, lineHeight: 1, letterSpacing: '-.04em' };
 const contextNumbersStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--theme-text-muted)' };
-const trackStyle: React.CSSProperties = { position: 'relative', height: 10, marginTop: 12, borderRadius: 999, overflow: 'hidden', background: 'rgba(255,255,255,.08)' };
+const trackStyle: React.CSSProperties = { position: 'relative', height: 10, marginTop: 12, borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', background: 'rgba(255,255,255,.08)' };
 const thresholdMarkStyle: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: 2, background: '#f59e0b', boxShadow: '0 0 0 1px rgba(0,0,0,.22)' };
 const contextFootStyle: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 7, color: 'var(--theme-text-muted)', fontSize: 10.5 };
-const contextSourceStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, marginTop: 12, padding: '9px 10px', borderRadius: 8, background: 'rgba(0,0,0,.12)', color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.45 };
-const contextFormulaStyle: React.CSSProperties = { alignSelf: 'flex-start', padding: '3px 6px', borderRadius: 5, background: 'rgba(0,0,0,.16)', color: 'var(--theme-text)', fontSize: 11, fontVariantNumeric: 'tabular-nums' };
-const unavailableStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: 11, borderRadius: 8, background: 'rgba(255,255,255,.045)', color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.55 };
+const contextSourceStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, marginTop: 12, padding: '9px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(0,0,0,.12)', color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.45 };
+const contextFormulaStyle: React.CSSProperties = { alignSelf: 'flex-start', padding: '3px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(0,0,0,.16)', color: 'var(--theme-text)', fontSize: 11, fontVariantNumeric: 'tabular-nums' };
+const unavailableStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: 11, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(255,255,255,.045)', color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.55 };
 const unavailableTitleStyle: React.CSSProperties = { color: 'var(--theme-text)', fontSize: 12.5 };
 const cumulativeHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 };
 const cumulativeValueStyle: React.CSSProperties = { display: 'block', fontSize: 28, lineHeight: 1, letterSpacing: '-.035em', fontVariantNumeric: 'tabular-nums' };
 const tokenUnitStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 12, fontWeight: 650, letterSpacing: 0 };
-const lifetimeBadgeStyle: React.CSSProperties = { padding: '4px 7px', borderRadius: 6, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5, whiteSpace: 'nowrap' };
+const lifetimeBadgeStyle: React.CSSProperties = { padding: '4px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5, whiteSpace: 'nowrap' };
 const plainExplanationStyle: React.CSSProperties = { marginTop: 8, color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.5 };
 const trendMetricGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 9, marginBottom: 9 };
-const trendMetricStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: '9px 10px', borderRadius: 8, background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5 };
-const lineChartWrapStyle: React.CSSProperties = { padding: '8px 10px 6px', border: '1px solid var(--theme-border)', borderRadius: 10, background: 'color-mix(in srgb, var(--theme-bg-tertiary) 76%, transparent)' };
+const trendMetricStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 5, padding: '9px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5 };
+const lineChartWrapStyle: React.CSSProperties = { padding: '8px 10px 6px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'color-mix(in srgb, var(--theme-bg-tertiary) 76%, transparent)' };
 const lineChartStyle: React.CSSProperties = { display: 'block', width: '100%', height: 210, overflow: 'visible' };
-const chartToggleStyle: React.CSSProperties = { padding: '7px 9px', border: '1px solid var(--theme-border)', borderRadius: 6, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)', fontSize: 11, cursor: 'pointer' };
+const chartToggleStyle: React.CSSProperties = { padding: '7px 9px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text-muted)', fontSize: 11, cursor: 'pointer' };
 const callDetailStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--theme-border)', padding: '10px 7px 5px' };
 const callPickerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: 11, color: 'var(--theme-text-muted)' };
-const callSelectStyle: React.CSSProperties = { minWidth: 0, maxWidth: '100%', padding: 6, border: '1px solid var(--theme-border)', borderRadius: 5, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', fontSize: 11 };
+const callSelectStyle: React.CSSProperties = { minWidth: 0, maxWidth: '100%', padding: 6, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', fontSize: 11 };
 const detailNumbersStyle: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '6px 16px', color: 'var(--theme-text-muted)', fontSize: 11, fontVariantNumeric: 'tabular-nums' };
 const lineLegendStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 16, padding: '3px 7px 5px', color: 'var(--theme-text-muted)', fontSize: 10.5, flexWrap: 'wrap' };
 const legendPointStyle: React.CSSProperties = { display: 'inline-block', width: 8, height: 8, marginRight: 5, borderRadius: '50%', boxSizing: 'border-box' };
 const eventSummaryStyle: React.CSSProperties = { display: 'flex', gap: 16, color: 'var(--theme-text-muted)', fontSize: 11.5, flexWrap: 'wrap' };
 const preferenceRowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, flexWrap: 'wrap' };
 const checkboxLabelStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 5 };
-const numberInputStyle: React.CSSProperties = { width: 58, padding: '5px 6px', border: '1px solid var(--theme-border)', borderRadius: 5, background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 12 };
+const numberInputStyle: React.CSSProperties = { width: 58, padding: '5px 6px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)', color: 'var(--theme-text)', fontSize: 12 };

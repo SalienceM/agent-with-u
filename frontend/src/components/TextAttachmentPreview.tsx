@@ -96,7 +96,7 @@ export const TextAttachmentPreview: React.FC<Props> = ({
               minWidth: compact ? 150 : 180,
               maxWidth: 'min(100%, 320px)',
               padding: compact ? '6px 8px' : '8px 10px',
-              borderRadius: 9,
+              borderRadius: 'var(--ui-radius-lg, 3px)',
               border: '1px solid var(--theme-border, rgba(0,0,0,.14))',
               background: 'var(--theme-bg-secondary, #f6f8fa)',
               color: 'var(--theme-text, #1f2328)',
@@ -170,7 +170,7 @@ export const TextAttachmentPreview: React.FC<Props> = ({
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
-              borderRadius: 12,
+              borderRadius: 'var(--ui-radius-lg, 3px)',
               border: '1px solid var(--theme-border, rgba(255,255,255,.15))',
               background: 'var(--theme-bg, #fff)',
               boxShadow: '0 20px 60px rgba(0,0,0,.38)',
@@ -270,7 +270,7 @@ const plainButtonStyle: React.CSSProperties = {
 
 const secondaryButtonStyle: React.CSSProperties = {
   padding: '6px 11px',
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,.14))',
   background: 'var(--theme-bg-secondary, #f6f8fa)',
   color: 'var(--theme-text, #1f2328)',

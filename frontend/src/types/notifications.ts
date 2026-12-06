@@ -16,6 +16,7 @@ export interface NotificationSummary {
 }
 export interface NotificationPage {
   items: NotificationSummary[]; counts: Record<NotificationCategory, number>; unread: number;
+  readThrough?: string;
   nextCursor: string | null; serverNow: number; coverage: 'ready' | 'recovering' | 'partial';
 }
 

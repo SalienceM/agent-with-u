@@ -39,10 +39,10 @@ export const RepairLog: React.FC<{ text: string; label: string; height?: number;
         if (caret && caret.startContainer === element.firstChild) anchor.current = { offset: caret.startOffset, y: caret.getBoundingClientRect().top - box.top };
       }
       setPaused(!following.current);
-    }} style={{ margin: 0, padding: 12, boxSizing: 'border-box', maxHeight: height, overflow: 'auto', background: '#000000', color: '#79f29d', border: '1px solid #244332', borderRadius: 8,
+    }} style={{ margin: 0, padding: 12, boxSizing: 'border-box', maxHeight: height, overflow: 'auto', background: '#000000', color: '#79f29d', border: '1px solid #244332', borderRadius: 'var(--ui-radius-sm, 2px)',
       whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'Consolas, "SFMono-Regular", monospace', fontSize: 12, lineHeight: '20px', userSelect: 'text', overflowAnchor: 'none' }}>{text}</pre>
     {paused && truncated && <span style={{ fontSize: 12, color: 'var(--theme-text-muted)', marginRight: 8 }}>较早内容已截断</span>}
     {paused && <button type="button" onClick={() => { following.current = true; setPaused(false); setTruncated(false); if (region.current) region.current.scrollTop = region.current.scrollHeight; }}
-      style={{ marginTop: 6, border: '1px solid var(--theme-border)', borderRadius: 6, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', padding: '5px 10px', cursor: 'pointer' }}>回到最新</button>}
+      style={{ marginTop: 6, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', padding: '5px 10px', cursor: 'pointer' }}>回到最新</button>}
   </div>;
 };

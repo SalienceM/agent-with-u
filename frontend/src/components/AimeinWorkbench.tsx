@@ -14,7 +14,7 @@ import { AimeinReviewLibrary, aimeinButton as button, aimeinInput as input } fro
 import { aimeinDataMessages } from '../utils/aimeinRecordData';
 
 const muted: React.CSSProperties = { fontSize: 12, lineHeight: 1.8, color: 'var(--theme-text-muted)' };
-const panel: React.CSSProperties = { padding: 18, border: '1px solid var(--theme-border)', borderRadius: 12, background: 'var(--theme-bg-secondary)', minWidth: 0, overflowWrap: 'anywhere' };
+const panel: React.CSSProperties = { padding: 18, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', minWidth: 0, overflowWrap: 'anywhere' };
 const labels: Record<AimeinAnchor['kind'], string> = { goal: '目标灯塔', flow: '功能工坊', infra: '基础设施', artifact: '成果架', review: '评委席' };
 const statuses: Record<string, string> = { pending: '待规划', planned: '已纳入阶段', deferred: '留待后续', needs_work: '待修补', verified: '评审核实' };
 const reviewStatus: Record<string, string> = { pending: '等待核对', running: '正在核对', passed: '通过', changes_requested: '需要修补', error: '评审失败' };
@@ -92,7 +92,7 @@ export const AimeinWorkbench: React.FC<{
   const opinions = state.addons.filter(a => a.feedback?.kind);
   const runtimePanel = <AimeinRuntimePanel compact={compact} state={state} current={current} connected={props.connected} progress={props.progress} onSelect={onSelect} detailError={props.detailError} onRetry={props.onRetry} />;
   const livePanel = !props.preparation && (tab === 'live' || tab === 'records' && !!current && !summary);
-  return <div ref={root} data-testid="aimein-workbench" style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: compact ? 4 : 8, minWidth: 0, minHeight: 0, background: '#102625', borderRadius: 14,
+  return <div ref={root} data-testid="aimein-workbench" style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: compact ? 4 : 8, minWidth: 0, minHeight: 0, background: '#102625', borderRadius: 'var(--ui-radius-lg, 3px)',
     '--theme-bg-secondary': '#142d2c', '--theme-bg-tertiary': '#1d3730', '--theme-border': '#35574e', '--theme-text-muted': '#9bb7aa', '--theme-accent-bg': '#29483c' } as React.CSSProperties}>
     {props.controls?.(compact)}
     {props.notices}

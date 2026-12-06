@@ -71,11 +71,7 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.send.stop()
         store = self.bridge._session_store
         store._save_index_debounced = Mock()
-        store._io_running = False
-        store._io_thread.join(timeout=2)
-        if store._index_save_timer:
-            store._index_save_timer.cancel()
-            store._index_save_timer.join(timeout=2)
+        store.close()
         with store._index_write_lock: pass
         self.env.stop(); self.temp.cleanup()
 

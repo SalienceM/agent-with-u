@@ -1,0 +1,240 @@
+{
+  "webview2-before": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
+    "firstSessionReadyMs": 286.10000002384186,
+    "samples": [
+      {
+        "nodes": 612,
+        "inputMs": 33.39999997615814,
+        "visibleMs": 33.10000002384186,
+        "openMs": 33.5,
+        "detailMs": 33.5,
+        "quickFailureMs": 33.199999928474426,
+        "switchMs": 41.39999997615814,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 33.39999997615814,
+        "visibleMs": 33.300000071525574,
+        "openMs": 33.299999952316284,
+        "detailMs": 33.299999952316284,
+        "quickFailureMs": 32.700000047683716,
+        "switchMs": 48.10000002384186,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 33.199999928474426,
+        "visibleMs": 33.39999997615814,
+        "openMs": 33.39999997615814,
+        "detailMs": 33.39999997615814,
+        "quickFailureMs": 32.699999928474426,
+        "switchMs": 43.799999952316284,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 33.39999997615814,
+        "visibleMs": 33.200000047683716,
+        "openMs": 33.200000047683716,
+        "detailMs": 33.200000047683716,
+        "quickFailureMs": 32.60000002384186,
+        "switchMs": 44.59999990463257,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 33.300000071525574,
+        "visibleMs": 33.199999928474426,
+        "openMs": 33.299999952316284,
+        "detailMs": 33.299999952316284,
+        "quickFailureMs": 32.89999997615814,
+        "switchMs": 45,
+        "longTaskMs": 0
+      }
+    ]
+  },
+  "webview2-after": {
+    "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0",
+    "firstSessionReadyMs": 297.39999997615814,
+    "samples": [
+      {
+        "nodes": 19,
+        "inputMs": 33.299999952316284,
+        "visibleMs": 33.10000002384186,
+        "openMs": 67,
+        "detailMs": 33.800000071525574,
+        "quickFailureMs": 33.10000002384186,
+        "switchMs": 44.89999997615814,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 32.799999952316284,
+        "visibleMs": 33.40000009536743,
+        "openMs": 66.80000007152557,
+        "detailMs": 33.60000002384186,
+        "quickFailureMs": 32.799999952316284,
+        "switchMs": 45.10000002384186,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 33.299999952316284,
+        "visibleMs": 33,
+        "openMs": 67,
+        "detailMs": 33.700000047683716,
+        "quickFailureMs": 33.10000002384186,
+        "switchMs": 42.199999928474426,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 33.39999997615814,
+        "visibleMs": 32.90000009536743,
+        "openMs": 66.79999995231628,
+        "detailMs": 33.60000002384186,
+        "quickFailureMs": 33,
+        "switchMs": 46.5,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 33.299999952316284,
+        "visibleMs": 33.300000071525574,
+        "openMs": 66.80000007152557,
+        "detailMs": 33.40000009536743,
+        "quickFailureMs": 33,
+        "switchMs": 42,
+        "longTaskMs": 0
+      }
+    ]
+  },
+  "chromium-before": {
+    "browser": "149.0.7827.55",
+    "firstSessionReadyMs": 542.6999999284744,
+    "samples": [
+      {
+        "nodes": 612,
+        "inputMs": 31.5,
+        "visibleMs": 34,
+        "openMs": 35.299999952316284,
+        "detailMs": 35.299999952316284,
+        "quickFailureMs": 33.60000002384186,
+        "switchMs": 46,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 32.5,
+        "visibleMs": 32.799999952316284,
+        "openMs": 34,
+        "detailMs": 34,
+        "quickFailureMs": 31.899999976158142,
+        "switchMs": 44.700000047683716,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 33.09999990463257,
+        "visibleMs": 33.300000071525574,
+        "openMs": 32.699999928474426,
+        "detailMs": 32.699999928474426,
+        "quickFailureMs": 32.700000047683716,
+        "switchMs": 45.10000002384186,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 32.799999952316284,
+        "visibleMs": 33.300000071525574,
+        "openMs": 31.200000047683716,
+        "detailMs": 31.200000047683716,
+        "quickFailureMs": 33.10000002384186,
+        "switchMs": 43.700000047683716,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 612,
+        "inputMs": 32.39999997615814,
+        "visibleMs": 34,
+        "openMs": 33.09999990463257,
+        "detailMs": 33.09999990463257,
+        "quickFailureMs": 32.90000009536743,
+        "switchMs": 44.200000047683716,
+        "longTaskMs": 0
+      }
+    ],
+    "listCache": {
+      "writes": 2,
+      "largest": {
+        "ms": 0,
+        "chars": 5432
+      }
+    }
+  },
+  "chromium-after": {
+    "browser": "149.0.7827.55",
+    "firstSessionReadyMs": 550,
+    "samples": [
+      {
+        "nodes": 19,
+        "inputMs": 31.799999952316284,
+        "visibleMs": 32.800000071525574,
+        "openMs": 66.39999997615814,
+        "detailMs": 32.799999952316284,
+        "quickFailureMs": 33.200000047683716,
+        "switchMs": 41.700000047683716,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 33.5,
+        "visibleMs": 33,
+        "openMs": 66.79999995231628,
+        "detailMs": 33.299999952316284,
+        "quickFailureMs": 33.299999952316284,
+        "switchMs": 43.89999997615814,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 32.89999997615814,
+        "visibleMs": 33.299999952316284,
+        "openMs": 65.89999997615814,
+        "detailMs": 33.200000047683716,
+        "quickFailureMs": 33.199999928474426,
+        "switchMs": 46,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 33.199999928474426,
+        "visibleMs": 33.300000071525574,
+        "openMs": 66.20000004768372,
+        "detailMs": 33.5,
+        "quickFailureMs": 33.39999997615814,
+        "switchMs": 44.10000002384186,
+        "longTaskMs": 0
+      },
+      {
+        "nodes": 19,
+        "inputMs": 32.10000002384186,
+        "visibleMs": 33.59999990463257,
+        "openMs": 66,
+        "detailMs": 33.200000047683716,
+        "quickFailureMs": 34.60000002384186,
+        "switchMs": 43.199999928474426,
+        "longTaskMs": 0
+      }
+    ],
+    "listCache": {
+      "writes": 2,
+      "largest": {
+        "ms": 0,
+        "chars": 5432
+      }
+    }
+  }
+}

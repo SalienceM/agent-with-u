@@ -8,6 +8,9 @@ from typing import Any
 VERSION = "0.2.1rc3"
 RUNTIME_VERSION = "0.2.1-rc.3"
 COMMIT = "1f81c047fc48fa190a683e469daa699857e9afe8"
+CURRENT_VERSION = "0.2.2-rc.5"
+CURRENT_PYTHON_VERSION = "0.2.2rc5"
+CURRENT_COMMIT = "9c2670d3bce5275e0d1610272958121af87787bb"
 PROTOCOL_VERSION = 1
 PERMISSION_MODES = frozenset({"read-only", "workspace-write", "danger-full-access"})
 REASONING_EFFORTS = frozenset({"off", "low", "high", "max"})  # rc.3 deepseek-official route

@@ -168,7 +168,7 @@ export const WorkspaceLanguagePanel: React.FC<{ openSignal?: unknown }> = ({ ope
     <div style={{ fontWeight: 600 }}>工程语言服务 · {readyCount} 就绪（需显式启用）</div>
     {(error || message) && <div role="status">{message || error}</div>}
     <p style={{ color: 'var(--theme-text-muted)' }}>所有路径都属于执行节点 {client?.target.executor || '尚未连接'}。不会自动安装、下载依赖或启动项目；基础编辑始终可用。</p>
-    {rows.map(row => <div key={row.resourceId} style={{ padding: 10, marginBottom: 8, background: 'var(--theme-panel-solid)', border: '1px solid var(--theme-border)', borderRadius: 6, overflowWrap: 'anywhere' }}>
+    {rows.map(row => <div key={row.resourceId} style={{ padding: 10, marginBottom: 8, background: 'var(--theme-panel-solid)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflowWrap: 'anywhere' }}>
       <strong>{row.provider} · {row.status}</strong> · {row.reasonCode} · {row.workspace.workingDir}
       <details><summary>运行时 / 能力</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify({ config: row.config, versions: row.dependencies, capabilities: row.capabilities }, null, 2)}</pre></details>
       {!row.exitConfirmed && <button className="awu-wb-control" style={style} disabled={!client || blocked || busy} onClick={() => void run(async () => {

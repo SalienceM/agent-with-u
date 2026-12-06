@@ -373,8 +373,9 @@ Identity, generation, config, current native turn and cancellation signal are ch
 before insertion. One SDK stdout reader remains authoritative; independent response
 waiters do not consume notifications. Receipt loss triggers at most one read-only
 `awu/steerStatus`, never a write retry. Pending receipt work holds normal worker exit.
-The composer offers **引导当前轮** / Ctrl-or-Cmd+Enter for capable running backends;
-Enter still queues. Text attachments work; DSH images remain queue-only. Composer
+The composer has no separate steer button: Ctrl-or-Cmd+Enter is the steer
+entry for capable running backends, and Enter still queues; the placeholder
+states both. Text attachments work; DSH images remain queue-only. Composer
 receipts persist before submission and clear only the accepted matching draft revision.
 New Seq conversions persist a request ID; unknown/restart conversions stay interrupted
 with visible context rather than auto-requeue. Real rc.3 plus loopback fake-model tests
@@ -1969,6 +1970,12 @@ independent bounded WebSocket reader for partial/final results. Do not restore t
 threaded Recognition SDK queue or mutate its global API settings. Stop flushes
 `finish-task`, preserves final plus unfinished text, and bounds connection cleanup;
 Flash refinement remains separate. Log frame/byte/event counts, not transcript content.
+DashScope WebSockets default to **direct** (`proxy=None`): websockets ≥15 otherwise
+reads the Windows/system proxy and adds ~4–5 s to the first handshake for the domestic
+endpoint. `AGENT_WITH_U_DASHSCOPE_PROXY` overrides this (proxy URL, `auto`/`system`
+for the old behavior, `direct`/`none` to disable fallback); a transport-level direct
+failure retries once through the system proxy, while auth/protocol errors are never
+retried.
 Inactive ChatInput microphones never react to another stream's disconnect; one retry
 without a text event is the limit. Frontend audio/events require the bound executor,
 with no home fallback while disconnected. See `tests/test_stt_realtime.py` and
@@ -1996,7 +2003,9 @@ audio/isolated-package success does not prove a user's physical microphone works
 
 Ordinary chat panes expose a compact `RealtimeVoiceBar`: persistent browser mic
 capture and client RMS/VAD feed Fun-ASR Realtime (Flash refinement is explicitly
-disabled per turn). A configurable wake phrase (default `小U`, including common
+disabled per turn). The entry is a persistent composer-toolbar button (not folded
+into 更多/确认与提醒); activating it swaps the icon for the live phase/status chip.
+A configurable wake phrase (default `小U`, including common
 ASR homophones) gates only the first turn; a phrase plus command keeps the suffix,
 then the conversation remains continuous until explicitly closed. End-of-turn
 detection uses a 1.5s configurable base plus extra thinking time for incomplete,
@@ -2355,8 +2364,10 @@ uses the newest created record per origin and Session pair (both directions) for
 running, applying and unknown records remain visible regardless of newer history. Missing timestamps
 never imply an ordering. Failed/finished history stays readable without becoming a permanent pending
 badge; this display rule never cancels or settles operations. `projectMergeUpdated` refreshes the
-Sidebar through its existing debounce. Main menus use one “分支与合并” entry, child menus retain
-“合并到主 Session”, and integration chat exposes “返回合并记录”.
+Sidebar through its existing debounce. Main Sessions with branches expose “分支与合并”
+inside “检查分支状态”. Child menus retain “合并到主 Session”, and integration chat exposes
+“返回合并记录”. Cross-node project send/return entries require the explicit
+`experimentalProjectTransfers` app preference, which defaults to false.
 New copy forms use `inheritSource=true` and `snapshotMode=current`: explicit allowlisted runtime
 and ability preferences are deep-copied and frozen, with ordinary permission shown in the plan.
 Creation uses a compact new-conversation form with automatic directory/branch allocation,
@@ -2419,7 +2430,9 @@ bounded stream text, original-ID approvals and native questions within the origi
 with no chat auto-continue or automatic model call. Only the origin gets interactive controls;
 legacy nodes keep their recovery entry. Stream deltas do not repeat Git inspection. Hidden views
 unsubscribe; reopening or reconnecting only reads. Advanced integration history remains available.
-`NotificationCenter` lives once in the application topbar, outside ChatPane/LOOP/engine lifetimes.
+`NotificationCenter` lives once outside ChatPane/LOOP/engine lifetimes. Its bell renders at
+the right edge of the focused composer toolbar and falls back to the topbar without a composer.
+Bulk reads use the visible Session filter and each executor's displayed snapshot boundary.
 Its `useNotifications` controller reads node-level summaries with at most two concurrent requests,
 coalesces invalidations and restores from the executor; it never polls all Sessions or mounts logs
 in the background. `notification_store.py` adds owner/executor-scoped SQLite projections and

@@ -1,5 +1,35 @@
 export interface TaskTreeItem { id: string; parentSessionId?: string; relationKind?: string; execKey?: string; pinned?: boolean; mergeLink?: import('../types/taskWorkspaces').MergeLink }
 const keyOf = (row: TaskTreeItem) => `${row.execKey || 'local'}:${row.id}`;
+
+interface HandoffItem extends TaskTreeItem {
+  backendId: string; handoffSourceId?: string; handoffSelectedAt?: number; createdAt?: number;
+  workingDir?: string; ownerId?: string; isPrivate?: boolean; isArchived?: boolean; isTrashed?: boolean;
+}
+
+/** 侧栏只把明确交接且仍在同一可见范围内的记录放回原任务位置。 */
+export function backendTaskSlots<T extends HandoffItem>(items: T[], activeId: string | null, executor?: string) {
+  const byKey = new Map(items.map(row => [keyOf(row), row]));
+  const members = new Map<T, T[]>();
+  for (const item of items) {
+    let anchor = item;
+    const visited = new Set<T>();
+    while (anchor.handoffSourceId && !anchor.isTrashed && !anchor.isArchived) {
+      const parent = byKey.get(`${anchor.execKey || 'local'}:${anchor.handoffSourceId}`);
+      if (!parent || parent.isTrashed || parent.isArchived || !!parent.isPrivate !== !!item.isPrivate
+          || (parent.ownerId || 'local') !== (item.ownerId || 'local') || (parent.workingDir || '') !== (item.workingDir || '') || visited.has(parent)) break;
+      visited.add(anchor); anchor = parent;
+    }
+    const group = members.get(anchor);
+    if (group) group.push(item); else members.set(anchor, [item]);
+  }
+  const selected = new Map<T, T>();
+  for (const [anchor, group] of members) {
+    const lastSwitch = (row: T) => row.handoffSelectedAt || (row.handoffSourceId ? row.createdAt || 0 : 0);
+    const active = group.find(row => row.id === activeId && (!executor || (row.execKey || 'local') === executor));
+    selected.set(anchor, active || group.reduce((a, b) => lastSwitch(a) >= lastSwitch(b) ? a : b));
+  }
+  return { rows: [...members.keys()], members, selected };
+}
 /** 仅有服务端关联且来源/目标仍在列表内才收进历史；搜索、收藏与孤儿保持可达。 */
 export function projectTaskSessions<T extends TaskTreeItem>(items: T[], search = false, activeKey = ''): T[] {
   const keys = new Set(items.map(keyOf));

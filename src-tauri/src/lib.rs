@@ -1970,6 +1970,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_ws_port,
+            session_windows::open_session_browser_window,
             session_windows::close_session_window,
             session_windows::report_workbench_exit_state,
             get_local_device_id,

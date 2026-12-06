@@ -12,6 +12,8 @@ async function mount(page: Page, width = 1200) {
   await page.goto('/');
   await page.evaluate(async () => {
     const { React, createRoot, Sidebar, api } = await import('/tests/engine/chat-kit-feedback-harness.ts');
+    const { useConfig } = await import('/src/hooks/useConfig.ts');
+    const { Settings } = await import('/src/components/Settings.tsx');
     const { uiDensityCss } = await import('/src/utils/uiDensity.ts');
     const style = document.createElement('style'); style.textContent = `* { box-sizing: border-box; } ${uiDensityCss}`; document.head.appendChild(style);
     document.getElementById('root')!.className = 'app-root';
@@ -23,10 +25,17 @@ async function mount(page: Page, width = 1200) {
       { id: 'solo', title: '独立会话' }, { id: 'parent', title: '有副本的主会话' },
       { id: 'child', title: '分支副本', relationKind: 'task', parentSessionId: 'parent' },
       { id: 'old', title: '只有整合记录' }, { id: 'integration', title: '整合空间', relationKind: 'integration', parentSessionId: 'old' },
+      { id: 'no-dir', title: '无目录的旧主会话', workingDir: '' },
+      { id: 'no-dir-child', title: '旧副本', relationKind: 'task', parentSessionId: 'no-dir' },
       { id: 'foreign-child', title: '另一节点副本', relationKind: 'task', parentSessionId: 'solo', execKey: 'relay:other' },
       { id: 'ssh', title: 'SSH 会话', codexConnectionMode: 'ssh' },
     ].map(row => ({ execKey: 'relay:fixture', execLabel: '测试节点', workingDir: `C:/${row.id}`, backendId: 'fake', updatedAt: 1, messageCount: 0, ...row }));
     (window as any).gitMenuFixture = f;
+    f.savedConfig = {};
+    api.onConnectionStatus = cb => { cb(true); return () => {}; };
+    api.getAppConfig = async () => f.savedConfig;
+    api.setAppConfig = async config => { f.savedConfig = structuredClone(config); return { status: 'ok' }; };
+    api.getAppVersion = async () => 'test';
     api.listSessions = async () => f.sessions;
     api.getBackends = async () => [{ id: 'fake', label: 'test', type: 'openai-compatible' }];
     api.onSessionUpdated = cb => { f.events.add(cb); return () => { f.events.delete(cb); }; };
@@ -51,8 +60,19 @@ async function mount(page: Page, width = 1200) {
       (api as any)[name] = async (...args: any[]) => { f.forbidden.push([name, ...args]); throw Error('Unexpected scan or write'); };
     }
     const root = createRoot(document.getElementById('root')!);
-    root.render(React.createElement(Sidebar, { activeSessionId: 'parent', activeExecKey: 'relay:fixture', activeEngineMode: true,
-      streamingSessions: new Set(), width: 320, onSelectSession: id => f.selections.push(id), onNewSession: () => {} }));
+    function Fixture() {
+      const { config, updateConfig } = useConfig();
+      const [settingsOpen, setSettingsOpen] = React.useState(false);
+      f.openSettings = () => setSettingsOpen(true);
+      return React.createElement(React.Fragment, null,
+        React.createElement(Sidebar, { activeSessionId: 'parent', activeExecKey: 'relay:fixture', activeEngineMode: true,
+          experimentalProjectTransfers: config.experimentalProjectTransfers,
+          streamingSessions: new Set(), width: 320, onSelectSession: id => f.selections.push(id), onNewSession: () => {} }),
+        settingsOpen && React.createElement(Settings, { isOpen: true, config, onConfigChange: updateConfig, onClose: () => setSettingsOpen(false) }));
+    }
+    let generation = 0;
+    f.remount = () => root.render(React.createElement(Fixture, { key: ++generation }));
+    f.remount();
   });
   await expect(page.getByText('独立会话', { exact: true })).toBeVisible();
 }
@@ -70,14 +90,19 @@ test('branch entries require ordinary children on the same node and do not scan 
     await expect(page.getByRole('menuitem', { name: /新建分支副本/ })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: '检查分支状态', exact: true })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: '分支与合并', exact: true })).toHaveCount(0);
-    for (const name of ['Git 工作区', '发送项目到节点', '回传项目成果']) {
-      await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Git 工作区', exact: true })).toBeVisible();
+    for (const name of ['发送项目到节点', '回传项目成果']) {
+      await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(0);
     }
     await page.keyboard.press('Escape');
   }
   await page.getByText('有副本的主会话', { exact: true }).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: '检查分支状态', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '分支与合并', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '分支与合并', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByText('无目录的旧主会话', { exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '管理分支', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '检查分支状态', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByText('SSH 会话', { exact: true }).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Git 工作区', exact: true })).toHaveCount(0);
@@ -88,8 +113,20 @@ test('branch entries require ordinary children on the same node and do not scan 
   expect(await page.evaluate(() => (window as any).gitMenuFixture.transferReads)).toEqual([]);
 });
 
-for (const width of [1200, 360]) test(`project transfer and Git entries coexist on the clicked session (${width}px)`, async ({ page }) => {
+async function transferPreference(page: Page) {
+  await page.evaluate(() => (window as any).gitMenuFixture.openSettings());
+  await page.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: /常规/ }).click();
+  return page.getByRole('checkbox', { name: '跨节点项目交接', exact: true });
+}
+
+for (const width of [1200, 360]) test(`opted-in transfers reopen on the clicked session (${width}px)`, async ({ page }) => {
   await mount(page, width);
+  const toggle = await transferPreference(page);
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await page.getByRole('button', { name: '关闭设置' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).gitMenuFixture.savedConfig.experimentalProjectTransfers)).toBe(true);
+  await page.evaluate(() => (window as any).gitMenuFixture.remount());
   for (const [name, suffix] of [['发送项目到节点', '节点副本'], ['回传项目成果', '成果']]) {
     await page.getByText('独立会话', { exact: true }).click({ button: 'right' });
     await page.getByRole('menuitem', { name, exact: true }).click();
@@ -104,6 +141,19 @@ for (const width of [1200, 360]) test(`project transfer and Git entries coexist 
     ['relay:fixture', 'solo'], ['relay:fixture', 'solo'],
   ]);
   expect(await page.evaluate(() => (window as any).gitMenuFixture.reads)).toEqual([]);
+  await page.getByRole('button', { name: '展开 有副本的主会话 的子 Session' }).click();
+  await page.getByText('分支副本', { exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '发送项目到节点', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: '回传项目成果', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByText('SSH 会话', { exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /发送项目到节点|回传项目成果/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await (await transferPreference(page)).uncheck();
+  await page.getByRole('button', { name: '关闭设置' }).click();
+  await page.getByText('独立会话', { exact: true }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /发送项目到节点|回传项目成果/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const git = await openGit(page);
   await expect(git).toContainText('C:/latest/solo');
   await expect(git).toContainText('feature-test');

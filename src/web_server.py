@@ -33,10 +33,10 @@ def _login_page(status: dict | None = None) -> bytes:
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AgentWithU 设备验证</title><style>
 *{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e5edf8;font-family:system-ui,"Microsoft YaHei",sans-serif}}
-.card{{width:min(420px,calc(100vw - 32px));padding:34px;border:1px solid #24344d;border-radius:20px;background:rgba(20,30,48,.96);box-shadow:0 24px 80px #0008}}
+.card{{width:min(420px,calc(100vw - 32px));padding:34px;border:1px solid #24344d;border-radius:3px;background:rgba(20,30,48,.96);box-shadow:0 24px 80px #0008}}
 .logo{{font-weight:800;font-size:25px;color:#67e8f9}}h1{{font-size:19px;margin:24px 0 8px}}p{{color:#96a7bd;line-height:1.7;font-size:14px}}
-input{{width:100%;margin:18px 0 12px;padding:15px;text-align:center;letter-spacing:.22em;text-transform:uppercase;font-size:20px;border:1px solid #344966;border-radius:11px;background:#090f1a;color:#fff;outline:none}}
-input:focus{{border-color:#22d3ee;box-shadow:0 0 0 3px #22d3ee22}}button{{width:100%;padding:13px;border:0;border-radius:11px;background:#0891b2;color:white;font-weight:700;cursor:pointer}}button:disabled{{opacity:.45;cursor:not-allowed}}
+input{{width:100%;margin:18px 0 12px;padding:15px;text-align:center;letter-spacing:.22em;text-transform:uppercase;font-size:20px;border:1px solid #344966;border-radius:2px;background:#090f1a;color:#fff;outline:none}}
+input:focus{{border-color:#22d3ee;box-shadow:0 0 0 3px #22d3ee22}}button{{width:100%;padding:13px;border:0;border-radius:2px;background:#0891b2;color:white;font-weight:700;cursor:pointer}}button:disabled{{opacity:.45;cursor:not-allowed}}
 #msg{{min-height:22px;margin-top:14px;color:#fda4af;font-size:13px}}.hint{{border-top:1px solid #26364d;margin-top:20px;padding-top:16px;font-size:12px;color:#71839a}}
 </style></head><body><main class="card"><div class="logo">AgentWithU</div><h1>输入本次启动的 Device 码</h1>
 <p>Device 码显示在服务器启动窗口中。验证后，本浏览器会保持登录 12 小时。</p>

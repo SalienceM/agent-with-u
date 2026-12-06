@@ -53,7 +53,7 @@ export const previewToolbarStyle: React.CSSProperties = {
   flexShrink: 0, minWidth: 0, borderBottom: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
 };
 export const previewToolbarButtonStyle: React.CSSProperties = {
-  padding: '4px 9px', fontSize: 11, borderRadius: 5,
+  padding: '4px 9px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.14))',
   background: 'var(--theme-bg-tertiary, rgba(255,255,255,0.05))',
   color: 'var(--theme-text, #c9d1d9)', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap',
@@ -66,7 +66,7 @@ export const previewSegmentActiveStyle: React.CSSProperties = {
   color: 'var(--theme-accent, #58a6ff)', background: 'var(--theme-accent-bg, rgba(88,166,255,0.12))',
 };
 const previewSourceTagStyle: React.CSSProperties = {
-  fontSize: 10, padding: '1px 6px', borderRadius: 8,
+  fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(88,166,255,0.15)', color: '#58a6ff', border: '1px solid rgba(88,166,255,0.25)',
   minWidth: 0, maxWidth: 100, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
 };

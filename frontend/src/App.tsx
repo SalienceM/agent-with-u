@@ -214,6 +214,7 @@ export const App: React.FC = () => {
   const [layout, setLayout] = useState<Layout>(initialWorkspace.layout);
   const [paneSessions, setPaneSessions] = useState<(string | null)[]>(initialWorkspace.panes);
   const [focusedPaneIdx, setFocusedPaneIdx] = useState(initialWorkspace.focused);
+  const [backendSwitchRequest, setBackendSwitchRequest] = useState<string | null>(null);
 
   // 当前焦点 pane 对应的 sessionId(派生,不再是独立 state)
   const revealPrivate = useSessionVisibility();
@@ -282,6 +283,7 @@ export const App: React.FC = () => {
       return;
     }
     navigationCommitRef.current = true;
+    setBackendSwitchRequest(request => request === id ? request : null);
     if (id) setSuppressedSessions(previous => { if (!previous.has(id)) return previous; const next = new Set(previous); next.delete(id); return next; });
     if (id) window.dispatchEvent(new CustomEvent('awu-session-selected', { detail: { session: id } }));
     const selected = selectSessionPane(paneSessions, id, paneIdx ?? focusedPaneIdx, LAYOUT_SLOTS[layout]);
@@ -402,6 +404,7 @@ export const App: React.FC = () => {
   configRef.current = config;
   const notifiedCompletionKeysRef = useRef<Set<string>>(new Set());
   const isMobile = useIsMobile();
+  const [notificationBellHost, setNotificationBellHost] = useState<HTMLSpanElement | null>(null);
   const openExtensionTab = useCallback((tab: 'library' | 'market') => {
     if (engineSessionRef.current) return;
     navigationCommitRef.current = true;
@@ -416,7 +419,10 @@ export const App: React.FC = () => {
 
   // 顶栏弹层遵循标准菜单交互：切换焦点会话、点击外部或按 Esc 都立即收起。
   useEffect(() => {
-    setFileAttention(null); setFileFocusRequest(null); setSessionMenuRequest(null); setModeRequest(null);
+    setFileAttention(null);
+    // 分屏中点击引用可同时切换焦点会话；保留刚发给新焦点的打开请求。
+    setFileFocusRequest(request => request?.citation && request.sessionId === activeSessionId ? request : null);
+    setSessionMenuRequest(null); setModeRequest(null);
     setManualLoopMenuOpen(false);
     setManualLoopInspectorOpen(false);
     setMoreMenuOpen(false);
@@ -1132,6 +1138,9 @@ export const App: React.FC = () => {
       showToast('error', '创建会话失败：无法连接到执行节点');
       return;
     }
+    if (runtime.serviceTier && session.serviceTier !== runtime.serviceTier) {
+      showToast('info', '会话已创建，执行节点未确认所选推理速度。可在会话的模型运行参数中核对。');
+    }
     // ★ Loop 会话：把建会话时编辑的策略与心智落到 stage 文件
     if (sessionType === 'loop' && loopPolicy) {
       try {
@@ -1446,7 +1455,7 @@ export const App: React.FC = () => {
           <div style={{
             fontSize: 12, color: '#888', textAlign: 'center', maxWidth: 420,
             lineHeight: 1.6, marginTop: 8,
-            background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '12px 16px',
+            background: 'rgba(255,255,255,0.04)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '12px 16px',
           }}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>连接超时？请检查：</div>
             <div>1. 后端进程是否已启动（<code>python -m src.ws_main</code>）</div>
@@ -1463,7 +1472,7 @@ export const App: React.FC = () => {
     .findIndex((sessionId) => !sessionId);
 
   return (
-    <div className="app-root" style={{
+    <div className="app-root" data-markdown-theme={isLightTheme ? 'light' : 'dark'} style={{
       ...rootStyle,
       background: hasBg ? 'transparent' : theme.bg,
       color: theme.text,
@@ -1479,6 +1488,7 @@ export const App: React.FC = () => {
       '--theme-border': theme.border,
       '--theme-text': theme.text,
       '--theme-text-muted': theme.textMuted,
+      '--notification-unread': isLightTheme ? '#906400' : '#f4c34e',
       '--theme-accent': theme.accent,
       '--theme-accent-hover': theme.accentHover,
       '--theme-accent-bg': theme.accentBg,
@@ -1500,10 +1510,8 @@ export const App: React.FC = () => {
       '--theme-success-border': theme.successBorder,
       '--theme-error': theme.error,
       '--ui-font': '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Alibaba PuHuiTi 3.0", sans-serif',
-      '--ui-radius-sm': '4px',
-      '--ui-radius-md': '6px',
-      '--ui-radius-lg': '8px',
-      '--ui-radius-xl': '10px',
+      '--ui-radius-sm': '2px',
+      '--ui-radius-lg': '3px',
       '--ui-shadow-soft': isLightTheme
         ? '0 1px 2px rgba(23,43,77,.06), 0 8px 24px rgba(23,43,77,.05)'
         : '0 1px 2px rgba(0,0,0,.24), 0 10px 28px rgba(0,0,0,.14)',
@@ -1599,7 +1607,7 @@ export const App: React.FC = () => {
         .awu-date-divider::after { background: linear-gradient(90deg, var(--theme-border), transparent); }
         .app-skip-link {
           position: fixed; z-index: 10000; top: 8px; left: 8px; padding: 10px 14px;
-          border: 2px solid var(--theme-accent); border-radius: 8px;
+          border: 2px solid var(--theme-accent); border-radius: var(--ui-radius-sm, 2px);
           color: var(--theme-text); background: var(--theme-bg);
           transform: translateY(-160%);
         }
@@ -1661,6 +1669,10 @@ export const App: React.FC = () => {
         isMobile={isMobile}
         activeSessionId={activeSessionId}
         onRequestViewMode={requestSessionMode}
+        onSwitchBackend={id => {
+          setSessionInPane(id); setBackendSwitchRequest(id);
+          if (isMobile) setSidebarCollapsed(true);
+        }}
         onSelectSession={(id) => {
           // 分屏架构:把选中的 session 放到当前焦点 pane,activeSessionId 自动派生过去
           setSessionInPane(id);
@@ -1696,6 +1708,7 @@ export const App: React.FC = () => {
         activeBackendId={activeBackendId}
         activeCodexRemoteHost={activeSession?.codexRemoteHost}
         sessionLimit={config.sidebarSessionLimit}
+        experimentalProjectTransfers={config.experimentalProjectTransfers}
         fileFocusRequest={fileFocusRequest}
         onAttentionChange={handleAttentionChange}
       />
@@ -1747,7 +1760,7 @@ export const App: React.FC = () => {
           {backendConnected === false && (
             <span
               style={{
-                fontSize: 11, padding: '2px 8px', borderRadius: 4, fontWeight: 500,
+                fontSize: 11, padding: '2px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', fontWeight: 500,
                 maxWidth: isMobile ? 72 : undefined, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                 background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)',
                 color: '#ef4444',
@@ -1857,7 +1870,7 @@ export const App: React.FC = () => {
             </div>
           )}
           <div style={{ flex: 1 }} />
-          <NotificationCenter visibleSessions={visibleSessions} onOpenSession={id => setSessionInPane(id)} compact={isMobile} />
+          <NotificationCenter visibleSessions={visibleSessions} onOpenSession={id => setSessionInPane(id)} compact={isMobile} bellHost={notificationBellHost} />
           <button
             onClick={() => {
               setMoreMenuOpen(false);
@@ -2050,6 +2063,7 @@ export const App: React.FC = () => {
                     sessionId={sid}
                     isVisible={chatWorkspaceVisible && placed}
                     isFocused={chatWorkspaceVisible && placed && focusedPaneIdx === idx}
+                    notificationBellHostRef={chatWorkspaceVisible && placed && focusedPaneIdx === idx ? setNotificationBellHost : undefined}
                     onFocus={() => { if (placed) setSessionInPane(sid, idx); }}
                     backends={backends}
                     config={config}
@@ -2058,6 +2072,17 @@ export const App: React.FC = () => {
                     isMobile={isMobile}
                     onRequestNewSession={handleNewSession}
                     onOpenSession={id => setSessionInPane(id, idx >= 0 ? idx : undefined)}
+                    backendSwitchRequested={backendSwitchRequest === sid && chatWorkspaceVisible && placed && focusedPaneIdx === idx}
+                    onBackendSwitchOpened={() => setBackendSwitchRequest(null)}
+                    onBackendSwitched={id => {
+                      if (activeSessionId !== sid) return;
+                      if (engineWorkspace) {
+                        setToast({ type: 'info', message: '交接资料已保存。返回 Chat 后，可从侧栏打开目标 Backend 会话。' });
+                        return;
+                      }
+                      setSessionInPane(id, idx);
+                      if (!visiblePanes.slice(0, slotCount).includes(id)) dispatchWorkbench({ type: 'renewSession', source: sid, session: id });
+                    }}
                     onRenewSession={(sourceId, next) => {
                       setSessions(previous => [...previous.filter(row => row.id !== next.id), next]);
                       setSessionInPane(next.id, idx >= 0 ? idx : undefined);
@@ -2303,7 +2328,7 @@ export const App: React.FC = () => {
           <div style={{
             background: 'var(--theme-bg-secondary, #21262d)',
             border: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
-            borderRadius: 10, padding: '24px 36px',
+            borderRadius: 'var(--ui-radius-lg, 3px)', padding: '24px 36px',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
           }}>
             <div style={{ fontSize: 26 }}>⏳</div>
@@ -2331,7 +2356,7 @@ export const App: React.FC = () => {
           style={{
             position: 'fixed', bottom: 28, right: 28, zIndex: 9999,
             maxWidth: 380, padding: '12px 18px',
-            borderRadius: 8, cursor: 'pointer',
+            borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
             fontSize: 14, fontWeight: 500,
             boxShadow: '0 4px 20px rgba(0,0,0,0.35)',
             display: 'flex', alignItems: 'flex-start', gap: 10,
@@ -2404,7 +2429,7 @@ const settingsBtnStyle: React.CSSProperties = {
   fontSize: 18,
   cursor: 'pointer',
   padding: 0,
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -2421,7 +2446,7 @@ const topbarPopoverAnchorStyle: React.CSSProperties = {
 const manualLoopTriggerStyle: React.CSSProperties = {
   height: 28,
   padding: '0 9px',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(210,153,34,0.32)',
   background: 'rgba(210,153,34,0.08)',
   color: '#c99826',
@@ -2463,7 +2488,7 @@ const manualLoopPopoverStyle: React.CSSProperties = {
   width: 310,
   maxWidth: 'calc(100vw - 24px)',
   padding: 10,
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',
   background: 'var(--theme-popover-bg, var(--theme-bg-secondary))',
   color: 'var(--theme-text)',
@@ -2498,7 +2523,7 @@ const topbarMenuActionStyle: React.CSSProperties = {
   minHeight: 48,
   padding: '7px 8px',
   border: '1px solid transparent',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent',
   color: 'var(--theme-text)',
   cursor: 'pointer',
@@ -2511,7 +2536,7 @@ const topbarMenuActionStyle: React.CSSProperties = {
 const topbarMenuActionIconStyle: React.CSSProperties = {
   width: 26,
   height: 26,
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg-tertiary)',
   display: 'grid',
@@ -2536,7 +2561,7 @@ const moreMenuStyle: React.CSSProperties = {
   width: 220,
   maxWidth: 'calc(100vw - 24px)',
   padding: 5,
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',
   background: 'var(--theme-popover-bg, var(--theme-bg-secondary))',
   color: 'var(--theme-text)',
@@ -2551,7 +2576,7 @@ const moreMenuItemStyle: React.CSSProperties = {
   height: 34,
   padding: '0 9px',
   border: '1px solid transparent',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent',
   color: 'var(--theme-text)',
   display: 'flex',
@@ -2603,7 +2628,7 @@ const logBtnStyle: React.CSSProperties = {
   fontSize: 12,
   cursor: 'pointer',
   padding: '4px 10px',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   transition: 'all 0.15s',
   marginRight: 8,
   fontWeight: 500,
@@ -2622,7 +2647,7 @@ const overlayStyle: React.CSSProperties = {
 const dialogStyle: React.CSSProperties = {
   background: 'var(--theme-bg-secondary, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   padding: 'var(--ui-space-xl, 24px)',
   width: '90%',
   maxWidth: 480,
@@ -2660,7 +2685,7 @@ const selectStyle: React.CSSProperties = {
   padding: 'var(--ui-field-padding, 8px 10px)',
   background: 'var(--theme-input-bg, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text, #1f2328)',
   fontSize: 13,
   outline: 'none',
@@ -2683,7 +2708,7 @@ const cancelBtnStyle: React.CSSProperties = {
   background: 'var(--theme-bg-tertiary, #f6f8fa)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
   color: 'var(--theme-text, #1f2328)',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer',
   fontSize: 13,
 };
@@ -2693,7 +2718,7 @@ const confirmBtnStyle: React.CSSProperties = {
   background: 'var(--theme-accent, #0969da)',
   border: 'none',
   color: '#fff',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer',
   fontSize: 13,
   fontWeight: 500,
@@ -2749,7 +2774,7 @@ const workingDirStyle: React.CSSProperties = {
   color: 'var(--theme-success, #2da44e)',
   background: 'var(--theme-success-bg, #2da44e1a)',
   padding: '2px 8px',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontFamily: 'monospace',
   border: '1px solid var(--theme-success-border, #2da44e33)',
   transition: 'background 0.15s',
@@ -2781,6 +2806,7 @@ function formatModelLabel(backend: any, session?: any): string {
   if (backend.type === 'codex-office' || backend.type === 'deepseek-harness') return formatRuntimeLabel(backend, {
     model: session?.modelOverride,
     reasoningEffort: session?.reasoningEffort,
+    serviceTier: session?.serviceTier,
   });
   return session?.modelOverride || backend.model || env.OPENAI_MODEL || env.ANTHROPIC_MODEL || env.QWEN_MODEL || 'auto';
 }
@@ -2892,14 +2918,14 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
   const [selectedBackendId, setSelectedBackendId] = useState(
     backends[0]?.id || 'claude-agent-sdk-default'
   );
-  const runtimeBackendRef = useRef(selectedBackendId);
+  const runtimeBackendRef = useRef({ execKey, selectedBackendId });
   useEffect(() => {
-    if (runtimeBackendRef.current !== selectedBackendId) {
-      runtimeBackendRef.current = selectedBackendId;
-      // 模型名属于具体 Backend；切换账号/CLI 时不要把旧模型误带到新 Backend。
+    if (runtimeBackendRef.current.execKey !== execKey || runtimeBackendRef.current.selectedBackendId !== selectedBackendId) {
+      runtimeBackendRef.current = { execKey, selectedBackendId };
+      // 不同执行节点可能有同名 Backend，各自的模型和服务档位属于本节点。
       setSessionRuntime({});
     }
-  }, [selectedBackendId]);
+  }, [execKey, selectedBackendId]);
   const selectedBackend = execBackends.find((item) => item.id === selectedBackendId);
   const isCodex = isCodexBackend(selectedBackend);
   const poeChatOnly = isPoeBackend(selectedBackend);
@@ -3005,7 +3031,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
             只有配置了额外执行节点时才出现,单机用户无感(不臃肿)。 */}
         {executors.length === 0 && (
           <div style={{
-            ...formGroupStyle, padding: '10px 12px', borderRadius: 8,
+            ...formGroupStyle, padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid rgba(234,179,8,0.45)',
             background: 'rgba(234,179,8,0.10)', color: '#b45309', fontSize: 12,
           }}>
@@ -3026,7 +3052,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
                     title={ex.connected ? '在线' : '离线 — 该节点暂不可达'}
                     style={{
                       flex: '1 1 auto', minWidth: 120, textAlign: 'left',
-                      padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                      padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer',
                       background: active ? 'var(--theme-accent-bg, #0969da1a)' : 'var(--theme-bg-tertiary, #f6f8fa)',
                       border: `1px solid ${active ? 'var(--theme-accent, #0969da)' : 'var(--theme-border, rgba(0,0,0,0.12))'}`,
                       color: 'var(--theme-text, #1f2328)',
@@ -3113,6 +3139,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
           <div style={formGroupStyle}>
             <BackendRuntimeFields
               backend={execBackends.find((b) => b.id === selectedBackendId)}
+              showServiceTier
               execKey={execKey}
               value={sessionRuntime}
               onChange={setSessionRuntime}
@@ -3121,7 +3148,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
         )}
 
         {isCodex && (
-          <div style={{ ...formGroupStyle, padding: 12, border: '1px solid var(--theme-border)', borderRadius: 8 }}>
+          <div style={{ ...formGroupStyle, padding: 12, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
             <label style={labelStyle}>Codex 会话来源:</label>
             <div style={{ display: 'flex', gap: 8, marginBottom: codexLocation === 'local' ? 0 : 10 }}>
               <button onClick={() => setCodexLocation('local')} style={{ ...browseBtnStyle, flex: 1, justifyContent: 'center', opacity: codexLocation === 'local' ? 1 : 0.55 }}>＋ 新建会话</button>
@@ -3147,7 +3174,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
                   {remoteLoading
                     ? '正在读取所选执行节点的 Codex threads…'
                     : remoteError || (remoteThreads.length
-                      ? '接管后继续原生上下文；如果执行节点是家里电脑，通信仍走 AgentWithU Relay。'
+                      ? '可先查看原会话历史。若它仍在其他 Codex 客户端打开，请等任务结束并退出该会话，再从这里接着聊。'
                       : '该执行节点暂未发现可接管的 Codex thread。')}
                 </span>
               </>
@@ -3205,7 +3232,7 @@ const NewSessionDialog: React.FC<NewSessionDialogProps> = ({
                 disabled={poeChatOnly && opt.v === 'loop'}
                 title={poeChatOnly && opt.v === 'loop' ? 'Poe 通道仅支持普通 Chat Session' : undefined}
                 style={{
-                  flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 12px', borderRadius: 8,
+                  flex: 1, minWidth: 0, textAlign: 'left', padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: sessionType === opt.v ? 'var(--theme-accent-bg, #0969da1a)' : 'var(--theme-bg-tertiary, #f6f8fa)',
                   border: `1px solid ${sessionType === opt.v ? 'var(--theme-accent, #0969da)' : 'var(--theme-border, rgba(0,0,0,0.12))'}`,
                   color: 'var(--theme-text, #1f2328)',
@@ -3287,7 +3314,7 @@ const inputStyle: React.CSSProperties = {
   padding: 'var(--ui-field-padding, 10px 12px)',
   background: 'var(--theme-input-bg, #ffffff)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text, #1f2328)',
   fontSize: 13,
   fontFamily: 'monospace',
@@ -3299,7 +3326,7 @@ const browseBtnStyle: React.CSSProperties = {
   background: 'var(--theme-success-bg, #2da44e1a)',
   border: '1px solid var(--theme-success-border, #2da44e33)',
   color: 'var(--theme-success, #2da44e)',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer',
   fontSize: 12,
   whiteSpace: 'nowrap',

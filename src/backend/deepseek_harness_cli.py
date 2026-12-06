@@ -12,9 +12,9 @@ import subprocess
 import sys
 from typing import Mapping, Any
 
-from .deepseek_harness_config import COMMIT, RUNTIME_VERSION
+from .deepseek_harness_config import COMMIT, RUNTIME_VERSION, CURRENT_COMMIT, CURRENT_VERSION
 
-INSTALL_COMMAND = "npm install -g @deepseek-ai/dsh@0.2.1-rc.3"
+INSTALL_COMMAND = f"npm install -g @deepseek-ai/dsh@{CURRENT_VERSION}"
 DEPENDENCY_REASONS = frozenset({"cli_missing", "path_invalid", "node_missing", "node_version",
                               "version_mismatch", "installation_invalid", "contract_invalid"})
 
@@ -26,25 +26,30 @@ class HarnessDependencyError(RuntimeError):
             "node_missing": "缺少 Node.js", "node_version": "Node.js 不兼容，需要 Node 24（至少 24.10）",
             "version_mismatch": "Harness CLI 版本不匹配", "installation_invalid": "Harness CLI 安装不完整或关键资源已变化",
             "contract_invalid": "AWU 外部 Harness 资源契约缺失或不匹配"}
-        super().__init__(f"{descriptions[reason]}。请在本 Session 所属执行节点准备 Node 24，然后执行 `{INSTALL_COMMAND}`；"
-                         "AWU 不会自动安装、升级或重发输入。")
+        super().__init__(f"{descriptions[reason]}。请在本 Session 所属执行节点准备 Node 24。新版安装命令为 `{INSTALL_COMMAND}`。"
+                         f"已绑定 {RUNTIME_VERSION} 的会话需要保留对应 CLI，可在 Backend 中指定其入口。")
 
 
-def external_contract_path() -> Path:
+def external_contract_path(*, current: bool = False) -> Path:
+    filename = "deepseek-harness.current.json" if current else "deepseek-harness.external.json"
     if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "deepseek-harness/deepseek-harness.external.json"
-    return Path(__file__).resolve().parents[2] / "deploy/deepseek-harness.external.json"
+        return Path(sys._MEIPASS) / "deepseek-harness" / filename
+    return Path(__file__).resolve().parents[2] / "deploy" / filename
 
 
-def load_external_contract() -> dict[str, Any]:
+def load_external_contract(*, current: bool = False) -> dict[str, Any]:
     try:
-        path = external_contract_path()
+        path = external_contract_path(current=current)
         if path.stat().st_size > 256 * 1024:
             raise ValueError("oversize")
         data = json.loads(path.read_text(encoding="utf-8"))
-        if (data.get("schema") != 1 or data.get("version") != RUNTIME_VERSION or data.get("commit") != COMMIT
+        version = CURRENT_VERSION if current else RUNTIME_VERSION
+        if (not isinstance(data, dict) or data.get("schema") != 1 or data.get("version") != version
+                or data.get("commit") != (CURRENT_COMMIT if current else COMMIT)
                 or data.get("nodeMajor") != 24 or data.get("nodeMinimum") != [24, 10, 0]
-                or not isinstance(data.get("packages"), dict) or "@deepseek-ai/dsh" not in data["packages"]):
+                or not isinstance(data.get("packages"), dict)
+                or not isinstance(data["packages"].get("@deepseek-ai/dsh"), dict)
+                or data["packages"]["@deepseek-ai/dsh"].get("version") != version):
             raise ValueError("identity")
         return data
     except (OSError, ValueError, TypeError):
@@ -83,7 +88,7 @@ def _package_from_entry(candidate: Path) -> Path:
 def verify_external_package(package: Path, contract: dict[str, Any]) -> None:
     try:
         meta = json.loads((package / "package.json").read_text(encoding="utf-8"))
-        if meta.get("name") != "@deepseek-ai/dsh" or meta.get("version") != RUNTIME_VERSION:
+        if meta.get("name") != "@deepseek-ai/dsh" or meta.get("version") != contract["packages"]["@deepseek-ai/dsh"]["version"]:
             raise HarnessDependencyError("version_mismatch")
         if meta.get("bin") != {"dsh": "lib/bin.js"} or package.parent.name != "@deepseek-ai":
             raise ValueError("package layout")
@@ -110,6 +115,10 @@ def verify_external_package(package: Path, contract: dict[str, Any]) -> None:
 
 def _node_for(candidate: Path, environment: Mapping[str, str]) -> Path:
     sibling = candidate.parent / ("node.exe" if os.name == "nt" else "node")
+    if (os.name == "nt" and candidate.name == "bin.js" and not sibling.is_file()
+            and environment.get("APPDATA") and environment.get("LOCALAPPDATA")
+            and candidate.is_relative_to(Path(environment["LOCALAPPDATA"]) / "AgentWithU/runtimes")):
+        sibling = Path(environment["APPDATA"]) / "npm/node.exe"
     found = str(sibling) if sibling.is_file() else shutil.which("node", path=environment.get("PATH", ""))
     if not found:
         raise HarnessDependencyError("node_missing")
@@ -129,9 +138,7 @@ def _node_for(candidate: Path, environment: Mapping[str, str]) -> Path:
     return node
 
 
-def resolve_external_cli(explicit: str | None = None, *, environment: Mapping[str, str] | None = None) -> ExternalHarness:
-    env = os.environ if environment is None else environment
-    contract = load_external_contract()
+def _candidates(explicit: str | None, env: Mapping[str, str]) -> list[tuple[Path, str]]:
     candidates: list[tuple[Path, str]] = []
     if explicit:
         path = Path(explicit)
@@ -146,6 +153,17 @@ def resolve_external_cli(explicit: str | None = None, *, environment: Mapping[st
             if folder and Path(folder).is_absolute():
                 for name in (("dsh.cmd", "dsh.ps1", "dsh") if os.name == "nt" else ("dsh",)):
                     candidates.append((Path(folder) / name, "PATH"))
+    return candidates
+
+
+def resolve_external_cli(explicit: str | None = None, *, environment: Mapping[str, str] | None = None) -> ExternalHarness:
+    env = os.environ if environment is None else environment
+    contract = load_external_contract()
+    candidates = _candidates(explicit, env)
+    if not explicit and os.name == "nt" and env.get("LOCALAPPDATA"):
+        prefix = Path(env["LOCALAPPDATA"]) / "AgentWithU/runtimes" / ("harness-" + RUNTIME_VERSION)
+        # 旧绑定与新版全局 CLI 并存时，直接选用已保留的配套旧版。
+        candidates.insert(0, (prefix / "node_modules/@deepseek-ai/dsh/lib/bin.js", "managed"))
     for candidate, source in candidates:
         if not candidate.is_file() and not explicit:
             continue
@@ -153,3 +171,41 @@ def resolve_external_cli(explicit: str | None = None, *, environment: Mapping[st
         verify_external_package(package, contract)
         return ExternalHarness(_node_for(candidate, env), package / "lib/bin.js", source)
     raise HarnessDependencyError("cli_missing")
+
+
+def current_external_cli(explicit: str | None, *, bound_version: str | None,
+                         environment: Mapping[str, str]) -> ExternalHarness | None:
+    """先按已提交绑定选版本；元数据只选契约，启动前仍须校验完整资源。"""
+    if bound_version == RUNTIME_VERSION:
+        return None
+    if bound_version not in (None, CURRENT_VERSION):
+        raise HarnessDependencyError("version_mismatch")
+    required = bound_version == CURRENT_VERSION
+    bundled = explicit and Path(explicit).name.startswith("deepseek-harness-sdk-runtime-")
+    source_default = not explicit and not getattr(sys, "frozen", False) and environment.get("AGENT_WITH_U_HARNESS_EXTERNAL") != "1"
+    if not required and (bundled or source_default):
+        return None
+    candidates = _candidates(explicit, environment)
+    if not explicit:
+        if os.name == "nt" and environment.get("LOCALAPPDATA"):
+            prefix = Path(environment["LOCALAPPDATA"]) / "AgentWithU/runtimes" / ("harness-" + CURRENT_VERSION)
+        else:
+            prefix = Path("/opt/awu-harness-current")
+        candidates.insert(0, (prefix / "node_modules/@deepseek-ai/dsh/lib/bin.js", "managed"))
+    for candidate, source in candidates:
+        if not explicit and not candidate.is_file():
+            continue
+        folder = _package_from_entry(candidate)
+        try:
+            version = json.loads((folder / "package.json").read_bytes())["version"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise HarnessDependencyError("installation_invalid") from None
+        if version == RUNTIME_VERSION and not required and source != "managed":
+            return None
+        if version != CURRENT_VERSION:
+            raise HarnessDependencyError("version_mismatch")
+        verify_external_package(folder, load_external_contract(current=True))
+        return ExternalHarness(_node_for(candidate, environment), folder / "lib/bin.js", source, CURRENT_VERSION)
+    if required:
+        raise HarnessDependencyError("cli_missing")
+    return None

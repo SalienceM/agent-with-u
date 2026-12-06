@@ -17,7 +17,7 @@ export const FileTransferCenter: React.FC = () => {
   if (!jobs.length) return null;
   return <section aria-label="文件传输" style={{ position: 'fixed', bottom: 12, right: 12,
     zIndex: 1500, width: 'min(340px, calc(100vw - 24px))', maxHeight: '35vh', overflow: 'auto',
-    padding: 10, borderRadius: 10, background: 'var(--theme-bg-secondary)',
+    padding: 10, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)',
     color: 'var(--theme-text)', border: '1px solid var(--theme-border)', boxShadow: '0 4px 20px #0003' }}>
     <strong>文件传输</strong>
     <div style={{ fontSize: 11, margin: '4px 0' }}>切换会话可继续；关闭页面不代表已提交写入停止。</div>

@@ -36,7 +36,8 @@ class HarnessImageSubmitTests(unittest.IsolatedAsyncioTestCase):
         self.bridge = bridge = BridgeWS.__new__(BridgeWS)
         bridge._active_sessions = {"s": self.session}
         bridge._backend_configs = [ModelBackendConfig(id="harness", label="fixture", type=BackendType.DEEPSEEK_HARNESS)]
-        bridge._session_store = SimpleNamespace(load=lambda sid: bridge._active_sessions.get(sid))
+        bridge._session_store = SimpleNamespace(load=lambda sid: bridge._active_sessions.get(sid),
+            get_meta=lambda sid: {"id": sid, "isArchived": False, "isTrashed": False} if sid == "s" else None)
         bridge._chat_extras = {}
         bridge._chat_extras_store = ChatExtrasStore()
         bridge._chat_turn_tasks = {}

@@ -46,7 +46,7 @@ export const CodexCatalogSync: React.FC<{
   };
   return <div aria-label="Codex 目录同步" style={{ margin: '10px 0', fontSize: 11, lineHeight: 1.6 }}>
     <button type="button" onClick={() => void sync()} disabled={busy || disabled || !connectionSaved}
-      style={{ minHeight: 36, padding: '6px 12px', borderRadius: 6, border: '1px solid var(--theme-border)',
+      style={{ minHeight: 36, padding: '6px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
         color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)' }}>
       {busy ? '正在读取 Codex 目录…' : '从 Codex 同步'}
     </button>

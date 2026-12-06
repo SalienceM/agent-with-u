@@ -128,6 +128,11 @@ class NotificationBridgeTests(unittest.IsolatedAsyncioTestCase):
         page = json.loads(await self.bridge._rpc_notificationList(visible_sessions=self.bridge.allowed))
         self.assertCountEqual(page['items'][0]['requiredSessions'], self.bridge.allowed)
         self.assertEqual((page['counts']['action'], page['unread']), (1, 1))
+        await self.bridge._rpc_notificationMarkAllRead(page['readThrough'], ['s', 'other'])
+        self.assertEqual(self.store.list(self.bridge.scope, self.bridge.allowed)['unread'], 1)
+        await self.bridge._rpc_notificationMarkAllRead(page['readThrough'], self.bridge.allowed)
+        self.assertEqual(self.store.list(self.bridge.scope, self.bridge.allowed)['unread'], 0)
+        self.assertEqual(self.bridge.source.read(self.bridge.scope, 'merge', 'op')['status'], 'candidate')
 
     async def test_callback_failure_does_not_report_committed_source_as_failed(self):
         self.bridge.source.notification_callback = Mock(side_effect=RuntimeError('client closed'))

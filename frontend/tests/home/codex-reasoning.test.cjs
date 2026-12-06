@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseCodexReasoningCatalog: parse, normalizeReasoningEffort: normalize, readCodexReasoning: read } =
+const { parseCodexRuntimeCatalog, normalizeReasoningEffort: normalize, readCodexRuntimeCatalog: read } =
   require('../../.home-test-dist/utils/codexReasoning.js');
+const parse = raw => parseCodexRuntimeCatalog(raw).rows;
 const result = { status: 'ok', source: 'codex-app-server', freshness: 'unknown', fetchedAt: '2026-10-13T00:00:00Z',
   modelOptions: [{ id: 'a' }, { id: 'b' }], reasoningCapabilities: [
     { model: 'a', defaultReasoningEffort: 'ultra', supportedReasoningEfforts: [
@@ -40,5 +41,27 @@ test('in-flight reads coalesce by identity only; completed reads and failures ar
   await read('node-A/session/backend', async () => { count++; return result; });
   assert.equal(count, 2);
   await assert.rejects(read('error', async () => { throw new Error('offline'); }));
-  assert.deepEqual(await read('error', async () => result), result.reasoningCapabilities);
+  assert.deepEqual((await read('error', async () => result)).rows, result.reasoningCapabilities);
+});
+
+test('service tiers use the executor catalog and keep effort available on older nodes', () => {
+  const tier = { id: 'priority', name: 'Fast', description: 'increased usage' };
+  const capabilities = [{ model: 'b', isDefault: true, serviceTiers: [tier], defaultServiceTier: 'priority' }];
+  const readCatalog = (serviceTierCapabilities) => parseCodexRuntimeCatalog({
+    ...result, serviceTierCapabilities, resolvedServiceTierModel: 'b',
+  });
+  assert.deepEqual(readCatalog(capabilities).serviceTierCapabilities, capabilities);
+  assert.equal(readCatalog(capabilities).resolvedServiceTierModel, 'b');
+  const futureTiers = Array.from({ length: 32 }, (_, i) => ({ ...tier, id: `2x_New-${i}` }));
+  const anotherModel = { model: 'a', isDefault: false, serviceTiers: [{ ...tier, id: 'default' }, ...futureTiers],
+    defaultServiceTier: '2x_New-3' };
+  assert.deepEqual(readCatalog([anotherModel, ...capabilities]).serviceTierCapabilities, [anotherModel, ...capabilities]);
+  assert.deepEqual(readCatalog([anotherModel, ...capabilities, ...capabilities]).serviceTierCapabilities, [anotherModel]);
+  assert.deepEqual(readCatalog([{ ...anotherModel, defaultServiceTier: 'missing' }]).serviceTierCapabilities,
+    [{ ...anotherModel, defaultServiceTier: null }]);
+  for (const invalid of [undefined, [null], [{ ...capabilities[0], model: 'missing' }],
+    [{ ...capabilities[0], serviceTiers: [tier, tier] }]]) {
+    assert.deepEqual(readCatalog(invalid).serviceTierCapabilities, []);
+    assert.deepEqual(readCatalog(invalid).rows, result.reasoningCapabilities);
+  }
 });

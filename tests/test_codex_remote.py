@@ -507,6 +507,7 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[0][1]["cwd"], "/srv/project")
         self.assertEqual(requests[0][1]["sandbox"], "workspace-write")
         self.assertNotIn("sandboxPolicy", requests[1][1])
+        self.assertNotIn("serviceTierForTurn", requests[1][1])
         self.assertEqual(requests[1][1]["effort"] if "effort" in requests[1][1] else "", "")
 
     async def test_executor_local_thread_uses_local_app_server(self):
@@ -522,7 +523,7 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
                 messages=[], content="continue", images=None,
                 session_id="s2", message_id="m2", on_delta=deltas.append,
                 agent_session_id="remote-thread-1", working_dir="C:/work",
-                app_server_local=True,
+                app_server_local=True, service_tier="priority", reasoning_effort="high",
             )
 
         self.assertEqual(result["agentSessionId"], "remote-thread-1")
@@ -530,10 +531,58 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(instance.host)
         self.assertIn("app-server", " ".join(instance.launch_command))
         self.assertEqual(instance.requests[0][0], "thread/resume")
+        self.assertNotIn("serviceTier", instance.requests[0][1])
+        self.assertNotIn("serviceTier", instance.requests[1][1])
+        self.assertEqual(instance.requests[1][1]["serviceTierForTurn"], "priority")
+        self.assertEqual(instance.requests[1][1]["effort"], "high")
         self.assertTrue(deltas[-1].usage["baselineRequired"])
         self.assertTrue(deltas[-1].usage["cumulative"])
         self.assertEqual(instance.requests[0][1]["sandbox"], "workspace-write")
         self.assertNotIn("sandboxPolicy", instance.requests[1][1])
+
+    async def test_attached_writer_contention_keeps_binding_and_submits_at_most_once(self):
+        tid = "remote-thread-1"
+        busy = {"error": {"code": -32603, "message": f"thread {tid} already has an active writer"}}
+        resumed = {"result": {"thread": {"id": tid}}}
+        started = {"result": {"turn": {"id": "turn-1"}}}
+        for case, replies, methods in (
+            ("released", [busy, resumed, started], ["thread/resume", "thread/resume", "turn/start"]),
+            ("held", [busy, busy], ["thread/resume", "thread/resume"]),
+            ("cancelled", [busy], ["thread/resume"]),
+            ("other rejection", [{"error": {"code": -32603, "message": "thread not found"}}], ["thread/resume"]),
+        ):
+            with self.subTest(case=case):
+                backend = CodexOfficeBackend(ModelBackendConfig(id="codex", type=BackendType.CODEX_OFFICIAL, label="Codex"))
+                conn = CodexAppServerProcess()
+                conn.start = AsyncMock()
+                conn.close = AsyncMock()
+                conn.send = AsyncMock()
+                conn._read_one = AsyncMock(side_effect=[{"id": i, **reply} for i, reply in enumerate(replies, 1)])
+                conn.next_message = AsyncMock(side_effect=_FakeAppServer().messages)
+                deltas = []
+                def during_wait(_seconds):
+                    if case == "cancelled":
+                        backend.abort("s")
+                with patch("src.backend.codex_office.CodexAppServerProcess", return_value=conn), \
+                     patch("src.backend.codex_office.asyncio.sleep", new=AsyncMock(side_effect=during_wait)):
+                    send = backend.send_message(messages=[], content="continue", images=None, session_id="s",
+                        message_id="m", on_delta=deltas.append, agent_session_id=tid, app_server_local=True)
+                    if case == "cancelled":
+                        with self.assertRaises(asyncio.CancelledError):
+                            await send
+                    else:
+                        result = await send
+                        self.assertEqual(result["agentSessionId"], tid)
+                        self.assertEqual(result["success"], case == "released")
+                        if case == "held":
+                            self.assertIn("写入权", result["error"])
+                            self.assertEqual([d.error for d in deltas if d.type == "error"], [result["error"]])
+                        elif case == "other rejection":
+                            self.assertIn("thread not found", result["error"])
+                requests = [c.args[0] for c in conn.send.await_args_list]
+                self.assertEqual([r["method"] for r in requests], methods)
+                self.assertTrue(all(r["params"]["threadId"] == tid for r in requests))
+                conn.close.assert_awaited_once()
 
     async def test_remote_takeover_dynamic_tool_failure_is_recoverable(self):
         backend = CodexOfficeBackend(ModelBackendConfig(

@@ -48,7 +48,7 @@ export const SpeechDictation: React.FC<Props> = ({ scope, sessionId, host, visib
     width: host ? 'min(364px, 100%)' : 'min(364px, calc(100% - 24px))',
     height: host ? 'min(460px, 100%)' : 'min(460px, 55dvh)', maxHeight: host ? '100%' : undefined,
     display: 'flex', flexDirection: 'column', boxSizing: 'border-box', overflow: 'auto',
-    pointerEvents: 'auto', zIndex: 35, borderRadius: 14, border: '1px solid var(--theme-border, #dce1e8)',
+    pointerEvents: 'auto', zIndex: 35, borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border, #dce1e8)',
     background: 'var(--theme-panel-solid, var(--theme-bg, #fff))', color: 'var(--theme-text, #273244)',
     boxShadow: '0 10px 36px rgba(0,0,0,.16)', fontSize: 13,
   }}>
@@ -61,7 +61,7 @@ export const SpeechDictation: React.FC<Props> = ({ scope, sessionId, host, visib
       {voice.busy && <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--theme-text-muted)', fontSize: 11 }}>
         <span>{Math.floor(voice.audioSeconds)}s</span>
         <span role="meter" aria-label="麦克风输入音量" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(voice.audioLevel)}
-          style={{ display: 'block', width: 40, height: 5, borderRadius: 3, overflow: 'hidden', background: 'var(--theme-border)' }}>
+          style={{ display: 'block', width: 40, height: 5, borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', background: 'var(--theme-border)' }}>
           <span style={{ display: 'block', height: '100%', width: `${voice.audioLevel}%`, background: 'var(--theme-accent, #4b82f0)', transition: 'width .15s' }} />
         </span>
       </div>}
@@ -72,7 +72,7 @@ export const SpeechDictation: React.FC<Props> = ({ scope, sessionId, host, visib
       {voice.busy || !voice.microphones.length ? <span>麦克风 · {voice.deviceLabel}</span> : <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ flexShrink: 0 }}>麦克风</span>
         <select aria-label="语音输入麦克风" value={voice.deviceChoice} onChange={event => voice.selectDevice(event.target.value)}
-          style={{ minWidth: 0, width: '100%', font: 'inherit', color: 'var(--theme-text)', background: 'var(--theme-input-bg, var(--theme-bg))', border: '1px solid var(--theme-border)', borderRadius: 4, padding: 3 }}>
+          style={{ minWidth: 0, width: '100%', font: 'inherit', color: 'var(--theme-text)', background: 'var(--theme-input-bg, var(--theme-bg))', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 3 }}>
           <option value="">系统默认麦克风</option>
           {voice.microphones.map(device => <option key={device.id} value={device.id}>{device.label}</option>)}
         </select>
@@ -125,7 +125,7 @@ export const SpeechDictation: React.FC<Props> = ({ scope, sessionId, host, visib
         else if (voice.text) voice.setOpen(true);
         else { latest(); voice.start(); }
       }} style={{ width: 'var(--ui-send-size, 38px)', height: 'var(--ui-send-size, 38px)', flexShrink: 0,
-        display: 'grid', placeItems: 'center', borderRadius: 10, border: '1px solid var(--theme-border)',
+        display: 'grid', placeItems: 'center', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)',
         background: voice.busy ? '#f85149' : voice.text ? 'var(--theme-accent-bg, #4b82f014)' : 'var(--theme-bg-tertiary, #eaeef2)',
         color: voice.busy ? '#fff' : voice.text ? 'var(--theme-accent, #4b82f0)' : 'var(--theme-text-muted)',
         cursor: available && !finalizing ? 'pointer' : 'not-allowed', opacity: available ? 1 : .4 }}>

@@ -1,4 +1,5 @@
 import { showPrivateSessions } from './utils/sessionVisibility';
+import { readCodexRateLimits, type CodexRateLimits } from './utils/codexRateLimits';
 /**
  * api.ts: Bridge between React and the Python backend over WebSocket.
  *
@@ -10,6 +11,7 @@ import { showPrivateSessions } from './utils/sessionVisibility';
  */
 
 import type { UserInteraction, InteractionResponse } from './types/userInteractions';
+import type { BrowserPointerEvent, BrowserView } from './types/sessionBrowser';
 import { interactionIndex } from './utils/userInteractions';
 import { kitDelegations, type KitDelegationReceipt } from './utils/kitDelegationFeedback';
 import { ComposerSubmissions } from './utils/composerSubmissions';
@@ -40,17 +42,25 @@ import { AuthoritativeReadGate } from './utils/authoritativeReadGate';
 import { WorkspaceTerminals, terminalResources } from './utils/workspaceTerminals';
 import { WorkspaceLanguages, languageResources } from './utils/workspaceLanguages';
 import { rankFileSearchPaths } from './utils/fileSearch';
-import { mergeExecutorSessionBatches, selectExactExecutor } from './utils/executorSessions';
+import { findCachedSession, mergeExecutorSessionBatches, selectExactExecutor } from './utils/executorSessions';
 import { executeWorkspaceRequest, type WorkspaceToolRequest, type WorkspaceNode } from './utils/workspaceTools';
 import { inputHistoryKey, inputHistoryStore } from './utils/inputHistory';
 import { LoopControlStore, controlKey, type ControlTarget, type ControlSummary } from './utils/loopControl';
 import { LoopControlTransport, requestWithReadiness } from './utils/loopControlTransport';
 import { uuid } from './utils/uuid';
-import type { PreviewIdentity } from './utils/previewLifecycle';
+import { PREVIEW_IDENTITY_EPOCH_KEY, type PreviewIdentity } from './utils/previewLifecycle';
 import { HarnessImageSubmissions, type ImageScope, type ImageInput, type ImageDraftContext, type ImageSendResult } from './utils/harnessImageSubmission';
 import { SessionFavorites, IndexedFavoriteRepository, favoriteKey, favoriteIdentityTarget, mergeFavoriteRemote, type FavoriteTarget } from './utils/sessionFavorites';
 import { SessionPrivacy, mergePrivacyRemote, type PrivacyRemote } from './utils/sessionPrivacy';
 import { deleteSessionOnTarget, type SessionDeletionResult } from './utils/sessionDeletion';
+
+export interface ModelRuntime {
+  model?: string;
+  reasoningEffort?: string;
+  serviceTier?: string;
+}
+
+type SessionRuntimeUpdate = Omit<ModelRuntime, 'serviceTier'> & { serviceTier?: string | null };
 
 type StreamDeltaCallback = (delta: any) => void;
 type SessionUpdateCallback = (data: any) => void;
@@ -402,6 +412,7 @@ const taskWorkspaceCallbacks = new Set<(row: CollaborationSummary, executor: str
 const projectMergeCallbacks = new Set<(row: CollaborationSummary, executor: string) => void>();
 const notificationCallbacks = new Set<(executor: string) => void>();
 const permissionReadGate = new AuthoritativeReadGate();
+const browserPointerCallbacks = new Set<(data: BrowserPointerEvent, executor: string) => void>();
 const terminalCallbacks = new Set<(data: any, executor: string) => void>();
 const languageCallbacks = new Set<(data: any, executor: string) => void>();
 let assetChangedCallbacks: AssetChangedCallback[] = [];
@@ -655,7 +666,6 @@ export type ConnectionTarget =
     };
 
 const CONN_TARGET_KEY = 'awu.connectionTarget';
-const PREVIEW_IDENTITY_EPOCH_KEY = 'awu.preview-identity-epoch-v1';
 
 /** 非凭据身份域；不可把 Relay token/URL 查询参数传入文件窗口描述。 */
 export function previewExecutorRealm(target: ConnectionTarget): string {
@@ -935,6 +945,7 @@ const pendingConn = new Map<string, string>();
 const sessionListCache = new Map<string, any[]>();
 const sessionRoutingCache = new SessionRoutingCache();
 const sessionMetaRequests = new Map<string, Promise<any>>();
+const codexRateLimitRequests = new Map<string, Promise<CodexRateLimits>>();
 let listSessionsInFlight: Promise<any[]> | null = null;
 let relayIdentityEpoch = 0;
 const SESSION_LIST_CACHE_KEY = 'awu.sessionListCache.v1';
@@ -960,6 +971,10 @@ function handleMessage(e: MessageEvent, source?: Conn) {
   if (typeof e.data !== 'string') return;
   try {
     const msg = JSON.parse(e.data);
+    if (msg.event === 'sessionBrowserPointer' && source) {
+      if (pool.get(source.key) === source && source.isOpen) browserPointerCallbacks.forEach(cb => cb(msg.data, source.key));
+      return;
+    }
     // 点对点工具回调不是广播；不能被 local/Relay 别名去重吞掉。
     if (msg.event === 'workspaceToolRequest' && source) {
       void handleWorkspaceToolRequest(msg.data, source);
@@ -1426,7 +1441,7 @@ class Conn {
   async request(method: string, params: any[], timeoutMs?: number): Promise<any> {
     const strictSession = ['codexChildDetail', 'codexChildControl', 'sessionFavoriteGet', 'sessionFavoriteSet', 'sessionPrivacyGet', 'sessionPrivacySet', 'deleteSession', 'destroySession', 'projectBufferReply', 'syncTransferCommit',
       'sessionRenew', 'sessionRenewStatus', 'sessionHistory', 'sessionNativeLogLocation',
-      'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffCreate', 'sessionBackendHandoffStatus',
+      'sessionBackendHandoffPreview', 'sessionBackendHandoffGet', 'sessionBackendHandoffCreate', 'sessionBackendHandoffStatus', 'sessionBackendHandoffSwitch',
       'sessionArchiveRestore', 'sessionArchiveStatus', 'sessionTrash', 'sessionTrashRestore', 'sessionTrashStatus',
       'harnessImageCapabilities', 'harnessImageSubmit', 'harnessImageQueue', 'harnessImageStatus', 'composerSubmit', 'composerStatus'].includes(method);
     const deadline = Date.now() + (timeoutMs || 10000), requestEpoch = relayIdentityEpoch, socket = this.ws;
@@ -1557,7 +1572,7 @@ function mergeSessionFlags(current: any, incoming: any): any {
 function projectFavorite(value: any, conn?: Conn): any {
   const connection = conn || pool.get(value?.execKey || sessionExec.get(value?.id) || '');
   if (!value?.id || !connection) return value ? { ...value, privacyKnown: false } : value;
-  const observed = (sessionListCache.get(connection.key) || []).find(row => row.id === value.id);
+  const observed = findCachedSession(sessionListCache.get(connection.key), value.id);
   const target = favoriteTarget(connection, value.id);
   const projected = sessionPrivacy.project(target, sessionFavorites.project(target, mergeSessionFlags(observed, value)));
   return unavailableSessionMetadata.has(favoriteKey(target)) ? { ...projected, privacyKnown: false } : projected;
@@ -2729,8 +2744,14 @@ export const api = {
     return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffCreate',
       [request.targetBackendId, request.requestId, request.fingerprint, request.note]);
   },
-  sessionBackendHandoffStatus(sessionId: string, executor: string, requestId: string) {
-    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffStatus', [requestId]);
+  sessionBackendHandoffSwitch(source: string, executor: string, target: string, request: {
+    targetBackendId: string; requestId: string; fingerprint: string; checkpoint?: string; note: string;
+  }) {
+    return sessionHistoryCall(target, executor, 'sessionBackendHandoffSwitch',
+      [source, request.targetBackendId, request.requestId, request.fingerprint, request.checkpoint, request.note]);
+  },
+  sessionBackendHandoffStatus(sessionId: string, executor: string, requestId: string, target?: string) {
+    return sessionHistoryCall(sessionId, executor, 'sessionBackendHandoffStatus', target ? [requestId, target] : [requestId]);
   },
   async sessionTrashRestore(sessionId: string, revision: number, requestId: string, execKey?: string) {
     const result = await sessionHistoryCall(sessionId, execKey, 'sessionTrashRestore', [revision, requestId]);
@@ -2950,7 +2971,7 @@ export const api = {
           && !confirmedSessionDeletions.has(favoriteKey(favoriteTarget(c, row.id)))) : [];
         const previous = sessionListCache.get(c.key) || [];
         interactionIndex.replaceSessions(c.key, normalized, interactionRevision);
-        sessionListCache.set(c.key, normalized.map(row => mergeSessionFlags(previous.find(item => item.id === row.id), row)));
+        sessionListCache.set(c.key, normalized.map(row => mergeSessionFlags(findCachedSession(previous, row.id), row)));
         persistSessionListCache();
         return { c, list: normalized, stale: false };
       } catch (error) {
@@ -3447,8 +3468,25 @@ export const api = {
     }
   },
 
-  async getSessionTokenUsage(id: string): Promise<any | null> {
-    const result = await call('getSessionTokenUsage', id);
+  async codexSessionRateLimits(id: string, executor: string, backendId: string, scope: string): Promise<CodexRateLimits> {
+    const user = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
+    const current = () => executor && executor === getSessionExecKey(id)
+      && epoch === relayIdentityEpoch && user === getCurrentUserProfile().userId;
+    if (!current()) throw new Error('会话执行节点已变化。');
+    const key = JSON.stringify([epoch, user, executor, id, backendId, scope]);
+    const pending = codexRateLimitRequests.get(key);
+    if (pending) return pending;
+    const read = callOnStrict(executor, 'codexSessionRateLimits', [id], 35_000).then(raw => {
+      if (!current()) throw new Error('会话执行节点已变化。');
+      return readCodexRateLimits(typeof raw === 'string' ? JSON.parse(raw) : raw, backendId);
+    });
+    codexRateLimitRequests.set(key, read);
+    try { return await read; } finally { codexRateLimitRequests.delete(key); }
+  },
+
+  async getSessionTokenUsage(id: string, executor?: string): Promise<any | null> {
+    const result = executor ? await callOnStrict(executor, 'getSessionTokenUsage', [id], 15000)
+      : await call('getSessionTokenUsage', id);
     if (result === null || result === undefined) return null;
     try { return JSON.parse(result); } catch { return null; }
   },
@@ -3561,6 +3599,14 @@ export const api = {
     try { return JSON.parse(result); } catch { return null; }
   },
 
+  async listCodexSessionRefs(sessionId: string, executor: string, query: string, reveal: boolean): Promise<{ id: string; title: string; cwd: string }[]> {
+    if (!sessionId || !executor) return [];
+    const epoch = relayIdentityEpoch;
+    const raw = await callOnStrict(executor, 'listCodexSessionRefs', [sessionId, query, reveal], 16000);
+    const rows = JSON.parse(raw);
+    return epoch === relayIdentityEpoch && Array.isArray(rows) ? rows : [];
+  },
+
   async listSessionRefs(query = '', execKey?: string): Promise<any[]> {
     await privacyReady;
     const conn = connByKey(execKey || getHomeExecKey()), epoch = relayIdentityEpoch;
@@ -3580,7 +3626,7 @@ export const api = {
     workingDir: string,
     backendId: string,
     sessionType: 'normal' | 'loop' | 'aimein' = 'normal',
-    runtime: { model?: string; reasoningEffort?: string } = {},
+    runtime: ModelRuntime = {},
     execKey?: string,
     codexRemote: { mode?: 'node'; threadId?: string; title?: string } = {},
     initialPolicy?: unknown,
@@ -4252,8 +4298,8 @@ export const api = {
 
   async updateSessionRuntime(
     sessionId: string,
-    runtime: { model?: string; reasoningEffort?: string },
-  ): Promise<{ status: string; runtime?: { model?: string; reasoningEffort?: string }; agentSessionId?: string; message?: string }> {
+    runtime: SessionRuntimeUpdate,
+  ): Promise<{ status: string; runtime?: SessionRuntimeUpdate; agentSessionId?: string; message?: string }> {
     const result = await call('updateSessionRuntime', sessionId, JSON.stringify(runtime || {}));
     if (result === null || result === undefined) return { status: 'error', message: '无法连接到后端' };
     try { return JSON.parse(result); } catch { return { status: 'error', message: '响应格式错误' }; }
@@ -5106,6 +5152,14 @@ export const api = {
     return () => { interactionCallbacks.delete(callback); };
   },
   projectTransferIdentity(): string { return `${relayIdentityEpoch}:${getCurrentUserProfile().userId}`; },
+  sessionBrowser(session: string, executor: string, view: string, action: string, args: Record<string, unknown> = {}) {
+    return collaborationCall<BrowserView>(
+      executor, 'sessionBrowser', [session, view, action, JSON.stringify(args)], 20000);
+  },
+  onSessionBrowserPointer(callback: (data: BrowserPointerEvent, executor: string) => void) {
+    browserPointerCallbacks.add(callback);
+    return () => { browserPointerCallbacks.delete(callback); };
+  },
   projectTransferExecutors(): ExecutorInfo[] { return getAssignableExecutors(); },
   async projectTransferCapabilities(executor: string, session = ''): Promise<import('./types/projectTransfers').ProjectTransferCapability> {
     const result = await collaborationCall<import('./types/projectTransfers').ProjectTransferCapability>(executor, 'projectTransferCapabilities', [session]);
@@ -5176,6 +5230,9 @@ export const api = {
   },
   async notificationMarkRead(executor: string, items: Array<{ id: string; revision: number }>): Promise<void> {
     await collaborationCall(executor, 'notificationMarkRead', [JSON.stringify(items)]);
+  },
+  async notificationMarkAllRead(executor: string, readThrough: string, visibleSessions: string[]): Promise<void> {
+    await collaborationCall(executor, 'notificationMarkAllRead', [readThrough, visibleSessions]);
   },
   onNotificationUpdated(callback: (executor: string) => void): () => void {
     notificationCallbacks.add(callback); return () => { notificationCallbacks.delete(callback); };
@@ -6044,6 +6101,7 @@ function mockDispatch(method: string, params: any[]): any {
         messages: [], backendId: params[1], autoContinue: true,
         modelOverride: runtime.model,
         reasoningEffort: runtime.reasoningEffort,
+        serviceTier: runtime.serviceTier,
         sessionType: params[2] || 'normal',
       });
     }

@@ -177,5 +177,5 @@ export const GitCommitSettings: React.FC<Props> = ({ initialExecKey, initialWork
 function sourceLabel(source: string): string { return source === 'project' ? '项目覆盖' : source === 'default' ? '用户默认' : '内置规则'; }
 const hint: React.CSSProperties = { margin: 0, lineHeight: 1.6, color: 'var(--theme-text-muted)', overflowWrap: 'anywhere' };
 const label: React.CSSProperties = { display: 'grid', gap: 6, minWidth: 0 };
-const field: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 5, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', font: 'inherit' };
-const button: React.CSSProperties = { padding: '7px 10px', border: '1px solid var(--theme-border)', borderRadius: 5, background: 'var(--theme-accent-bg)', color: 'var(--theme-text)', font: 'inherit', cursor: 'pointer' };
+const field: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', font: 'inherit' };
+const button: React.CSSProperties = { padding: '7px 10px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-text)', font: 'inherit', cursor: 'pointer' };

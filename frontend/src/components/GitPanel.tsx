@@ -334,7 +334,7 @@ const overlayStyle: React.CSSProperties = {
 
 const panelStyle: React.CSSProperties = {
   width: '85vw', maxWidth: 1200, height: '85vh',
-  background: '#161b22', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)',
+  background: '#161b22', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(255,255,255,0.1)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
 };
@@ -347,17 +347,17 @@ const headerStyle: React.CSSProperties = {
 
 const tagStyle: React.CSSProperties = {
   fontSize: 10, color: '#8b949e', background: 'rgba(255,255,255,0.06)',
-  padding: '2px 6px', borderRadius: 4,
+  padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
 };
 
 const filterInputStyle: React.CSSProperties = {
-  padding: '4px 8px', fontSize: 11, borderRadius: 4,
+  padding: '4px 8px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.3)',
   color: '#c9d1d9', width: 120,
 };
 
 const dateInputStyle: React.CSSProperties = {
-  padding: '3px 6px', fontSize: 11, borderRadius: 4,
+  padding: '3px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.3)',
   color: '#c9d1d9', width: 120,
   colorScheme: 'dark',
@@ -381,7 +381,7 @@ const logItemStyle: React.CSSProperties = {
 const hashStyle: React.CSSProperties = {
   fontFamily: 'monospace', fontSize: 11, color: '#58a6ff',
   background: 'rgba(88,166,255,0.1)', padding: '1px 6px',
-  borderRadius: 4, cursor: 'pointer', userSelect: 'all',
+  borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', userSelect: 'all',
 };
 
 const authorStyle: React.CSSProperties = {
@@ -410,7 +410,7 @@ const detailHeaderStyle: React.CSSProperties = {
 };
 
 const backBtnStyle: React.CSSProperties = {
-  padding: '2px 10px', fontSize: 11, borderRadius: 4,
+  padding: '2px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.06)',
   color: '#58a6ff', cursor: 'pointer', whiteSpace: 'nowrap',
 };
@@ -428,7 +428,7 @@ const fileHeaderStyle: React.CSSProperties = {
 const fileRowStyle: React.CSSProperties = {
   display: 'flex', padding: '6px 0', fontSize: 11,
   borderBottom: '1px solid rgba(255,255,255,0.03)',
-  cursor: 'pointer', borderRadius: 4,
+  cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)',
   transition: 'background 0.1s',
 };
 
@@ -442,13 +442,13 @@ const footerStyle: React.CSSProperties = {
 };
 
 const footerBtnStyle: React.CSSProperties = {
-  padding: '4px 12px', fontSize: 11, borderRadius: 4,
+  padding: '4px 12px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
 
 const loadMoreBtnStyle: React.CSSProperties = {
-  padding: '6px 16px', fontSize: 12, borderRadius: 4,
+  padding: '6px 16px', fontSize: 12, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
@@ -459,7 +459,7 @@ const emptyStyle: React.CSSProperties = {
 
 const toastStyle: React.CSSProperties = {
   position: 'absolute', bottom: 40, left: '50%', transform: 'translateX(-50%)',
-  padding: '6px 14px', fontSize: 12, borderRadius: 6,
+  padding: '6px 14px', fontSize: 12, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(63,185,80,0.9)', color: '#fff',
   boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
 };

@@ -111,7 +111,7 @@ const overlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   background: 'var(--theme-bg-secondary, #1f202e)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
-  borderRadius: 12,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: 16,
   width: '90%',
   maxWidth: 900,
@@ -130,7 +130,7 @@ const bodyStyle: React.CSSProperties = {
   overflow: 'auto',
   background: 'var(--theme-code-bg, #16161e)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.08))',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   padding: '8px 12px',
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   fontSize: 12,
@@ -150,7 +150,7 @@ const btnStyle: React.CSSProperties = {
   fontSize: 12,
   cursor: 'pointer',
   padding: '4px 12px',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontWeight: 500,
 };
 

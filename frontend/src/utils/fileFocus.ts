@@ -1,3 +1,5 @@
+import type { PreviewIdentity } from './previewLifecycle';
+
 export interface ResolvedFileLink {
   /** 工作目录内统一使用正斜杠的相对路径。 */
   relativePath: string;
@@ -14,6 +16,24 @@ export interface FileFocusRequest {
   relativePath: string;
   line?: number;
   column?: number;
+  executor?: string;
+  identity?: PreviewIdentity;
+  citation?: FileCitationLocation;
+}
+
+export interface FileCitationLocation {
+  sheet?: string;
+  range?: string;
+}
+
+export function parseWorkbookRange(value: string) {
+  const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?$/i.exec(value);
+  if (!match) return null;
+  const column = (letters: string) => [...letters.toUpperCase()].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  const startRow = Number(match[2]), endRow = Number(match[4] || match[2]);
+  const startColumn = column(match[1]), endColumn = column(match[3] || match[1]);
+  if (endRow < startRow || endColumn < startColumn || endRow > 1_048_576 || endColumn >= 16_384) return null;
+  return { startRow, endRow, startColumn, endColumn };
 }
 
 interface ParsedFileHref {
@@ -43,7 +63,11 @@ function isAbsolute(value: string): boolean {
  * Session 可能是 Linux，而当前客户端可能是 Windows（反之亦然）。
  */
 export function normalizeFilePath(value: string): string {
-  let path = safeDecode(String(value || '').trim()).replace(/\\/g, '/');
+  return normalizeLiteralPath(safeDecode(String(value || '').trim()));
+}
+
+function normalizeLiteralPath(value: string): string {
+  let path = value.replace(/\\/g, '/');
   const unc = path.startsWith('//');
   const drive = path.match(/^([a-z]:)(?:\/|$)/i)?.[1] || '';
   const rooted = !drive && !unc && path.startsWith('/');
@@ -70,8 +94,24 @@ export function normalizeFilePath(value: string): string {
   return body;
 }
 
-export function normalizeRelativeFilePath(value: string): string | null {
-  const normalized = normalizeFilePath(value);
+// 原生引用中的 path 是执行端的文件名，不是 URL。百分号、# 和冒号不表示转义或行号。
+export function citationRelativePath(path: string, workingDir: string): string | null {
+  const root = normalizeLiteralPath(workingDir);
+  if (!isAbsolute(root) || !path || /[\u0000-\u001f]/.test(path)
+    || (!isWindowsAbsolute(path) && /^[a-z][a-z0-9+.-]*:/i.test(path))
+    || path.split(/[\\/]/).includes('..')) return null;
+  const linked = normalizeLiteralPath(path);
+  if (!linked) return null;
+  if (!isAbsolute(linked)) return linked;
+  if (linked.startsWith('//') !== root.startsWith('//')) return null;
+  const prefix = root.endsWith('/') ? root : root + '/';
+  const windows = isWindowsAbsolute(root) || isUncAbsolute(root);
+  const compare = (value: string) => windows ? value.toLowerCase() : value;
+  return compare(linked.slice(0, prefix.length)) === compare(prefix) ? linked.slice(prefix.length) || null : null;
+}
+
+export function normalizeRelativeFilePath(value: string, literal = false): string | null {
+  const normalized = literal ? normalizeLiteralPath(value) : normalizeFilePath(value);
   if (!normalized || isAbsolute(normalized)) return null;
   if (normalized === '..' || normalized.startsWith('../')) return null;
   return normalized;

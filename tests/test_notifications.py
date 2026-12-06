@@ -60,6 +60,37 @@ class NotificationTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.store.mark_read(self.scope, [], [{'id': 'kit:1', 'revision': 1}])
 
+    def test_bulk_read_spans_all_pages_and_preserves_later_and_hidden_notifications(self):
+        for n in range(35):
+            self.kit(str(n), 'succeeded')
+        self.kit('running')
+        self.kit('approval', 'waiting_approval', stepId='one')
+        self.kit('private', sessionId='private')
+        self.source.write(self.scope, 'merge', 'op', {'sourceSessionId': 's', 'status': 'candidate',
+                          'integration': {'sessionId': 'hidden-integration'}}, 0)
+        page = self.store.list(self.scope, ['s'], 'action')
+        self.assertEqual((len(page['items']), page['unread']), (1, 37))
+        self.kit('approval', 'waiting_approval', revision=2, stepId='two')
+        self.kit('new')
+        for _ in range(2):
+            self.store.mark_all_read(self.scope, ['s'], page['readThrough'])
+        latest = self.store.list(self.scope, ['s'], 'running')
+        self.assertEqual(latest['unread'], 2)
+        self.assertEqual({row['sourceId'] for row in latest['items'] if row['unread']}, {'new'})
+        self.assertEqual(latest['counts'], {'action': 1, 'running': 2, 'result': 35})
+        self.assertEqual(self.store.list(self.scope, ['s', 'private', 'hidden-integration'])['unread'], 4)
+
+    def test_bulk_read_includes_grouped_children_beyond_detail_limit(self):
+        self.source.write(self.scope, 'merge', 'op', {'sourceSessionId': 's', 'status': 'conflict',
+                          'integration': {'sessionId': 'integration'}}, 0)
+        self.source.write(self.scope, 'workspace', 'w', {'sessionId': 'integration', 'mergeOperationId': 'op'}, 0)
+        for n in range(32):
+            self.source.write(self.scope, 'interaction', str(n), {'sessionId': 'integration', 'status': 'pending'}, 0)
+        page = self.page()
+        self.assertEqual(len(page['items'][0]['relatedNotifications']), 30)
+        self.store.mark_all_read(self.scope, ['s', 'integration'], page['readThrough'])
+        self.assertEqual((self.page()['unread'], self.page()['items'][0]['relatedCount']), (0, 32))
+
     def test_atomic_source_projection_and_merge_ready_is_not_applied(self):
         merge = {'sourceSessionId': 's', 'source': {'sessionId': 's'}, 'target': {'sessionId': 'other'},
                  'integration': {'sessionId': 'integration'}, 'status': 'candidate', 'repair': {'status': 'ready'}, 'createdAt': 1}

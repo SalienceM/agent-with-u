@@ -49,11 +49,11 @@ window.addEventListener('error', (ev) => {
       </p>
       <details style="max-width:600px;width:100%;margin-top:8px">
         <summary style="cursor:pointer;font-size:13px;color:#818cf8">错误详情</summary>
-        <pre style="background:rgba(0,0,0,0.3);border-radius:8px;padding:12px;font-size:12px;
+        <pre style="background:rgba(0,0,0,0.3);border-radius:var(--ui-radius-sm, 2px);padding:12px;font-size:12px;
           color:#ccc;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all"
         >${String(err).replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre>
       </details>
-      <button onclick="location.reload()" style="padding:8px 20px;border-radius:6px;border:none;
+      <button onclick="location.reload()" style="padding:8px 20px;border-radius:var(--ui-radius-sm, 2px);border:none;
         cursor:pointer;background:#818cf8;color:#fff;font-size:13px;margin-top:8px">
         🔄 重新加载
       </button>
@@ -135,17 +135,17 @@ style.textContent = `
   body { overflow: hidden; }
   ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: var(--ui-radius-sm, 2px); }
   ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
   @keyframes blink { 50% { opacity: 0; } }
   .code-block {
-    background: rgba(0,0,0,0.3); border-radius: 8px; padding: 12px 14px;
+    background: rgba(0,0,0,0.3); border-radius: var(--ui-radius-sm, 2px); padding: 12px 14px;
     margin: 8px 0; overflow-x: auto;
     font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
     font-size: 13px; line-height: 1.5; color: #d4d4d4;
   }
   .inline-code {
-    background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px;
+    background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: var(--ui-radius-sm, 2px);
     font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 0.9em;
   }
   a { color: #818cf8; text-decoration: none; }

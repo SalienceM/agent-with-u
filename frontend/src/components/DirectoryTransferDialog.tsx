@@ -54,7 +54,7 @@ export const DirectoryTransferDialog: React.FC<{ input: DirectoryTransferInput; 
         {prepared && <>
           <p role="status">新增 {entries.filter(e => e.action === 'add').length} · 覆盖 {entries.filter(e => e.action === 'update').length} · 跳过 {entries.filter(e => e.action === 'skip').length} · 删除 {deletions.length}</p>
           <p>实际传输：{bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`}</p>
-          {deletions.length > 0 && <div style={{ border: '1px solid var(--theme-border)', borderRadius: 8, padding: 10 }}>
+          {deletions.length > 0 && <div style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 10 }}>
             <strong style={{ color: '#d74b4b' }}>将删除执行端的 {deletions.length} 个文件</strong>
             <ul aria-label="待删除文件" tabIndex={0} style={{ margin: '8px 0 0', paddingLeft: 18, maxHeight: 150, overflowY: 'auto' }}>{deletions.map(e => <li key={e.path}>{e.path}</li>)}</ul>
           </div>}

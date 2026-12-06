@@ -196,7 +196,7 @@ const ImageViewer: React.FC<Props> = ({ src, onClose }) => {
       </div>
       <div role="toolbar" aria-label="图片缩放工具" style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)',
         display: 'flex', alignItems: 'center', gap: 4, padding: 6, maxWidth: 'calc(100% - 16px)', boxSizing: 'border-box',
-        border: '1px solid rgba(255,255,255,.2)', borderRadius: 10, background: '#18202b' }}>
+        border: '1px solid rgba(255,255,255,.2)', borderRadius: 'var(--ui-radius-lg, 3px)', background: '#18202b' }}>
         <button type="button" aria-label="缩小图片" title="缩小（−）" style={buttonStyle}
           disabled={!size.width || view.scale <= limits.min} onClick={() => zoom(viewRef.current.scale / 1.2)}>−</button>
         <output aria-label="图片缩放比例" style={{ width: 56, textAlign: 'center', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
@@ -216,7 +216,7 @@ const ImageViewer: React.FC<Props> = ({ src, onClose }) => {
 };
 
 const buttonStyle: React.CSSProperties = {
-  minWidth: 32, height: 32, padding: '0 7px', flexShrink: 0, borderRadius: 5,
+  minWidth: 32, height: 32, padding: '0 7px', flexShrink: 0, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,.24)', background: '#263241', color: '#fff',
   font: 'inherit', fontSize: 13, cursor: 'pointer',
 };

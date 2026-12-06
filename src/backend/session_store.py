@@ -14,8 +14,10 @@ from __future__ import annotations
 import json
 import copy
 import os
+import sys
 import time
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Optional
 
@@ -24,6 +26,7 @@ from ..types import (
     normalize_session_view_mode,
 )
 from . import paths
+from .codex_reasoning import normalize_service_tier
 
 
 class SessionStore:
@@ -40,39 +43,47 @@ class SessionStore:
         self._load_index()
 
         # ★ Worker thread for async file I/O
-        self._io_queue: list = []
-        self._io_thread: Optional[threading.Thread] = None
-        self._io_running = False
-        self._start_io_thread()
-
-    def _start_io_thread(self):
-        """Start background thread for file I/O operations."""
-        def io_loop():
-            self._io_running = True
-            while self._io_running:
-                work_items = []
-                with self._lock:
-                    if self._io_queue:
-                        work_items = self._io_queue[:]
-                        self._io_queue.clear()
-
-                # Execute outside lock
-                for func, args in work_items:
-                    try:
-                        func(*args)
-                    except Exception as e:
-                        print(f"IO thread error: {e}")
-
-                # Small sleep to avoid busy-waiting
-                time.sleep(0.01)
-
-        self._io_thread = threading.Thread(target=io_loop, daemon=True)
+        self._io_queue: list[tuple[Callable, tuple]] = []
+        self._io_ready = threading.Condition()
+        self._io_closed = False
+        self._io_thread = threading.Thread(target=self._io_loop, daemon=True)
         self._io_thread.start()
 
-    def _queue_io_operation(self, func, *args):
-        """Queue an I/O operation for background execution."""
-        with self._lock:
+    def _io_loop(self) -> None:
+        while True:
+            with self._io_ready:
+                self._io_ready.wait_for(lambda: self._io_queue or self._io_closed)
+                if not self._io_queue:
+                    return
+                work_items, self._io_queue = self._io_queue, []
+            for func, args in work_items:
+                try:
+                    func(*args)
+                except Exception as exc:
+                    print(f"IO thread error: {exc}", file=sys.stderr)
+
+    def _queue_io_operation(self, func: Callable, *args: object, publish: Optional[Session] = None) -> None:
+        with self._io_ready:
+            if self._io_closed:
+                raise RuntimeError("会话存储写入队列已关闭")
+            if publish is not None:
+                self.update_meta(publish)
             self._io_queue.append((func, args))
+            self._io_ready.notify()
+
+    def close(self) -> None:
+        """停止接收异步写入，排空已接收的工作并保存最后一份索引。"""
+        with self._io_ready:
+            self._io_closed = True
+            self._io_ready.notify()
+        self._io_thread.join()
+        with self._lock:
+            timer = self._index_save_timer
+        if timer:
+            timer.cancel()
+            timer.join()
+        if self._index_dirty:
+            self._save_index_sync()
 
     def _load_index(self):
         if self._index_path.exists():
@@ -111,6 +122,17 @@ class SessionStore:
 
     def _session_path(self, sid: str) -> Path:
         return self._dir / f"{sid}.json"
+
+    def backend_switch_state(self, sid: str) -> dict:
+        path = self._session_path(sid).with_suffix('.backend-switch')
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return {}
+
+    def commit_backend_switch(self, sid: str, state: dict) -> None:
+        self._atomic_write_text(self._session_path(sid).with_suffix('.backend-switch'),
+                                json.dumps(state, ensure_ascii=False))
 
     def list(self) -> list[dict]:
         with self._lock:
@@ -231,6 +253,9 @@ class SessionStore:
         meta = session.meta_dict()
         with self._lock:
             current = self._index.get(session.id, {})
+            if (current.get('handoffSelectedAt') or 0) > (meta.get('handoffSelectedAt') or 0):
+                for key in ('handoffSelectedAt', 'handoffIncomingId', 'handoffIncomingTitle'):
+                    meta[key] = current.get(key)
             # 收藏只有专用提交入口能推进版本；旧正文对象与后台保存不能回滚它。
             if current.get("favoriteRevision", 0) > 0:
                 for key in ("pinned", "favoriteRevision", "_favoriteReceipt"):
@@ -493,6 +518,7 @@ class SessionStore:
                 owner_id=str(data.get("ownerId") or "local"),
                 model_override=data.get("modelOverride"),
                 reasoning_effort=data.get("reasoningEffort"),
+                service_tier=normalize_service_tier(data.get("serviceTier")) or None,
                 agent_session_id=data.get("agentSessionId"),
                 harness_loop_agent_session_id=data.get("harnessLoopAgentSessionId"),
                 codex_connection_mode=data.get("codexConnectionMode"),
@@ -550,6 +576,7 @@ class SessionStore:
                 followup_suggestions_config=dict(data.get("followupSuggestionsConfig") or {}) if isinstance(data.get("followupSuggestionsConfig"), dict) else {},
             )
             known_fields = session.to_dict().keys()
+            session.backend_resume = self.backend_switch_state(sid).get('packet', {})
             session.persisted_extra = {key: value for key, value in data.items()
                                       if key not in known_fields}
             return session
@@ -567,12 +594,10 @@ class SessionStore:
         session.updated_at = time.time()
         # 正文可以异步落盘，但列表摘要必须立即可见。否则紧随事件而来的
         # listSessions 会读到旧索引，把前端的乐观更新覆盖回去。
-        self.update_meta(session)
-
         if async_:
-            # Queue I/O operation for background execution
-            self._queue_io_operation(self._save_sync_impl, session)
+            self._queue_io_operation(self._save_sync_impl, session, publish=session)
         else:
+            self.update_meta(session)
             self._save_sync_impl(session)
 
     async def save_confirmed(self, session: Session) -> None:
@@ -618,6 +643,7 @@ class SessionStore:
     def delete(self, sid: str) -> bool:
         path = self._session_path(sid)
         try:
+            self._session_path(sid).with_suffix('.backend-switch').unlink(missing_ok=True)
             if path.exists():
                 path.unlink()
             with self._lock:
@@ -649,6 +675,9 @@ class SessionStore:
                 for session_file in self._dir.glob("*.json"):
                     if session_file.name != "index.json":
                         tar.add(session_file, arcname=f"sessions/{session_file.name}")
+                        switch = session_file.with_suffix('.backend-switch')
+                        if switch.is_file():
+                            tar.add(switch, arcname=f"sessions/{switch.name}")
                 # Add index file
                 if self._index_path.exists():
                     tar.add(self._index_path, arcname="sessions/index.json")
@@ -675,6 +704,11 @@ class SessionStore:
                             if session_file.name != "index.json":
                                 dest = self._dir / session_file.name
                                 dest.write_text(session_file.read_text(encoding="utf-8"), encoding="utf-8")
+                                switch = session_file.with_suffix('.backend-switch')
+                                if switch.is_file():
+                                    self._atomic_write_text(dest.with_suffix('.backend-switch'), switch.read_text(encoding='utf-8'))
+                                else:
+                                    dest.with_suffix('.backend-switch').unlink(missing_ok=True)
 
                         # Copy and merge index
                         index_src = sessions_dir / "index.json"

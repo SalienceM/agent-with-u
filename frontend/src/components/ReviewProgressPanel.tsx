@@ -15,7 +15,7 @@ export const ReviewProgressPanel: React.FC<{ progress?: ReviewProgress; status?:
   if (!progress && !active) return null;
   const elapsed = progress ? Math.max(0, Math.floor(((active ? now / 1000 : progress.updatedAt) - progress.startedAt))) : 0;
   const last = progress?.lastOutputAt ? Math.max(0, Math.floor(now / 1000 - progress.lastOutputAt)) : null;
-  return <section aria-label="评议运行与实时输出" style={{ border: '1px solid var(--theme-border)', borderRadius: 8, padding: 12, margin: '12px 0', minWidth: 0 }}>
+  return <section aria-label="评议运行与实时输出" style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12, margin: '12px 0', minWidth: 0 }}>
     <div role="status" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
       <strong>{!connected && active ? '连接中断 · 保留最后输出' : status === 'unknown' ? '运行状态待核对'
         : progress?.message || (status === 'queued' ? '等待执行名额' : '等待模型输出')}</strong>
@@ -35,4 +35,4 @@ export const ReviewProgressPanel: React.FC<{ progress?: ReviewProgress; status?:
   </section>;
 };
 const textStyle: React.CSSProperties = { maxHeight: 300, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: 10,
-  background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 6, fontSize: 12, lineHeight: 1.65 };
+  background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12, lineHeight: 1.65 };

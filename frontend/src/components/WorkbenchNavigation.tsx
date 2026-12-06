@@ -24,7 +24,7 @@ export const ActivityBar: React.FC<{
         color: !collapsed && view === item.id ? 'var(--theme-accent)' : 'var(--theme-text-muted)',
       }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">{item.path}</svg>
       {item.id === 'sessions' && pendingCount > 0 && <span style={{ position: 'absolute', right: 2, bottom: 4,
-        padding: '0 4px', borderRadius: 8, background: 'var(--theme-accent)', color: '#fff', fontSize: 10 }}>
+        padding: '0 4px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent)', color: '#fff', fontSize: 10 }}>
         {pendingCount > 9 ? '9+' : pendingCount}</span>}
     </button>)}
   </nav>
@@ -100,7 +100,7 @@ export const WorkbenchTabs: React.FC<{
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}{tab === 'library' && editing ? ' · 编辑中' : ''}</span>
       </button>
       {tab !== 'chat' && <button className="awu-wb-control" type="button" title={`关闭${label}`} aria-label={`关闭${label}`} onClick={() => onClose(tab)}
-        style={{ display: 'grid', placeItems: 'center', border: 0, borderRadius: 4, margin: '4px 3px', background: 'transparent', color: 'var(--theme-text-muted)', width: 22, flexShrink: 0, cursor: 'pointer' }}><WorkbenchIcon name="close" size={13} /></button>}
+        style={{ display: 'grid', placeItems: 'center', border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', margin: '4px 3px', background: 'transparent', color: 'var(--theme-text-muted)', width: 22, flexShrink: 0, cursor: 'pointer' }}><WorkbenchIcon name="close" size={13} /></button>}
     </div>; })}
   </div>;
 };

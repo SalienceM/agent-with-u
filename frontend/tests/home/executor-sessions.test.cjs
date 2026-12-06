@@ -1,9 +1,23 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  findCachedSession,
   mergeExecutorSessionBatches,
   selectExactExecutor,
 } = require('../../.home-test-dist/utils/executorSessions.js');
+
+for (const size of [250, 2000]) test(`matches ${size} cached sessions in one pass per revision`, () => {
+  let visited = 0;
+  const rows = Array.from({ length: size }, (_, n) => ({ get id() { visited++; return String(n); } }));
+  rows.push({ id: '0', title: 'duplicate' });
+  for (let n = 0; n < size; n++) assert.equal(findCachedSession(rows, String(n)), rows[n]);
+  assert.equal(visited, size);
+  const updated = { id: '0', privacyRevision: 5, isPrivate: true, pinned: true, trashRevision: 3 };
+  const revision = [updated, ...rows.slice(1)];
+  assert.equal(findCachedSession(revision, '0'), updated);
+  assert.equal(findCachedSession(rows, '0'), rows[0]);
+  assert.equal(findCachedSession(undefined, '0'), undefined);
+});
 
 test('an explicit remote executor never falls back to home', () => {
   const home = { key: 'local' };

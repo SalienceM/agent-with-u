@@ -76,7 +76,7 @@ export const ConstraintsEditor: React.FC<ConstraintsEditorProps> = ({
         </div>
 
         {/* 说明文字 */}
-        <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-accent-bg, #7aa2f726)', borderRadius: 8 }}>
+        <div style={{ marginBottom: 16, padding: 12, background: 'var(--theme-accent-bg, #7aa2f726)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
           <p style={{ margin: 0, fontSize: 12, color: 'var(--theme-text-muted)', lineHeight: 1.5 }}>
             <strong style={{ color: 'var(--theme-accent, #7aa2f7)' }}>约束/提示词</strong> 是应用于当前会话的限定性规则或特殊提示。
             <br />
@@ -137,7 +137,7 @@ export const ConstraintsEditor: React.FC<ConstraintsEditorProps> = ({
             style={{
               marginTop: 12,
               padding: '8px 12px',
-              borderRadius: 6,
+              borderRadius: 'var(--ui-radius-sm, 2px)',
               background: 'rgba(34,197,94,0.12)',
               color: 'rgba(34,197,94,0.9)',
               fontSize: 12,
@@ -152,7 +152,7 @@ export const ConstraintsEditor: React.FC<ConstraintsEditorProps> = ({
             style={{
               marginTop: 12,
               padding: '8px 12px',
-              borderRadius: 6,
+              borderRadius: 'var(--ui-radius-sm, 2px)',
               background: 'rgba(239,68,68,0.12)',
               color: 'rgba(239,68,68,0.9)',
               fontSize: 12,
@@ -181,7 +181,7 @@ const overlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   background: 'var(--theme-bg-tertiary)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 12,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: 24,
   width: '90%',
   maxWidth: 520,
@@ -200,7 +200,7 @@ const closeBtnStyle: React.CSSProperties = {
 
 const saveBtnStyle: React.CSSProperties = {
   padding: '10px 16px',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-accent)',
   border: 'none',
   color: '#fff',
@@ -212,7 +212,7 @@ const saveBtnStyle: React.CSSProperties = {
 
 const cancelBtnStyle: React.CSSProperties = {
   padding: '10px 16px',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg)',
   border: '1px solid var(--theme-border)',
   color: 'var(--theme-text)',
@@ -226,7 +226,7 @@ const textareaStyle: React.CSSProperties = {
   padding: '10px 12px',
   background: 'var(--theme-input-bg)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text)',
   fontSize: 13,
   outline: 'none',

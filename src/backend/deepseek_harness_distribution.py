@@ -15,6 +15,23 @@ from .deepseek_harness_image_contract import image_resource_contract
 
 IMAGE_CONTRACT_FILE = "image-contract.json"
 BRIDGE_RESOURCE_NAMES = ("lib/index.mjs", "package.json", "UPSTREAM-LICENSE", "THIRD_PARTY_NOTICES.md")
+CURRENT_BRIDGE_FILES = ("current.mjs", "bridge.mjs", "jsonl-io.mjs", "steering.mjs", "model-call.mjs",
+    "image-admission.mjs", "image-catalog.mjs", "image-digest.mjs", "image-egress.mjs", "image-identity.mjs", "image-limits.mjs")
+
+
+def current_bridge_path() -> Path:
+    from .deepseek_harness_cli import load_external_contract
+    from .deepseek_harness_state import reject_links
+    folder = distribution_base() / ("deepseek-harness/current" if getattr(sys, "frozen", False) else "tools/deepseek-harness")
+    hashes = load_external_contract(current=True).get("bridge", {})
+    if set(hashes) != set(CURRENT_BRIDGE_FILES):
+        raise RuntimeError("Harness 新版桥资源清单不完整")
+    for name in CURRENT_BRIDGE_FILES:
+        path = folder / name
+        reject_links(path)
+        if path.stat().st_size > 256 * 1024 or hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != hashes[name]:
+            raise RuntimeError("Harness 新版桥资源校验失败")
+    return folder / "current.mjs"
 
 
 def require_image_contract(value: Any) -> None:

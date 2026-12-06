@@ -55,7 +55,7 @@ export const SkillRuntimeDialog: React.FC<{ names: string[]; initialExecKey?: st
   };
 
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 18000, background: '#0008', display: 'grid', placeItems: 'center', padding: 12 }}>
-    <section role="dialog" aria-modal="true" aria-label="Skill 运行准备" style={{ width: 'min(760px, 100%)', maxHeight: '92dvh', overflow: 'auto', padding: 18, boxSizing: 'border-box', borderRadius: 12, background: 'var(--theme-panel-solid, var(--theme-bg, #161b22))', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' }}>
+    <section role="dialog" aria-modal="true" aria-label="Skill 运行准备" style={{ width: 'min(760px, 100%)', maxHeight: '92dvh', overflow: 'auto', padding: 18, boxSizing: 'border-box', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-panel-solid, var(--theme-bg, #161b22))', color: 'var(--theme-text)', border: '1px solid var(--theme-border)' }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 10 }}><strong style={{ flex: 1 }}>🧰 Skill 运行准备</strong><button style={button} onClick={onClose} aria-label="关闭运行准备">✕</button></header>
       <p style={muted}>完整资源导入与运行就绪是两步。依赖安装发生在所选执行节点，关闭窗口不会停止已启动的任务。</p>
       {initialExecKey && <p style={muted} data-testid="skill-import-node">
@@ -99,6 +99,6 @@ export const SkillRuntimeDialog: React.FC<{ names: string[]; initialExecKey?: st
     </section>
   </div></AppModalPortal>;
 };
-const button: React.CSSProperties = { padding: '7px 10px', minHeight: 36, border: '1px solid var(--theme-border)', borderRadius: 6, color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer', maxWidth: '100%' };
+const button: React.CSSProperties = { padding: '7px 10px', minHeight: 36, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer', maxWidth: '100%' };
 const muted: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.6 };
 const logStyle: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 220, overflow: 'auto', fontSize: 11, padding: 10, background: 'var(--theme-code-bg)' };

@@ -43,7 +43,7 @@ def handoff_packet(source: Session) -> dict[str, Any]:
     for message in selected:
         text = clean(message.content, 2400)
         truncated = truncated or len(text) < len(message.content or '')
-        rows.append({'id': message.id, 'role': message.role, 'text': text,
+        rows.append({'id': message.id, 'role': message.role, 'text': text, 'timestamp': message.timestamp,
                      'failed': bool(message.error)})
     evidence = []
     tool_count = sum(len(m.tool_calls or []) for m in visible)
@@ -51,10 +51,21 @@ def handoff_packet(source: Session) -> dict[str, Any]:
         for tool in (message.tool_calls or [])[-2:]:
             evidence.append({'name': tool.name, 'status': tool.status,
                              'input': clean(tool.input, 350), 'output': clean(tool.output, 700)})
-    previous = source.backend_handoff
-    prior = clean(render_handoff(previous), 6000) if previous else ''
+    previous = source.backend_resume or source.backend_handoff
+    # 多次往返时保留最初目标与最近一次交接的实质内容，避免反复嵌套已转义的 JSON。
+    prior = ''
+    if previous:
+        excerpts = [previous.get('userNote', ''), *(
+            row.get('text', '') for row in previous.get('messages', [])[-4:])]
+        prior = clean('\n'.join(value for value in excerpts if value) or previous.get('prior', ''), 6000)
+    original_goal = previous.get('originalGoal') or next(
+        (row.get('text') for row in previous.get('messages', []) if row.get('role') == 'user'), '')
+    files = list(dict.fromkeys(clean(tool.diff_path, 400) for m in selected for tool in (m.tool_calls or [])[-16:] if tool.diff_path))
     return {'version': 1, 'sourceSessionId': source.id, 'sourceTitle': source.title,
             'sourceBackendId': source.backend_id, 'workingDir': source.working_dir,
+            'originalGoal': clean(original_goal, 1800) if original_goal else next((row['text'][:1800] for row in rows if row['role'] == 'user'), ''),
+            'changedFiles': files[-16:],
+            'sourceConstraints': clean(source.constraints or '', 1600),
             'messages': rows, 'evidence': evidence[-6:], 'prior': prior,
             'messageCount': len(visible), 'includedMessages': len(rows),
             'truncated': truncated or clipped or cleaner.data['truncated'] or bool(previous) or tool_count > min(len(evidence), 6),
@@ -96,12 +107,79 @@ class BackendHandoffBridge:
     def _rpc_sessionBackendHandoffPreview(self, session_id: str) -> str:
         source = self._handoff_source(session_id)
         packet = handoff_packet(source)
-        return json.dumps({'status': 'ok', 'packet': packet,
+        return json.dumps({'status': 'ok', 'packet': packet, 'targets': self._handoff_targets(source),
                            'fingerprint': packet_fingerprint(source, packet)}, ensure_ascii=False)
 
     def _rpc_sessionBackendHandoffGet(self, session_id: str) -> str:
         source = self._handoff_source(session_id)
-        return json.dumps({'status': 'ok', 'packet': source.backend_handoff}, ensure_ascii=False)
+        return json.dumps({'status': 'ok', 'packet': source.backend_resume or source.backend_handoff}, ensure_ascii=False)
+
+    def _handoff_targets(self, source: Session) -> list[dict]:
+        origin = self._session_store.get_meta(source.id) or {}
+        rows = {row['id']: row for row in self._session_store.list()
+                if (row.get('ownerId') or 'local') == source.owner_id
+                and row.get('workingDir') == origin.get('workingDir')
+                and bool(row.get('isPrivate')) == bool(origin.get('isPrivate'))
+                and not (row.get('isArchived') or row.get('isTrashed') or row.get('codexConnectionMode') == 'ssh')
+                and row.get('sessionType', 'normal') == 'normal' and row.get('relationKind') != 'review'}
+        # 只沿创建交接时留下的真实关联查找；同目录、同名都不足以认作同一任务。
+        members = {source.id} if source.id in rows else set()
+        children: dict[str, list[str]] = {}
+        for sid, row in rows.items():
+            children.setdefault(row.get('handoffSourceId') or '', []).append(sid)
+        todo = list(members)
+        while todo:
+            sid = todo.pop()
+            for peer in [rows[sid].get('handoffSourceId'), *children.get(sid, [])]:
+                if peer in rows and peer not in members:
+                    members.add(peer)
+                    todo.append(peer)
+        return [{'id': sid, 'backendId': row['backendId'], 'title': row['title'],
+                 'checkpoint': json.dumps([row.get('updatedAt'), row.get('messageCount'), row.get('handoffSelectedAt')])}
+                for sid, row in rows.items() if sid in members and sid != source.id and row['backendId'] != source.backend_id]
+
+    def _rpc_sessionBackendHandoffSwitch(self, session_id: str, source_id: str, backend_id: str,
+                                         request_id: str, fingerprint: str, checkpoint: str, note: str = '') -> str:
+        # 目标 Session 接收资料并使用自己的窗口租约；来源只读。
+        dest = self._handoff_source(session_id)
+        source = self._handoff_source(source_id)
+        self._require_agent_execution_enabled()
+        self._window_guard(session_id)
+        key = target_id(source.owner_id, source_id, request_id)
+        state = self._session_store.backend_switch_state(session_id)
+        digest = hashlib.sha256(json.dumps([source_id, backend_id, fingerprint, checkpoint, note]).encode()).hexdigest()
+        receipts = state.get('receipts', {})
+        try:
+            if key in receipts:
+                if receipts[key] != digest:
+                    raise ValueError('同一切换请求不能更换资料')
+                return json.dumps({'status': 'succeeded', 'session': dest.meta_dict()}, ensure_ascii=False)
+            choice = next((row for row in self._handoff_targets(source) if row['id'] == session_id), None)
+            if not choice or choice['backendId'] != backend_id or choice['checkpoint'] != checkpoint:
+                raise ValueError('目标会话已变化，请刷新交接预览')
+            for sid in (source_id, session_id):
+                self._require_session_conversation(sid)
+                busy = self._session_destroy_busy_reason(sid)
+                if busy or self._has_native_session_activity(sid) or self._loop_control_reserved(sid):
+                    raise ValueError(busy or '请等待两边的执行结束后再切换')
+            if not any(c.id == backend_id and c.enabled and c.type != BackendType.DASHSCOPE_IMAGE for c in self._backend_configs):
+                raise ValueError('目标 Backend 不可用')
+            if not isinstance(note, str) or len(note) > 6000:
+                raise ValueError('交接补充最多 6000 字符')
+            packet = handoff_packet(source)
+            if packet_fingerprint(source, packet) != fingerprint:
+                raise ValueError('来源会话已变化，请刷新交接预览')
+            packet.update(userNote=note, switchedAt=time.time(), requestId=request_id,
+                          afterMessageId=dest.messages[-1].id if dest.messages else None)
+            self._session_store.commit_backend_switch(session_id, {'packet': packet, 'receipts': {**receipts, key: digest}})
+        except ValueError as exc:
+            return json.dumps({'status': 'error', 'message': str(exc)}, ensure_ascii=False)
+        dest.backend_resume = packet
+        self._active_sessions[session_id] = dest
+        self._session_store.update_meta(dest)
+        self._session_store._save_index_debounced()
+        self._emit_session_updated({'type': 'session_changed', 'sessionId': session_id, 'summary': dest.meta_dict()})
+        return json.dumps({'status': 'succeeded', 'session': dest.meta_dict()}, ensure_ascii=False)
 
     def _handoff_existing(self, source: Session, request_id: str) -> Session | None:
         candidate = self._session_store.load(target_id(source.owner_id, source.id, request_id))
@@ -111,8 +189,14 @@ class BackendHandoffBridge:
             raise ValueError('交接回执身份不匹配')
         return candidate
 
-    def _rpc_sessionBackendHandoffStatus(self, session_id: str, request_id: str) -> str:
+    def _rpc_sessionBackendHandoffStatus(self, session_id: str, request_id: str, target_session_id: str = '') -> str:
         source = self._handoff_source(session_id)
+        if target_session_id:
+            dest = self._handoff_source(target_session_id)
+            key = target_id(source.owner_id, session_id, request_id)
+            if key in self._session_store.backend_switch_state(target_session_id).get('receipts', {}):
+                return json.dumps({'status': 'succeeded', 'session': dest.meta_dict()}, ensure_ascii=False)
+            return json.dumps({'status': 'not_found'})
         candidate = self._handoff_existing(source, request_id)
         task = getattr(self, '_backend_handoff_tasks', {}).get(target_id(source.owner_id, session_id, request_id))
         if candidate and not (task and not task.done()):

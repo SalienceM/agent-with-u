@@ -4,7 +4,7 @@ import { WorkflowButton, workflowDialogStyle, workflowHeaderStyle } from './Work
 import { useSessionBranchStatus } from '../hooks/useSessionBranchStatus';
 import type { BranchSession } from './SessionBranchDialog';
 
-export const SessionBranchStatusDialog: React.FC<{ session: BranchSession; focusTarget?: HTMLElement; onClose: () => void }> = ({ session, focusTarget, onClose }) => {
+export const SessionBranchStatusDialog: React.FC<{ session: BranchSession; focusTarget?: HTMLElement; onClose: () => void; onManage: () => void }> = ({ session, focusTarget, onClose, onManage }) => {
   const check = useSessionBranchStatus(session.id, session.execKey || 'local');
   const panel = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(focusTarget || document.activeElement as HTMLElement | null);
@@ -29,6 +29,7 @@ export const SessionBranchStatusDialog: React.FC<{ session: BranchSession; focus
           <div style={{ color: 'var(--theme-text-muted)', fontSize: 12, overflowWrap: 'anywhere' }}>{session.title}</div>
         </div>
         <WorkflowButton icon="refresh" disabled={check.loading} onClick={check.refresh}>重新检查</WorkflowButton>
+        <WorkflowButton icon="branch" onClick={() => { returnFocus.current = null; onManage(); }}>分支与合并</WorkflowButton>
         <WorkflowButton autoFocus tone="quiet" icon="close" aria-label="关闭分支状态" onClick={onClose} />
       </header>
       <div style={{ padding: '8px 18px 16px', overflowY: 'auto', minHeight: 100 }} aria-busy={check.loading}>

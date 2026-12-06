@@ -484,7 +484,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({ onClose }) => 
                   </span>
                   {ex.isHome && (
                     <span style={{
-                      fontSize: 10, padding: '1px 6px', borderRadius: 8,
+                      fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
                       background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)',
                     }}>默认</span>
                   )}
@@ -496,7 +496,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({ onClose }) => 
                     <button
                       onClick={() => removeAssignableExecutor(ex)}
                       style={{
-                        fontSize: 11, padding: '2px 8px', borderRadius: 6,
+                        fontSize: 11, padding: '2px 8px', borderRadius: 'var(--ui-radius-sm, 2px)',
                         border: '1px solid var(--theme-border)', background: 'transparent',
                         color: 'var(--theme-text-muted)', cursor: 'pointer',
                       }}
@@ -512,7 +512,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({ onClose }) => 
         {execMsg && (
           <div style={{
             margin: '-2px 0 10px', fontSize: 11, lineHeight: 1.6,
-            padding: '8px 10px', borderRadius: 6,
+            padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
             background: execMsg.kind === 'ok' ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
             border: `1px solid ${execMsg.kind === 'ok' ? 'rgba(34,197,94,0.4)' : 'rgba(234,179,8,0.4)'}`,
             color: execMsg.kind === 'ok' ? 'var(--theme-success, #2da44e)' : '#b45309',
@@ -550,7 +550,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({ onClose }) => 
             )}
 
             <div style={{
-              marginBottom: 10, padding: '9px 10px', borderRadius: 8,
+              marginBottom: 10, padding: '9px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
               border: '1px solid var(--theme-border)',
               background: 'var(--theme-bg-tertiary)',
             }}>
@@ -721,7 +721,7 @@ export const ConnectionPanel: React.FC<ConnectionPanelProps> = ({ onClose }) => 
                           style={{
                             display: 'inline-flex', alignItems: 'center', gap: 4,
                             padding: '4px 8px',
-                            borderRadius: 14,
+                            borderRadius: 'var(--ui-radius-lg, 3px)',
                             border: `1px solid ${active ? 'var(--theme-accent)' : 'var(--theme-border)'}`,
                             background: active ? 'var(--theme-accent-bg)' : 'transparent',
                             color: active ? 'var(--theme-accent)' : 'var(--theme-text)',
@@ -869,7 +869,7 @@ const ConnectedClientsList: React.FC<{
           📊 正在连接{nodeLabel}的 UI
         </span>
         <span style={{
-          marginLeft: 6, padding: '1px 8px', borderRadius: 10,
+          marginLeft: 6, padding: '1px 8px', borderRadius: 'var(--ui-radius-lg, 3px)',
           fontSize: 11, fontWeight: 600,
           background: count > 0 ? 'var(--theme-accent-bg)' : 'var(--theme-bg-tertiary)',
           color: count > 0 ? 'var(--theme-accent)' : 'var(--theme-text-muted)',
@@ -896,7 +896,7 @@ const ClientRow: React.FC<{ c: ConnectedClient }> = ({ c }) => {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 8,
-      padding: '6px 8px', borderRadius: 6,
+      padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)',
       background: 'var(--theme-bg-tertiary)',
       fontSize: 11,
     }}>
@@ -941,7 +941,7 @@ const overlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   background: 'var(--theme-bg-secondary, #1f202e)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
-  borderRadius: 12,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: 'var(--ui-space-xl, 20px)',
   width: '90%',
   maxWidth: 460,
@@ -957,7 +957,7 @@ const introStyle: React.CSSProperties = {
 
 const cardStyle: React.CSSProperties = {
   border: '1px solid var(--theme-border)',
-  borderRadius: 10,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   padding: 'var(--ui-section-padding, 12px)',
   marginBottom: 'var(--ui-space-md, 12px)',
   background: 'var(--theme-bg, rgba(255,255,255,0.02))',
@@ -971,7 +971,7 @@ const cardTitleStyle: React.CSSProperties = {
 
 const cardBadgeStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  width: 20, height: 20, borderRadius: 4,
+  width: 20, height: 20, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)',
   fontSize: 11, fontWeight: 700,
 };
@@ -987,13 +987,13 @@ const hintStyle: React.CSSProperties = {
 
 const execRowStyle: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 8,
-  padding: '6px 8px', borderRadius: 6,
+  padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-tertiary)',
   fontSize: 12,
 };
 
 const connectedBoxStyle: React.CSSProperties = {
-  marginTop: 10, padding: 10, borderRadius: 8,
+  marginTop: 10, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary)',
   border: '1px solid var(--theme-border)',
 };
@@ -1004,7 +1004,7 @@ const labelStyle: React.CSSProperties = {
 };
 
 const inputStyle: React.CSSProperties = {
-  width: '100%', padding: '7px 10px', borderRadius: 6,
+  width: '100%', padding: '7px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   background: 'var(--theme-input-bg, #fff)',
   color: 'var(--theme-text, #1f2328)',
@@ -1012,23 +1012,23 @@ const inputStyle: React.CSSProperties = {
 };
 
 const modeBtnStyle: React.CSSProperties = {
-  flex: 1, padding: '8px 10px', borderRadius: 8,
+  flex: 1, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid', fontSize: 13, fontWeight: 500, cursor: 'pointer',
 };
 
 const deviceBtnStyle: React.CSSProperties = {
-  padding: '8px 12px', borderRadius: 8, border: '1px solid',
+  padding: '8px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid',
   color: 'var(--theme-text)', fontSize: 13, cursor: 'pointer', textAlign: 'left',
 };
 
 const refreshBtnStyle: React.CSSProperties = {
-  padding: '7px 12px', borderRadius: 8,
+  padding: '7px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-accent)', background: 'var(--theme-accent-bg)',
   color: 'var(--theme-accent)', fontSize: 12, fontWeight: 500, cursor: 'pointer',
 };
 
 const suggestBtnStyle: React.CSSProperties = {
-  padding: '6px 10px', borderRadius: 6,
+  padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px dashed var(--theme-accent)',
   background: 'transparent', color: 'var(--theme-accent)',
   fontSize: 11, cursor: 'pointer',
@@ -1036,13 +1036,13 @@ const suggestBtnStyle: React.CSSProperties = {
 };
 
 const saveBtnStyle: React.CSSProperties = {
-  flex: 1, padding: '9px 12px', borderRadius: 8, border: 'none',
+  flex: 1, padding: '9px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: 'none',
   background: 'var(--theme-accent, #0969da)', color: '#fff',
   fontSize: 13, fontWeight: 600, cursor: 'pointer',
 };
 
 const cancelBtnStyle: React.CSSProperties = {
-  padding: '9px 16px', borderRadius: 8,
+  padding: '9px 16px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)', background: 'transparent',
   color: 'var(--theme-text-muted)', fontSize: 13, cursor: 'pointer',
 };

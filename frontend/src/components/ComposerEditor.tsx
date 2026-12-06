@@ -16,7 +16,7 @@ const surface = 'var(--theme-panel-solid, #fff)';
 const border = '1px solid var(--theme-border, #dce1e8)';
 const muted = 'var(--theme-text-muted, #687487)';
 const modes: { id: EditorMode; label: string }[] = [{ id: 'edit', label: '编辑' }, { id: 'split', label: '对照' }, { id: 'preview', label: '预览' }];
-const paperStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', flex: '1 1 0', minWidth: 0, minHeight: 0, border, borderRadius: 10, overflow: 'hidden', background: surface, boxShadow: '0 2px 8px #00000008' };
+const paperStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', flex: '1 1 0', minWidth: 0, minHeight: 0, border, borderRadius: 'var(--ui-radius-lg, 3px)', overflow: 'hidden', background: surface, boxShadow: '0 2px 8px #00000008' };
 const paperHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 18px', borderBottom: border, fontSize: 12, flexShrink: 0 };
 
 export const ComposerTransformUndo: React.FC<{ scope: string; onChange: () => void }> = ({ scope, onChange }) => {
@@ -67,7 +67,7 @@ export const ComposerEditor: React.FC<Props> = ({ scope, onChange, onClose, onSe
           '.cm-placeholder': { color: muted },
           '.cm-panels': { background: surface, color: 'var(--theme-text, #273244)', borderColor: 'var(--theme-border, #dce1e8)' },
           '.cm-search': { padding: '8px', fontFamily: 'inherit', fontSize: '12px' },
-          '.cm-textfield, .cm-button': { background: surface, color: 'inherit', border, borderRadius: '5px' },
+          '.cm-textfield, .cm-button': { background: surface, color: 'inherit', border, borderRadius: 'var(--ui-radius-sm, 2px)' },
           '.cm-searchMatch': { background: '#e6b33c50' }, '.cm-searchMatch-selected': { background: '#e6b33c90' },
         }),
         EditorView.updateListener.of(update => {
@@ -127,15 +127,15 @@ export const ComposerEditor: React.FC<Props> = ({ scope, onChange, onClose, onSe
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }
-    }} style={{ ...workflowDialogStyle, boxSizing: 'border-box', width: 'min(100%, 1200px)', height: narrow ? '100%' : 'min(90dvh, 900px)', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: surface, color: 'var(--theme-text, #273244)', borderRadius: narrow ? 0 : 16, overflow: 'hidden', isolation: 'isolate' }}>
+    }} style={{ ...workflowDialogStyle, boxSizing: 'border-box', width: 'min(100%, 1200px)', height: narrow ? '100%' : 'min(90dvh, 900px)', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: surface, color: 'var(--theme-text, #273244)', borderRadius: narrow ? 0 : 'var(--ui-radius-lg, 3px)', overflow: 'hidden', isolation: 'isolate' }}>
       <header style={{ ...workflowHeaderStyle, padding: narrow ? '12px 14px' : '16px 22px', flexWrap: 'nowrap' }}>
-        {!narrow && <span style={{ display: 'grid', placeItems: 'center', width: 38, height: 38, borderRadius: 10, background: 'var(--theme-accent-bg, #4b82f014)', color: 'var(--theme-accent, #4b82f0)' }}><WorkflowIcon name="block" size={20} /></span>}
+        {!narrow && <span style={{ display: 'grid', placeItems: 'center', width: 38, height: 38, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-accent-bg, #4b82f014)', color: 'var(--theme-accent, #4b82f0)' }}><WorkflowIcon name="block" size={20} /></span>}
         <div style={{ flex: 1, minWidth: 0 }}><strong style={{ fontSize: 16 }}>编辑消息</strong><div style={{ fontSize: 11, color: muted }}>修改实时保留在草稿中</div></div>
         <WorkflowButton onClick={onClose}>返回输入框</WorkflowButton>
       </header>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: narrow ? '8px 12px' : '10px 22px', borderBottom: border, flexShrink: 0, flexWrap: 'wrap' }}>
-        <div role="group" aria-label="编辑视图" style={{ display: 'flex', padding: 3, gap: 2, border, borderRadius: 9 }}>
-          {modes.filter(item => !narrow || item.id !== 'split').map(item => <WorkflowButton key={item.id} tone="quiet" aria-pressed={visibleMode === item.id} onClick={() => setMode(item.id)} style={{ minWidth: narrow ? 58 : 64, borderRadius: 6 }}>{item.label}</WorkflowButton>)}
+        <div role="group" aria-label="编辑视图" style={{ display: 'flex', padding: 3, gap: 2, border, borderRadius: 'var(--ui-radius-lg, 3px)' }}>
+          {modes.filter(item => !narrow || item.id !== 'split').map(item => <WorkflowButton key={item.id} tone="quiet" aria-pressed={visibleMode === item.id} onClick={() => setMode(item.id)} style={{ minWidth: narrow ? 58 : 64, borderRadius: 'var(--ui-radius-sm, 2px)' }}>{item.label}</WorkflowButton>)}
         </div>
         <div style={{ flex: 1 }} />
         {visibleMode !== 'preview' && <><WorkflowButton tone="quiet" onClick={() => view.current && openSearchPanel(view.current)}>查找</WorkflowButton><WorkflowButton tone="quiet" onClick={() => { if (view.current) { selectAll(view.current); view.current.focus(); } }}>全选</WorkflowButton></>}

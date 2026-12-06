@@ -4,7 +4,7 @@ import type { WorkbenchSection } from '../utils/loopWorkbenchView';
 export const WORKBENCH_SECTIONS: Record<WorkbenchSection, string> = {
   process: '过程与历史', evidence: '成果与证据', goal: '目标与补充', source: '任务来源', environment: '运行诊断', policy: '策略与心智', issues: '需要处理',
 };
-const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 7, padding: '7px 10px',
+const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '7px 10px',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', fontSize: 12 };
 
 /** 只负责布局与焦点，不持有任何执行/控制权状态。草稿所在 slot 关闭时不卸载。 */
@@ -35,7 +35,7 @@ export const LoopWorkbench: React.FC<{
         style={{ display: section ? 'flex' : 'none', position: immersive ? 'relative' : 'absolute', inset: immersive ? undefined : narrow ? 0 : '12px 12px 12px auto', zIndex: 10,
           flexDirection: 'column', width: narrow ? '100%' : 'min(580px, 90%)', minWidth: 0,
           ...(immersive ? { width: narrow ? 'auto' : '38%', flex: narrow ? .65 : undefined, minHeight: 0, margin: 8 } : {}),
-          border: '1px solid var(--theme-border)', borderRadius: narrow ? 0 : 12, background: 'var(--theme-bg-secondary)', boxShadow: '0 8px 40px #0005' }}
+          border: '1px solid var(--theme-border)', borderRadius: narrow ? 0 : 'var(--ui-radius-lg, 3px)', background: 'var(--theme-bg-secondary)', boxShadow: '0 8px 40px #0005' }}
         onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss(); }
           if (event.key === 'Tab' && !immersive) {
             const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, input, textarea, select, summary, [tabindex="0"]')).filter(el => !el.hasAttribute('disabled') && el.getClientRects().length);

@@ -122,8 +122,11 @@ class FunAsrRealtimeSession:
             self._notify_end()
 
     async def start(self) -> None:
-        from websockets.asyncio.client import connect
-        from .stt_service import _dashscope_inference_url, _DASHSCOPE_REALTIME_MODELS
+        from .stt_service import (
+            _DASHSCOPE_REALTIME_MODELS,
+            _connect_dashscope_websocket,
+            _dashscope_inference_url,
+        )
         if not self._api_key:
             raise ValueError("Fun-ASR Realtime 需要配置 DashScope API Key")
         if self._model not in _DASHSCOPE_REALTIME_MODELS:
@@ -135,9 +138,16 @@ class FunAsrRealtimeSession:
         if self._language:
             parameters["language_hints"] = [self._language]
         try:
-            self._ws = await connect(_dashscope_inference_url(self._api_base_url), additional_headers=headers,
-                                     open_timeout=10, close_timeout=2, ping_interval=20, ping_timeout=20,
-                                     max_size=1024 * 1024)
+            # 默认绕过系统代理直连：经本机代理建连会多耗数秒。
+            self._ws = await _connect_dashscope_websocket(
+                _dashscope_inference_url(self._api_base_url),
+                headers,
+                open_timeout=10,
+                close_timeout=2,
+                ping_interval=20,
+                ping_timeout=20,
+                max_size=1024 * 1024,
+            )
             self._listener_task = asyncio.create_task(self._listen())
             await self._ws.send(self._message("run-task", {"task_group": "audio", "task": "asr",
                 "function": "recognition", "model": self._model, "parameters": parameters, "input": {}}))

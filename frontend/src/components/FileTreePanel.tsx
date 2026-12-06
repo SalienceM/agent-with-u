@@ -47,6 +47,7 @@ import {
 import {
   normalizeRelativeFilePath,
   sameWorkspacePath,
+  type FileCitationLocation,
   type FileFocusRequest,
 } from '../utils/fileFocus';
 import { rankFileSearchPaths } from '../utils/fileSearch';
@@ -429,7 +430,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const focusRequest = treeFocus && treeFocus.external === externalFocusRequest
     ? treeFocus.request : externalFocusRequest;
   const treeFocusId = useRef(0);
-  const navigateRef = useRef<(request: Pick<FileFocusRequest, 'relativePath' | 'line' | 'column'>) => void>(() => {});
+  const navigateRef = useRef<(request: Pick<FileFocusRequest, 'relativePath' | 'line' | 'column' | 'citation'>) => void>(() => {});
   const [editorCommand, setEditorCommand] = useState<{ id: number; relativePath: string; source: string; type: 'position' | 'search' | 'line'; line?: number; column?: number } | null>(null);
   const editorCommandId = useRef(0);
   // execMode='local' 表示“在 Backend 所在机器执行”，不代表浏览器拥有那台
@@ -539,6 +540,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
 
   // 预览 / 编辑
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [previewCitation, setPreviewCitation] = useState<FileCitationLocation>();
   const previewWindows = useRef(new Set<() => void>());
   const [previewWindowError, setPreviewWindowError] = useState('');
   useEffect(() => {
@@ -1519,6 +1521,22 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       || focusRequest.requestId === processedFocusRequestRef.current
       || focusRequest.sessionId !== sessionId
       || !sameWorkspacePath(focusRequest.workingDir, workingDir)) return;
+    // 引用指向产生答复的执行节点。即使本机有同名离线副本，也不能代替被引用的文件。
+    if (focusRequest.citation) {
+      if (!execKey || execKey !== focusRequest.executor || focusRequest.workingDir !== workingDir
+        || !focusRequest.identity || !samePreviewIdentity(focusRequest.identity, getPreviewIdentity())) return;
+      processedFocusRequestRef.current = focusRequest.requestId;
+      if (!sessionOnline) {
+        setMsg({ kind: 'err', text: '会话执行节点离线，无法打开引用文件。' });
+        return;
+      }
+      const relativePath = normalizeRelativeFilePath(focusRequest.relativePath, true);
+      if (relativePath) {
+        setSelected(relativePath);
+        navigateRef.current({ ...focusRequest, relativePath });
+      }
+      return;
+    }
     if (isRemote && !sessionOnline && !localFs) return;
 
     const relativePath = normalizeRelativeFilePath(focusRequest.relativePath);
@@ -1614,7 +1632,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       setActiveFocusRequest(null);
       if (revealFrame) cancelAnimationFrame(revealFrame);
     };
-  }, [focusRequest, sessionId, workingDir, isRemote, sessionOnline, localFs, documentHost]);
+  }, [focusRequest, sessionId, workingDir, execKey, isRemote, sessionOnline, localFs, documentHost]);
 
   useEffect(() => () => {
     if (focusFlashTimerRef.current) clearTimeout(focusFlashTimerRef.current);
@@ -2162,6 +2180,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     node: TNode,
     source: PreviewState['source'],
     maxBytes: number,
+    assertCurrent?: () => void,
   ): Promise<Uint8Array> => {
     const request = previewRequestRef.current;
     const scope = previewScopeRef.current;
@@ -2180,6 +2199,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     const output = new Uint8Array(size);
     let offset = 0;
     while (offset < size) {
+      assertCurrent?.();
       const requestSize = Math.min(TRANSFER_CHUNK_SIZE, size - offset);
       let encoded = '';
       if (source === 'local') {
@@ -2239,19 +2259,21 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   }, [execKey, reviewOpening, workingDir]);
 
   // ── 已下载优先本机副本；远端保持只读，两种来源从不共享缓冲区或隐式上传。──
-  const openPreview = useCallback(async (node: TNode, htmlFragment = '', requireReady = false) => {
+  const openPreview = useCallback(async (node: TNode, htmlFragment = '', requireReady = false, citation?: FileCitationLocation) => {
     onDocumentOpen?.();
     const source: PreviewState['source'] = node.local ? 'local' : 'remote';
     if (documentHost && extOf(node.name) === 'prov') { await openReview(node.rel, source); return; }
     const tabId = fileTabId({ rel: node.rel, source });
     const previous = tabsRef.current.find(tab => tab.id === tabId);
-    if (documentHost && preview && fileTabId(preview) === tabId && !htmlFragment) {
+    if ((documentHost || citation) && preview && fileTabId(preview) === tabId && !htmlFragment && !(citation && preview.error)) {
+      if (citation) setPreviewCitation(citation);
       if (requireReady && (preview.loading || preview.error)) throw new Error(preview.error || '活动文件仍在加载');
       return;
     }
     if (documentHost && !previous && tabsRef.current.length >= 32) {
       setMsg({ kind: 'err', text: '最多同时打开 32 个文件；请先关闭一些标签，未保存内容不会被淘汰。' }); return;
     }
+    setPreviewCitation(citation);
     const nextView = previous?.view || defaultDocumentView(node.name);
     setDocumentView(nextView); setEditNotice(''); setComparison(null); setDraftChoices(null);
     if (documentHost && extOf(node.name) !== 'prov') setFileTabs(tabs => tabs.some(tab => tab.id === tabId) ? tabs
@@ -2259,9 +2281,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     const request = ++previewRequestRef.current;
     const scope = previewScopeRef.current;
     const user = getCurrentUserProfile().userId;
+    const identity = citation ? getPreviewIdentity() : undefined;
+    const current = () => mountedRef.current && request === previewRequestRef.current && scope === previewScopeRef.current
+      && user === getCurrentUserProfile().userId && (!identity || samePreviewIdentity(identity, getPreviewIdentity()));
+    const assertCurrent = () => { if (!current()) throw new Error('文件预览上下文已变化'); };
     const publish = (value: PreviewState) => {
-      if (mountedRef.current && request === previewRequestRef.current && scope === previewScopeRef.current
-          && user === getCurrentUserProfile().userId) setPreview(value);
+      if (current()) setPreview(value);
     };
     const base: PreviewState = { rel: node.rel, name: node.name, source, htmlFragment, loading: true, loadingText: '正在准备预览…' };
     editOpenRequest.current++; setEditingDocument(null); setEditOpening(false);
@@ -2277,8 +2302,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       }
 
       publish(await loadDocumentPreview(base, {
-        bytes: max => readPreviewBytes(node, source, max),
-        structured: bytes => structuredPreviewFor(node, source, bytes),
+        bytes: max => readPreviewBytes(node, source, max, assertCurrent),
+        structured: bytes => { assertCurrent(); return structuredPreviewFor(node, source, bytes); },
         base64: async () => {
           if (source === 'local') {
             const selectedFs = localFsRef.current;
@@ -2478,11 +2503,12 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
     setFileTabs(tabs => tabs.map(tab => tab.id === fileTabId(preview) ? { ...tab, view } : tab));
   };
   navigateRef.current = request => {
-    const rel = normalizeRelativeFilePath(request.relativePath); if (!rel) return;
-    const local = isRemote && !!localManifest?.[rel];
+    const rel = request.citation ? request.relativePath : normalizeRelativeFilePath(request.relativePath);
+    if (!rel) return;
+    const local = !request.citation && isRemote && !!localManifest?.[rel];
     if (request.line) setEditorCommand({ id: ++editorCommandId.current, relativePath: rel, source: local ? 'local' : 'remote', type: 'position', line: request.line, column: request.column });
     else setEditorCommand(null);
-    void openPreview({ rel, name: rel.split('/').pop()!, isDir: false, size: 0, remote: true, local });
+    void openPreview({ rel, name: rel.split('/').pop()!, isDir: false, size: 0, remote: true, local }, '', false, request.citation);
   };
   useEffect(() => {
     if (editorCommand?.type === 'position' && preview?.rel === editorCommand.relativePath && preview.source === editorCommand.source
@@ -3657,7 +3683,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
           setEditorCommand({ id: ++editorCommandId.current, relativePath: preview.rel, source: preview.source, type }); }} />, documentHost)}
       {documentHost && !preview && createPortal(<div style={{ display: 'flex', flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', padding: 24, overflow: 'auto' }}>
         <div style={{ maxWidth: 330, width: '100%', fontSize: 12, color: 'var(--theme-text-muted)' }}>
-          <div style={{ display: 'inline-flex', padding: 12, borderRadius: 10, background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}><WorkbenchIcon name="code" size={28} /></div>
+          <div style={{ display: 'inline-flex', padding: 12, borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' }}><WorkbenchIcon name="code" size={28} /></div>
           <h3 style={{ fontSize: 16, fontWeight: 500, color: 'var(--theme-text)', margin: '18px 0 8px' }}>打开文件，开始工作</h3>
           <p style={{ lineHeight: 1.8, margin: '0 0 20px' }}>代码直接编辑，文档默认预览。文件会保留在这里，随时与右侧对话协作。</p>
           {!filesVisible && <WorkbenchButton icon="files" onClick={onBrowseFiles}>显示文件目录</WorkbenchButton>}
@@ -3743,7 +3769,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
                   aria-pressed={documentView === view} onClick={() => changeDocumentView(view)}>{view === 'preview' ? '预览' : view === 'source' ? '源码' : '并排'}</button>)}
               </div>}
               {!documentHost && !editing && (preview.isMarkdown || preview.isHtml) && !preview.loading && !preview.error && (
-                <div style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 6, overflow: 'hidden', marginRight: 4 }}>
+                <div style={{ display: 'flex', flexShrink: 0, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', overflow: 'hidden', marginRight: 4 }}>
                   <button style={{ ...segBtnStyle, ...(!mdRaw ? segActiveStyle : {}) }} onClick={() => setMdRaw(false)}>{preview.isHtml ? '🌐 页面' : '👁 预览'}</button>
                   <button style={{ ...segBtnStyle, ...(mdRaw ? segActiveStyle : {}) }} onClick={() => setMdRaw(true)}>{'</> 源码'}</button>
                 </div>
@@ -3885,7 +3911,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
                   <DrawioPreview xml={preview.drawioXml} fallback={preview.structured} onReveal={revealPreview} />
                 </Suspense>
               ) : preview.structured ? (
-                <StructuredFilePreview preview={preview.structured} onReveal={revealPreview} />
+                <StructuredFilePreview preview={preview.structured} onReveal={revealPreview} citation={previewCitation} />
               ) : preview.isHtml ? (
                 <>
                   <Suspense fallback={<div style={{ padding: 24 }}>HTML 浏览器预览加载中…</div>}>
@@ -3992,7 +4018,7 @@ const pvOverlay: React.CSSProperties = {
 const pvBox: React.CSSProperties = {
   width: '82vw', maxWidth: 1100, height: '82vh',
   background: 'var(--theme-bg-secondary, #161b22)', color: 'var(--theme-text, #c9d1d9)',
-  border: '1px solid var(--theme-border, rgba(255,255,255,0.12))', borderRadius: 10,
+  border: '1px solid var(--theme-border, rgba(255,255,255,0.12))', borderRadius: 'var(--ui-radius-lg, 3px)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 18px 56px rgba(0,0,0,0.55)',
 };
@@ -4015,7 +4041,7 @@ const gitModalOverlayStyle: React.CSSProperties = {
 };
 const gitModalBoxStyle: React.CSSProperties = {
   width: '82vw', maxWidth: 1200, height: '82vh',
-  background: '#161b22', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)',
+  background: '#161b22', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(255,255,255,0.1)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
 };
@@ -4052,7 +4078,7 @@ const gitModalStatusBadge = (status: string): React.CSSProperties => {
   };
   return {
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    width: 18, height: 18, borderRadius: 4, fontSize: 10, fontWeight: 700,
+    width: 18, height: 18, borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 10, fontWeight: 700,
     background: (colors[status] || '#8b949e') + '22',
     color: colors[status] || '#8b949e', flexShrink: 0,
   };
@@ -4061,38 +4087,38 @@ const gitCheckboxStyle: React.CSSProperties = {
   width: 14, height: 14, accentColor: '#3fb950', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalStageBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(63,185,80,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(63,185,80,0.3)',
   background: 'rgba(63,185,80,0.1)', color: '#3fb950', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalUnstageBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(248,81,73,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(248,81,73,0.3)',
   background: 'rgba(248,81,73,0.1)', color: '#f85149', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalIgnoreBtn: React.CSSProperties = {
-  padding: '1px 6px', fontSize: 11, borderRadius: 4, border: '1px solid rgba(139,148,158,0.3)',
+  padding: '1px 6px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid rgba(139,148,158,0.3)',
   background: 'rgba(139,148,158,0.1)', color: '#8b949e', cursor: 'pointer', flexShrink: 0,
 };
 const gitModalStageAllBtn: React.CSSProperties = {
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
 const gitModalCloseBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 13, borderRadius: 4,
+  padding: '3px 8px', fontSize: 13, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none', background: 'transparent', color: '#8b949e', cursor: 'pointer',
 };
 const gitModalTextareaStyle: React.CSSProperties = {
   width: '100%', padding: '8px 10px', fontSize: 12, lineHeight: 1.5,
   background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
-  borderRadius: 6, color: '#c9d1d9', fontFamily: 'inherit',
+  borderRadius: 'var(--ui-radius-sm, 2px)', color: '#c9d1d9', fontFamily: 'inherit',
 };
 const gitModalCommitBtn: React.CSSProperties = {
-  padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 6,
+  padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(9,105,218,0.5)', background: 'linear-gradient(135deg, #2188ff, #0969da)',
   color: '#fff', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
 };
 const gitModalAiBtn: React.CSSProperties = {
-  padding: '4px 10px', fontSize: 11, borderRadius: 4,
+  padding: '4px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(88,166,255,0.3)', background: 'rgba(88,166,255,0.1)',
   color: '#58a6ff', cursor: 'pointer',
 };
@@ -4102,7 +4128,7 @@ const gitBatchBarStyle: React.CSSProperties = {
   borderBottom: '1px solid rgba(255,255,255,0.06)',
 };
 const gitBatchBtn = (color: string): React.CSSProperties => ({
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid ' + color + '44', background: color + '18',
   color, cursor: 'pointer',
 });
@@ -4115,7 +4141,7 @@ const diffOverlayStyle: React.CSSProperties = {
 };
 const diffBoxStyle: React.CSSProperties = {
   width: '90vw', height: '85vh',
-  background: '#1e1e1e', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)',
+  background: '#1e1e1e', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid rgba(255,255,255,0.1)',
   display: 'flex', flexDirection: 'column', overflow: 'hidden',
   boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
 };
@@ -4125,12 +4151,12 @@ const diffTopBarStyle: React.CSSProperties = {
   background: '#252526', flexShrink: 0,
 };
 const diffNavBtn: React.CSSProperties = {
-  padding: '3px 10px', fontSize: 11, borderRadius: 4,
+  padding: '3px 10px', fontSize: 11, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)',
   color: '#c9d1d9', cursor: 'pointer',
 };
 const diffCloseBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 13, borderRadius: 4,
+  padding: '3px 8px', fontSize: 13, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none', background: 'transparent', color: '#8b949e', cursor: 'pointer',
 };
 
@@ -4188,27 +4214,27 @@ const compactExecutorStyle: React.CSSProperties = {
 const compactSummaryButtonStyle: React.CSSProperties = {
   flexShrink: 1, minWidth: 0, maxWidth: 105, height: 22, padding: '1px 5px',
   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  border: 0, borderRadius: 4, background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 10,
+  border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 10,
 };
 const compactFilterButtonStyle: React.CSSProperties = {
-  flexShrink: 0, height: 21, padding: '1px 5px', borderRadius: 4,
+  flexShrink: 0, height: 21, padding: '1px 5px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-accent-border)', background: 'var(--theme-accent-bg)',
   color: 'var(--theme-accent)', cursor: 'pointer', fontSize: 9.5,
 };
 const compactIconButtonStyle: React.CSSProperties = {
   width: 23, height: 23, padding: 0, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  border: 0, borderRadius: 4, background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 13,
+  border: 0, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', fontSize: 13,
 };
 const toolBodyStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', gap: 8, padding: 8, minWidth: 0, color: 'var(--theme-text)', fontSize: 11.5,
 };
 const scanRuleEditorStyle: React.CSSProperties = {
   display: 'block', width: '100%', boxSizing: 'border-box', resize: 'vertical', marginTop: 4,
-  padding: 6, borderRadius: 4, border: '1px solid var(--theme-border)',
+  padding: 6, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text)', fontFamily: 'monospace', fontSize: 12,
 };
 const toolCodeStyle: React.CSSProperties = {
-  display: 'block', overflowWrap: 'anywhere', padding: '5px 7px', borderRadius: 4,
+  display: 'block', overflowWrap: 'anywhere', padding: '5px 7px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-tertiary)', color: 'var(--theme-text-muted)', fontSize: 10.5,
 };
 const toolMutedStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 10.5, lineHeight: 1.5 };
@@ -4334,40 +4360,40 @@ const transferBoxStyle: React.CSSProperties = {
   color: 'var(--theme-text)', fontSize: 10.5,
 };
 const transferTrackStyle: React.CSSProperties = {
-  height: 5, overflow: 'hidden', borderRadius: 6, background: 'rgba(127,127,127,.22)',
+  height: 5, overflow: 'hidden', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(127,127,127,.22)',
 };
 const transferFillStyle: React.CSSProperties = {
-  height: '100%', borderRadius: 6, background: 'linear-gradient(90deg, #0969da, #58a6ff)',
+  height: '100%', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'linear-gradient(90deg, #0969da, #58a6ff)',
   transition: 'width .12s linear',
 };
 const transferCancelStyle: React.CSSProperties = {
-  border: '1px solid rgba(248,81,73,.35)', borderRadius: 5, background: 'rgba(248,81,73,.1)',
+  border: '1px solid rgba(248,81,73,.35)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(248,81,73,.1)',
   color: '#f85149', fontSize: 10, padding: '2px 7px', cursor: 'pointer',
 };
 
 const contextMenuStyle: React.CSSProperties = {
   position: 'fixed', zIndex: 10100, width: 215, padding: 5,
   background: 'var(--theme-bg-secondary, #1b2028)', color: 'var(--theme-text, #c9d1d9)',
-  border: '1px solid var(--theme-border, rgba(255,255,255,.14))', borderRadius: 8,
+  border: '1px solid var(--theme-border, rgba(255,255,255,.14))', borderRadius: 'var(--ui-radius-sm, 2px)',
   boxShadow: '0 10px 30px rgba(0,0,0,.45)',
 };
 const contextItemStyle: React.CSSProperties = {
   display: 'flex', width: '100%', alignItems: 'center', gap: 8, padding: '7px 9px',
-  border: 'none', borderRadius: 5, background: 'transparent', color: 'inherit',
+  border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'inherit',
   fontSize: 11.5, textAlign: 'left', cursor: 'pointer',
 };
 const contextDisabledStyle: React.CSSProperties = { opacity: .4, cursor: 'not-allowed' };
 const contextSeparatorStyle: React.CSSProperties = { height: 1, margin: '4px 5px', background: 'var(--theme-border, rgba(255,255,255,.1))' };
 
 const localDirButtonStyle: React.CSSProperties = {
-  padding: '2px 7px', borderRadius: 5, flexShrink: 0, cursor: 'pointer', fontSize: 10,
+  padding: '2px 7px', borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0, cursor: 'pointer', fontSize: 10,
   background: 'var(--theme-accent-bg, rgba(88,166,255,0.1))',
   color: 'var(--theme-accent, #58a6ff)',
   border: '1px solid var(--theme-accent-border, rgba(88,166,255,0.25))',
 };
 
 const tagStyle: React.CSSProperties = {
-  fontSize: 10, padding: '1px 6px', borderRadius: 8,
+  fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(88,166,255,0.15)', color: '#58a6ff',
   border: '1px solid rgba(88,166,255,0.25)', marginLeft: 4,
   minWidth: 0, maxWidth: 100, flexShrink: 1,
@@ -4375,7 +4401,7 @@ const tagStyle: React.CSSProperties = {
 };
 
 const gitBranchBadgeStyle: React.CSSProperties = {
-  fontSize: 10, padding: '1px 6px', borderRadius: 8,
+  fontSize: 10, padding: '1px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'rgba(63,185,80,0.12)', color: '#3fb950',
   border: '1px solid rgba(63,185,80,0.25)', marginLeft: 4,
   minWidth: 0, maxWidth: 110, flexShrink: 1,
@@ -4385,7 +4411,7 @@ const gitBranchBadgeStyle: React.CSSProperties = {
 const hdrIconStyle: React.CSSProperties = {
   width: 22, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   border: 'none', background: 'transparent', color: 'var(--theme-text-muted, #8b949e)',
-  cursor: 'pointer', borderRadius: 4, fontSize: 13, flexShrink: 0,
+  cursor: 'pointer', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 13, flexShrink: 0,
 };
 
 const gitToolbarStyle: React.CSSProperties = {
@@ -4404,7 +4430,7 @@ const gitActionRowStyle: React.CSSProperties = {
 };
 
 const gitMiniBtn: React.CSSProperties = {
-  padding: '3px 8px', fontSize: 10.5, borderRadius: 4,
+  padding: '3px 8px', fontSize: 10.5, borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.04)',
   color: 'var(--theme-text, #c9d1d9)', cursor: 'pointer',
   display: 'inline-flex', alignItems: 'center', gap: 3,
@@ -4487,10 +4513,10 @@ const feedbackSummaryStyle: React.CSSProperties = {
   border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', textAlign: 'left', fontSize: 'inherit',
 };
 const feedbackCountStyle: React.CSSProperties = {
-  flexShrink: 0, padding: '0 4px', borderRadius: 8, background: 'var(--theme-hover)', color: 'var(--theme-text-muted)',
+  flexShrink: 0, padding: '0 4px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-hover)', color: 'var(--theme-text-muted)',
 };
 const feedbackCancelStyle: React.CSSProperties = {
-  flexShrink: 0, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--theme-border)',
+  flexShrink: 0, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
   background: 'transparent', color: 'var(--theme-text)', cursor: 'pointer', fontSize: 10,
 };
 const feedbackRowStyle: React.CSSProperties = {

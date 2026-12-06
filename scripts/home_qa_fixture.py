@@ -224,6 +224,8 @@ def generate(root: Path, profile: str) -> dict:
             "id": "qa-primary",
             "type": "codex-office",
             "label": "QA 主执行模型",
+            # GUI 读取额度和模型目录时，测试节点不能访问开发者本机的 Codex 账号。
+            "cliPath": str(root / "unavailable-codex-cli"),
             "enabled": True,
             "model": "gpt-5",
             "skipPermissions": True,

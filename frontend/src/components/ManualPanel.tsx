@@ -60,8 +60,9 @@ const SECTIONS: ManualSection[] = [
       { icon: '🔎', title: '图片预览与缩放', summary: '点击待发送缩略图、消息附件或正文图片，以整个窗口居中预览，首次自动完整显示长图和横图。滚轮／触控板／双指可连续缩放，放大后拖动查看细节。', entry: '点击聊天中的图片', tips: '「适应」恢复完整居中，「1:1」查看原始尺寸；双击在两者间切换。键盘 + / − 缩放，方向键移动，0 适应窗口，1 原始尺寸，Esc 关闭；缩放仅作用于图片，不改变聊天字号。' },
       { icon: '✂', title: '区域截图', summary: '调用系统选区工具，选择完成后自动把截图加入当前输入框附件。', entry: '输入框截图按钮 / 可配置全局快捷键' },
       { icon: '🎙', title: '语音转文字', summary: '支持 OpenAI 兼容接口、DashScope 与本地 faster-whisper，将语音转成输入文字。', entry: '输入框麦克风；设置 → Voice-to-Text' },
-      { icon: '◉', title: '实时语音对话（实验）', summary: 'Fun-ASR 实时识别停顿后自动发送给当前 Session Backend；模型流式生成时分块合成 Edge TTS 并立即顺序播放，支持开口打断。', entry: '输入区上方「实时对话」', tips: '先在设置中把 STT 设为 DashScope 并配置 API Key；停顿时长、收音阈值和打断开关位于 Assistant Voice。' },
+      { icon: '◉', title: '实时语音对话（实验）', summary: 'Fun-ASR 实时识别停顿后自动发送给当前 Session Backend；模型流式生成时分块合成 Edge TTS 并立即顺序播放，支持开口打断。', entry: '输入框工具栏「◉ 实时语音对话」', tips: '先在设置中把 STT 设为 DashScope 并配置 API Key；停顿时长、收音阈值和打断开关位于 Assistant Voice。' },
       { icon: '🔊', title: '回答朗读', summary: '使用 Edge 神经语音朗读已经完成的助手回答。只提取正文，自动清理 Markdown、链接并略过代码块；不会读取思考过程或工具日志。', entry: '悬停助手消息 → 🔊；设置 → Assistant Voice', tips: '默认不会自动播放；朗读生成发生在会话所属执行节点，因此本机、Web 和 Relay 会话的操作方式一致。' },
+      { icon: '@', title: '引用 Codex 会话', summary: '输入 @CODEXSESSION:，按标题、工作目录或 ID 查找当前执行节点上的原生 Codex 会话。', entry: '输入框 → @ → Codex 会话', tips: '点击候选或按 Enter、Tab 填入完整 ID。发送时会附上标题、目录及近期可见问答。本节点无可用 Codex 或没有匹配会话时，候选为空。' },
       { icon: '▣', title: 'Markdown 与代码', summary: '回复支持标题、列表、表格、引用、代码高亮、链接和图片。工具调用可折叠查看输入与输出。', entry: '消息气泡；设置 → Render Markdown' },
       { icon: 'A±', title: '对话字号', summary: '全局调整消息字号，可用滑块或输入工具栏上的 A− / A+ 快速步进。输入工具栏默认只显示图标，含义可悬浮查看。', entry: '设置 → Font Size / 输入框工具栏' },
       { icon: '↥', title: '自动续写', summary: '模型因长度限制停止时，可自动发送继续指令，从上次位置接着输出。', entry: '输入工具栏 / /autocontinue' },
@@ -258,7 +259,7 @@ export const ManualPanel: React.FC<ManualPanelProps> = ({ onClose }) => {
                           {item.steps.map(step => <div key={step.title} style={{ marginTop: 12, lineHeight: 1.65 }}>
                             <strong>{step.title}</strong>
                             <div style={{ color: 'var(--theme-text-muted)' }}>{step.text}</div>
-                            {step.command && <pre style={{ margin: '6px 0', padding: 8, overflowX: 'auto', background: 'var(--theme-input-bg)', borderRadius: 5, userSelect: 'text' }}><code>{step.command}</code></pre>}
+                            {step.command && <pre style={{ margin: '6px 0', padding: 8, overflowX: 'auto', background: 'var(--theme-input-bg)', borderRadius: 'var(--ui-radius-sm, 2px)', userSelect: 'text' }}><code>{step.command}</code></pre>}
                           </div>)}
                         </details>}
                       </div>
@@ -275,20 +276,20 @@ export const ManualPanel: React.FC<ManualPanelProps> = ({ onClose }) => {
 };
 
 const overlayStyle: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 3400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, background: 'rgba(0,0,0,.64)', backdropFilter: 'blur(8px)' };
-const panelStyle: React.CSSProperties = { width: 'min(1120px, 96vw)', height: 'min(820px, 92vh)', display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: 16, border: '1px solid var(--theme-border)', background: 'var(--theme-panel-bg, var(--theme-bg))', boxShadow: '0 30px 90px rgba(0,0,0,.48)' };
+const panelStyle: React.CSSProperties = { width: 'min(1120px, 96vw)', height: 'min(820px, 92vh)', display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: 'var(--ui-radius-lg, 3px)', border: '1px solid var(--theme-border)', background: 'var(--theme-panel-bg, var(--theme-bg))', boxShadow: '0 30px 90px rgba(0,0,0,.48)' };
 const headerStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '17px 20px 13px', borderBottom: '1px solid var(--theme-border)' };
-const closeStyle: React.CSSProperties = { width: 34, height: 34, borderRadius: 8, border: '1px solid var(--theme-border)', background: 'rgba(255,255,255,.04)', color: 'var(--theme-text)', fontSize: 23, cursor: 'pointer' };
-const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, margin: '12px 16px', padding: '9px 12px', border: '1px solid var(--theme-border)', borderRadius: 10, background: 'var(--theme-input-bg)' };
+const closeStyle: React.CSSProperties = { width: 34, height: 34, borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'rgba(255,255,255,.04)', color: 'var(--theme-text)', fontSize: 23, cursor: 'pointer' };
+const searchWrapStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, margin: '12px 16px', padding: '9px 12px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-input-bg)' };
 const searchStyle: React.CSSProperties = { flex: 1, minWidth: 0, border: 0, outline: 0, background: 'transparent', color: 'var(--theme-text)', fontSize: 13 };
 const clearStyle: React.CSSProperties = { border: 0, background: 'transparent', color: 'var(--theme-accent)', cursor: 'pointer', fontSize: 11 };
 const bodyStyle: React.CSSProperties = { flex: 1, minHeight: 0, display: 'flex', borderTop: '1px solid var(--theme-border)' };
 const navStyle: React.CSSProperties = { width: 184, flexShrink: 0, overflowY: 'auto', padding: 10, borderRight: '1px solid var(--theme-border)', background: 'rgba(255,255,255,.018)' };
-const navButtonStyle: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, padding: '9px 10px', border: '1px solid transparent', borderRadius: 8, background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', textAlign: 'left', fontSize: 12 };
+const navButtonStyle: React.CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, padding: '9px 10px', border: '1px solid transparent', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer', textAlign: 'left', fontSize: 12 };
 const activeNavStyle: React.CSSProperties = { color: 'var(--theme-accent)', borderColor: 'var(--theme-accent)', background: 'var(--theme-accent-bg)', fontWeight: 700 };
 const contentStyle: React.CSSProperties = { flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 20px 34px' };
 const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 10 };
-const cardStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: '38px 1fr', gap: 10, padding: 13, border: '1px solid var(--theme-border)', borderRadius: 11, background: 'rgba(255,255,255,.025)' };
-const iconStyle: React.CSSProperties = { width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 9, background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', fontSize: 17, fontWeight: 800 };
+const cardStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: '38px 1fr', gap: 10, padding: 13, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'rgba(255,255,255,.025)' };
+const iconStyle: React.CSSProperties = { width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)', fontSize: 17, fontWeight: 800 };
 const entryStyle: React.CSSProperties = { display: 'flex', gap: 7, alignItems: 'baseline', marginTop: 8, paddingTop: 7, borderTop: '1px dashed var(--theme-border)', fontSize: 11, color: 'var(--theme-text-muted)' };
-const tipStyle: React.CSSProperties = { marginTop: 7, padding: '6px 8px', borderRadius: 7, background: 'rgba(234,179,8,.08)', color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.5 };
+const tipStyle: React.CSSProperties = { marginTop: 7, padding: '6px 8px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(234,179,8,.08)', color: 'var(--theme-text-muted)', fontSize: 11, lineHeight: 1.5 };
 const emptyStyle: React.CSSProperties = { height: '100%', display: 'grid', placeItems: 'center', color: 'var(--theme-text-muted)', fontSize: 13 };

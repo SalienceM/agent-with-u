@@ -2,6 +2,7 @@ import { documentRelativePath, sameWorkspace } from './workspaceDocuments';
 import type { WorkspaceIdentity } from './sessionWorkbench';
 
 export interface PreviewIdentity { mode: 'local' | 'relay'; realm: string; owner: string; epoch: string }
+export const PREVIEW_IDENTITY_EPOCH_KEY = 'awu.preview-identity-epoch-v1';
 export interface PreviewLocalBinding { kind: 'tauri' | 'browser' | 'managed'; id: string; root: string }
 export interface PreviewSource {
   version: 2; id: string; identity: PreviewIdentity; executor: string; executorRealm: string;

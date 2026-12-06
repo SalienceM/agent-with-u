@@ -29,7 +29,7 @@ export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workin
       onClick={event => event.stopPropagation()}>
       <section role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
         style={{ width: 'min(440px, 100%)', maxHeight: '85dvh', overflowY: 'auto', boxSizing: 'border-box', padding: 20,
-          borderRadius: 12, background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text, #e6edf3)',
+          borderRadius: 'var(--ui-radius-lg, 3px)', background: 'var(--theme-panel-solid, #161b22)', color: 'var(--theme-text, #e6edf3)',
           border: '1px solid var(--theme-border, #30363d)', boxShadow: '0 16px 64px #0006' }}
         onKeyDown={event => {
           event.stopPropagation();
@@ -40,7 +40,7 @@ export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workin
           }
         }}>
         <h3 id={titleId} style={{ margin: '0 0 14px', fontSize: 16 }}>{batch ? `确认批量删除 ${entries.length} 项` : `确认删除${source === 'local' ? '本地' : '远端'}${isDirectory ? '目录' : '文件'}`}</h3>
-        <div style={{ padding: 12, borderRadius: 8, background: 'var(--theme-input-bg, #ffffff08)', overflowWrap: 'anywhere' }}>
+        <div style={{ padding: 12, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg, #ffffff08)', overflowWrap: 'anywhere' }}>
           <div style={{ maxHeight: '35dvh', overflowY: 'auto' }}>{entries.map(entry => <div key={entry.rel} style={{ fontSize: 14, padding: '3px 0' }}>
             {batch && <span aria-hidden="true">{entry.isDir ? '📁 ' : '📄 '}</span>}<strong>{entry.rel}</strong>
           </div>)}</div>
@@ -62,6 +62,6 @@ export const FileDeleteConfirmation: React.FC<Props> = ({ entries, batch, workin
 };
 
 const buttonStyle: React.CSSProperties = {
-  minHeight: 36, padding: '7px 16px', borderRadius: 7, cursor: 'pointer', fontSize: 13,
+  minHeight: 36, padding: '7px 16px', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', fontSize: 13,
   border: '1px solid var(--theme-border, #30363d)', color: 'inherit', background: 'transparent',
 };

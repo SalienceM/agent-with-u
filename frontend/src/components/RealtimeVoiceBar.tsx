@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { WorkflowOverflowContext, WorkflowOverflowItem } from './WorkflowControls';
+import { WorkflowOverflowContext } from './WorkflowControls';
 import { api, type TtsStreamAudioEvent } from '../api';
 import {
   ToolAwareSpeechGate,
@@ -2253,7 +2253,6 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
 
   if (compact) {
     return (
-      <WorkflowOverflowItem attention={active || phase === 'starting' || phase === 'error'}>
       <div style={compactWrapStyle}>
         <button
           type="button"
@@ -2263,7 +2262,7 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           aria-pressed={active}
           style={{
             ...compactToggleStyle,
-            ...(!active && overflow ? { minHeight: 32, gap: 8 } : {}),
+            ...(!active ? { minHeight: 30, gap: 7 } : {}),
             borderColor: active
               ? statusColor
               : phase === 'error' ? 'var(--theme-error, #f85149)' : 'var(--theme-border)',
@@ -2279,7 +2278,7 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           title={toggleTitle}
         >
           <span aria-hidden="true" style={{ fontSize: 13 }}>{phase === 'error' ? '!' : active ? '■' : '◉'}</span>
-          {!active && overflow && <span>实时语音对话</span>}
+          {!active && <span>实时语音对话</span>}
           {active && <span aria-hidden="true" style={{ ...compactStatusDotStyle, background: statusColor }} />}
         </button>
         {active && (
@@ -2311,7 +2310,6 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           </button>
         )}
       </div>
-      </WorkflowOverflowItem>
     );
   }
 
@@ -2381,7 +2379,7 @@ const barStyle: React.CSSProperties = {
   margin: '3px 10px 0',
   padding: '4px 7px',
   border: '1px solid var(--theme-border, rgba(148,163,184,0.16))',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary, rgba(16,23,32,0.92))',
   color: 'var(--theme-text)',
   minWidth: 0,
@@ -2402,7 +2400,7 @@ const compactToggleStyle: React.CSSProperties = {
   height: 27,
   padding: '0 9px',
   border: '1px solid var(--theme-border)',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -2424,7 +2422,7 @@ const compactWakeStatusStyle: React.CSSProperties = {
   maxWidth: 126,
   padding: '0 7px',
   border: '1px solid var(--theme-border)',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   display: 'inline-flex',
   alignItems: 'center',
   overflow: 'hidden',
@@ -2440,7 +2438,7 @@ const compactSendStyle: React.CSSProperties = {
   height: 27,
   padding: 0,
   border: '1px solid var(--theme-success-border, rgba(50,182,122,0.25))',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-success-bg, rgba(50,182,122,0.1))',
   color: 'var(--theme-success, #32b67a)',
   cursor: 'pointer',
@@ -2455,7 +2453,7 @@ const toggleStyle: React.CSSProperties = {
   gap: 5,
   padding: '0 8px',
   border: '1px solid var(--theme-border)',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-tertiary)',
   cursor: 'pointer',
   fontSize: 11,

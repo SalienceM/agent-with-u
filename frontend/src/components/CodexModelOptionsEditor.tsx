@@ -16,13 +16,13 @@ export const CodexModelOptionsEditor: React.FC<Props> = ({ value, onChange, back
     [rows[index], rows[index + delta]] = [rows[index + delta], rows[index]];
     onChange(rows);
   };
-  return <section aria-label="模型候选编辑" style={{ minWidth: 0, margin: '14px 0', padding: 10, border: '1px solid var(--theme-border)', borderRadius: 8 }}>
+  return <section aria-label="模型候选编辑" style={{ minWidth: 0, margin: '14px 0', padding: 10, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
     <div style={{ fontSize: 12, fontWeight: 600 }}>模型候选 · {value == null && codex ? '内置' : '自定义'}（{rows.length}/100）</div>
     <p style={{ fontSize: 11, lineHeight: 1.6, color: 'var(--theme-text-muted)', margin: '6px 0' }}>
       候选由你维护，不保证账号可用。只影响输入建议，不修改默认模型或已有会话；可随时手填其他模型。修改后请保存 Backend。
     </p>
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {rows.map((row, index) => <div key={index} data-testid="model-option-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: 8, borderRadius: 6, background: 'var(--theme-input-bg)' }}>
+      {rows.map((row, index) => <div key={index} data-testid="model-option-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: 8, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-input-bg)' }}>
         <label style={fieldStyle}>模型 ID {index + 1}
           <input aria-label={`模型 ID ${index + 1}`} value={row.id} style={inputStyle}
             onChange={e => onChange(rows.map((item, i) => i === index ? { ...item, id: e.target.value } : item))} />
@@ -49,5 +49,5 @@ export const CodexModelOptionsEditor: React.FC<Props> = ({ value, onChange, back
 };
 
 const fieldStyle: React.CSSProperties = { flex: '1 1 170px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11 };
-const inputStyle: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px', border: '1px solid var(--theme-border)', borderRadius: 5, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
-const buttonStyle: React.CSSProperties = { minHeight: 34, padding: '6px 10px', borderRadius: 5, border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', fontSize: 11 };
+const inputStyle: React.CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
+const buttonStyle: React.CSSProperties = { minHeight: 34, padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', fontSize: 11 };

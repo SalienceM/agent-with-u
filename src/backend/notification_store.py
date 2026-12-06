@@ -133,7 +133,7 @@ class NotificationStore:
     def _query(self, scope: Any, allowed: list[str]) -> tuple[str, tuple]:
         # 所有 requiredSessions 必须仍可访问；关联表来自真实 workspace/merge，不靠标题。
         query = '''WITH sessions AS (SELECT value FROM json_each(?)), permitted AS (
-          SELECT n.*, json_extract(body,'$.sessionId') sid, json_extract(body,'$.sourceKind') kind,
+          SELECT n.rowid projection_order, n.*, json_extract(body,'$.sessionId') sid, json_extract(body,'$.sourceKind') kind,
             json_extract(body,'$.category') category, json_extract(body,'$.state') state
           FROM notifications n WHERE owner=? AND executor=? AND NOT EXISTS (
             SELECT 1 FROM json_each(n.body,'$.requiredSessions') s WHERE s.value NOT IN sessions)
@@ -175,6 +175,9 @@ class NotificationStore:
             totals = db.execute(query + 'SELECT bucket,count(*) n,sum(attention>seen OR child_unread>0) unread FROM visible GROUP BY bucket', args).fetchall()
             counts = {row['bucket']: row['n'] for row in totals}
             unread = sum(row['unread'] for row in totals)
+            # upsert 用 INSERT OR REPLACE 写入变化的摘要，每次都会获得新的 rowid。
+            # 与计数同一事务取边界，批量已读时保留之后到达或更新的提醒。
+            read_through = db.execute(query + 'SELECT coalesce(max(projection_order),0) FROM permitted', args).fetchone()[0]
             boundary = ' AND (updated<? OR (updated=? AND id>?))' if position else ''
             rows = db.execute(query + 'SELECT * FROM visible WHERE bucket=?' + boundary + ' ORDER BY updated DESC,id LIMIT ?', (*args, category, *(position or ()), limit + 1)).fetchall()
             # 全页一次关联摘要查询，不为每个父行重复扫描/归约整个通知索引。
@@ -200,7 +203,18 @@ class NotificationStore:
                 value['relatedNotifications'] = related.get(row['id'], [])
                 items.append(value)
         next_cursor = base64.urlsafe_b64encode(encode({'scope': binding, 'updated': rows[limit - 1]['updated'], 'id': rows[limit - 1]['id']}).encode()).decode() if len(rows) > limit else None
-        return {'items': items, 'counts': {key: counts.get(key, 0) for key in CATEGORIES}, 'unread': unread, 'nextCursor': next_cursor, 'serverNow': time.time()}
+        return {'items': items, 'counts': {key: counts.get(key, 0) for key in CATEGORIES}, 'unread': unread,
+                'readThrough': str(read_through), 'nextCursor': next_cursor, 'serverNow': time.time()}
+
+    def mark_all_read(self, scope: Any, allowed: list[str], read_through: str) -> None:
+        if (not isinstance(read_through, str) or not read_through.isascii() or not read_through.isdecimal()
+                or len(read_through) > 19 or int(read_through) > 2**63 - 1):
+            raise ValueError('通知快照无效')
+        query, args = self._query(scope, allowed)
+        with self.store._connection() as db:
+            db.execute(query + '''UPDATE notifications SET seen=attention WHERE rowid IN
+                (SELECT projection_order FROM permitted WHERE projection_order<=? AND seen<attention)''',
+                (*args, int(read_through)))
 
     def mark_read(self, scope: Any, allowed: list[str], items: list[dict]) -> None:
         if not isinstance(items, list) or len(items) > 100:

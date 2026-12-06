@@ -75,7 +75,8 @@ async def check() -> dict:
             raise RuntimeError("Harness probe native exit is unconfirmed")
         if scenario == "missing":
             errors = " ".join(str(item.error or "") for item in deltas if item.type == "error")
-            if result.get("success") or "npm install -g @deepseek-ai/dsh@0.2.1-rc.3" not in errors:
+            from .backend.deepseek_harness_cli import INSTALL_COMMAND
+            if result.get("success") or INSTALL_COMMAND not in errors:
                 raise RuntimeError("Missing CLI must produce the fixed installation guidance: " + errors)
             return {"ok": True, "case": scenario, "frozen": bool(getattr(sys, "frozen", False)),
                     "resources": len(inventory), "exitConfirmed": True, "systemNode": False}

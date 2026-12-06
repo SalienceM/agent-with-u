@@ -70,3 +70,15 @@ export async function focusDetachedWindow(label: string): Promise<boolean> {
   win.focus();
   return true;
 }
+
+export async function watchDetachedWindowClose(label: string, closed: () => void): Promise<() => void> {
+  if (isDesktopWindow()) {
+    const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+    const child = await WebviewWindow.getByLabel(label);
+    if (child) return child.once('tauri://destroyed', closed);
+    closed(); return () => {};
+  }
+  const child = browserWindows.get(label);
+  const timer = window.setInterval(() => { if (!child || child.closed) closed(); }, 1500);
+  return () => clearInterval(timer);
+}

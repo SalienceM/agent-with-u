@@ -3,10 +3,10 @@ import { api } from '../api';
 import type { EnvironmentCheck, EnvironmentResponse, ExecutionEnvironment, WorkflowReference } from '../types/loopEnvironment';
 import type { LoopSourceSummary } from '../types/loopContinuation';
 
-const box: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 8, padding: 10,
+const box: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 10,
   marginBottom: 10, fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere', minWidth: 0,
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
-const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 6, padding: '5px 9px',
+const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '5px 9px',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', maxWidth: '100%' };
 const labels = { unknown: '未知', checking: '检查中', passed: '对应检查项通过', blocked: '受阻', unsupported: '不支持或覆盖不足', stale: '证据已失效' };
 const coverage = { host_discovery: '仅宿主发现', native_policy: '原生策略内检查（部分覆盖）', actual_tool: '实际工具事件' };

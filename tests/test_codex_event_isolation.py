@@ -617,11 +617,7 @@ class CodexBridgePersistenceTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(deltas[-1].error, saved.messages[-1].error)
                     self.assertEqual(sum(m == 'turn/start' for m, _ in server.requests), 1)
                 finally:
-                    store._io_running = False
-                    store._io_thread.join(timeout=2)
-                    if store._index_save_timer:
-                        store._index_save_timer.cancel()
-                        store._index_save_timer.join(timeout=2)
+                    store.close()
 
 
 class CodexSchemaEvidenceTests(unittest.TestCase):

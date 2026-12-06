@@ -120,6 +120,10 @@ class CodexRequestRejected(RuntimeError):
     """原生服务明确返回 JSON-RPC error，与发出后丢失回执区分。"""
 
 
+class CodexThreadWriterBusy(CodexRequestRejected):
+    """其他 Codex 连接仍持有本次要恢复的线程。"""
+
+
 class CodexAppServerProcess:
     """One app-server JSON-RPC connection over local or SSH stdio."""
 
@@ -253,6 +257,13 @@ class CodexAppServerProcess:
                 if "error" in msg:
                     err = msg.get("error") or {}
                     message = err.get("message") if isinstance(err, dict) else str(err)
+                    if (method == "thread/resume" and params.get("threadId")
+                            and message == f"thread {params['threadId']} already has an active writer"):
+                        raise CodexThreadWriterBusy(
+                            "另一条 Codex 连接仍占用这个会话的写入权。"
+                            "请等原窗口的任务结束，再从原客户端退出该会话。"
+                            "然后回到当前 AWU 会话，重新发送刚才的消息即可接着聊。"
+                        )
                     raise CodexRequestRejected(f"Codex app-server {method} 失败：{message or err}")
                 return msg.get("result")
             self._queued.append(msg)

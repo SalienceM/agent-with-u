@@ -103,7 +103,7 @@ const bannerStyle: React.CSSProperties = {
 const codeStyle: React.CSSProperties = {
   background: 'var(--theme-code-bg, rgba(0,0,0,0.15))',
   padding: '1px 5px',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontSize: 11,
   fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
 };
@@ -115,7 +115,7 @@ const btnStyle: React.CSSProperties = {
   fontSize: 12,
   cursor: 'pointer',
   padding: '4px 10px',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontWeight: 500,
   whiteSpace: 'nowrap',
 };

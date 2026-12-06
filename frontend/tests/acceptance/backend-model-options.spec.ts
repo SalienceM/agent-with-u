@@ -15,7 +15,7 @@ async function fixture(page: Page, remote = false, harness = false) {
     ]])) as Record<string, any[]>,
     mode: 'ok', hold: '', delayed: [] as Array<() => void>,
     catalogMode: 'ok', catalogHold: false, catalogDelayed: [] as Array<() => void>,
-    reasoning: false,
+    reasoning: false, serviceTiers: false, confirmCreateTier: true,
     calls: [] as Array<{ node: string; method: string; params: any[] }>,
     errors: [] as string[],
   };
@@ -69,6 +69,15 @@ async function fixture(page: Page, remote = false, harness = false) {
               { reasoningEffort: 'medium', description: 'Other model only' }] },
           ];
         }
+        if (state.serviceTiers) {
+          result.resolvedServiceTierModel = 'unlisted-default';
+          result.serviceTierCapabilities = [
+            { model: 'unlisted-default', isDefault: true, defaultServiceTier: null,
+              serviceTiers: [{ id: 'default', name: 'Standard', description: '' },
+                { id: 'priority', name: 'Fast', description: 'Native fast tier' }] },
+            { model: 'other-model', isDefault: false, defaultServiceTier: null, serviceTiers: [] },
+          ];
+        }
         const complete = () => {
           if (mode === 'transport') return fail();
           if (mode === 'empty-ok') return reply({ ...result, modelOptions: [] });
@@ -79,6 +88,11 @@ async function fixture(page: Page, remote = false, harness = false) {
         return;
       }
       if (frame.method === 'updateSessionRuntime') return reply({ status: 'ok', runtime: JSON.parse(frame.params[1]) });
+      // 创建请求只核对新建表单发出的参数，返回夹具已有的目标以免创建本机工作目录。
+      if (frame.method === 'createSession') return reply({
+        id: 'qa-chat-004', title: '客户工作会话 5', backendId: 'qa-primary', sessionType: 'normal',
+        serviceTier: state.confirmCreateTier ? JSON.parse(frame.params[3]).serviceTier : undefined,
+      });
       // 不让不同节点从真实 QA Session 索引互相覆盖路由；本测试只管理节点配置。
       if (remote && frame.method === 'listSessions') return reply([]);
       server.send(message);
@@ -132,17 +146,22 @@ test('Harness runtime inherits empty values and preserves unlisted models withou
   await page.locator('.home-action-grid button').nth(0).click();
   const model = page.getByRole('combobox', { name: 'Harness 模型覆盖', exact: true }).last();
   const effort = page.getByRole('combobox', { name: 'Harness 推理档位', exact: true }).last();
+  const speed = page.getByRole('combobox', { name: '推理速度', exact: true }).last();
   await expect(model).toBeVisible();
   await expect.poll(() => candidates(model)).toEqual(['configured-model']);
   await expect(model).toHaveValue('');
   await expect(effort).toHaveValue('');
+  await expect(speed).toBeDisabled();
   await model.fill('unlisted/future');
   await effort.selectOption('max');
+  await expect(effort).toHaveValue('max');
+  await expect(speed).toBeDisabled();
   await expect(model).toHaveValue('unlisted/future');
   await expect.poll(() => effortValues(effort)).toEqual(['', 'off', 'low', 'high', 'max']);
   await model.fill('');
   await effort.selectOption('');
-  await expect(page.getByText(/模型账号可用性未确认/)).toBeVisible();
+  await expect(effort.locator('option:checked')).toHaveText('跟随 Harness 默认');
+  await expect(speed.locator('option:checked')).toHaveText('当前 DSH 不支持调整速度');
   expect(data.calls.filter(call => /codex.*Catalog|sendMessage|loopRunIteration/.test(call.method))).toHaveLength(0);
   await page.screenshot({ path: info.outputPath('harness-runtime.png') });
   expect(data.errors).toEqual([]);
@@ -169,6 +188,112 @@ async function candidates(input: Locator): Promise<string[]> {
 async function effortValues(select: Locator): Promise<string[]> {
   return select.locator('option:not([disabled])').evaluateAll(items => items.map(item => (item as HTMLOptionElement).value));
 }
+
+for (const tier of ['', 'default', 'priority']) test(`Codex new Session sends ${tier || 'inherited'} speed independently of effort`, async ({ page }) => {
+  const data = await fixture(page);
+  data.reasoning = true;
+  data.serviceTiers = true;
+  // 模拟目录已提供速度档位、但旧建会话回执尚未携带该字段。
+  data.confirmCreateTier = tier !== 'default';
+  await page.locator('.home-action-grid button').nth(0).click();
+  const speed = page.getByRole('combobox', { name: '推理速度', exact: true }).last();
+  const effort = page.getByRole('combobox', { name: '推理档位', exact: true }).last();
+  await expect(speed).toBeEnabled();
+  await expect(speed).toHaveValue('');
+  await expect.poll(() => effortValues(speed)).toEqual(['', 'default', 'priority']);
+  await effort.selectOption('ultra');
+  if (tier) await speed.selectOption(tier);
+  await expect(effort).toHaveValue('ultra');
+  await page.getByRole('button', { name: 'Create Session', exact: true }).click();
+  await expect.poll(() => data.calls.filter(c => c.method === 'createSession').length).toBe(1);
+  const runtime = JSON.parse(data.calls.find(c => c.method === 'createSession')!.params[3]);
+  expect(runtime).toEqual(tier ? { reasoningEffort: 'ultra', serviceTier: tier } : { reasoningEffort: 'ultra' });
+  await expect(page.locator('[data-session-tab-panel="qa-chat-004"]')).toBeVisible();
+  const unconfirmed = page.getByText(/会话已创建，执行节点未确认所选推理速度/);
+  if (data.confirmCreateTier) await expect(unconfirmed).toHaveCount(0);
+  else await expect(unconfirmed).toBeVisible();
+  expect(data.errors).toEqual([]);
+});
+
+test('Codex Session preserves selected speed across edits and explicitly clears its override', async ({ page }) => {
+  const data = await fixture(page);
+  data.reasoning = true;
+  data.serviceTiers = true;
+  const opener = page.getByRole('button', { name: '打开会话列表', exact: true });
+  if (await opener.isVisible()) await opener.click();
+  await page.locator('.awu-sidebar').getByText('客户工作会话 5', { exact: true }).click();
+  const pane = page.locator('[data-session-tab-panel="qa-chat-004"]');
+  const toggle = pane.getByRole('button', { name: /切换本 Session 模型/ });
+  const effort = pane.getByRole('combobox', { name: '推理档位', exact: true });
+  const speed = pane.getByRole('combobox', { name: '推理速度', exact: true });
+  const save = pane.getByRole('button', { name: '应用到后续 turn' });
+  const writes = () => data.calls.filter(c => c.method === 'updateSessionRuntime').map(c => JSON.parse(c.params[1]));
+  await toggle.click();
+  await pane.getByRole('button', { name: '跟随后端默认', exact: true }).click();
+  await speed.selectOption('priority');
+  await expect(effort).toHaveValue('');
+  await effort.selectOption('high');
+  await save.click();
+  await expect.poll(writes).toEqual([{ model: '', reasoningEffort: 'high', serviceTier: 'priority' }]);
+  await toggle.click();
+  await expect(speed).toHaveValue('priority');
+  await speed.selectOption('');
+  await expect(effort).toHaveValue('high');
+  await save.click();
+  await expect.poll(() => writes().at(-1)).toEqual({ reasoningEffort: 'high', serviceTier: null });
+  await toggle.click();
+  await expect(speed).toHaveValue('');
+  await expect(effort).toHaveValue('high');
+  expect(data.errors).toEqual([]);
+});
+
+test('Codex disables speed for unsupported models and old executors without affecting their effort options', async ({ page }) => {
+  const data = await fixture(page);
+  data.reasoning = true;
+  // 旧节点仍返回模型和推理强度，只缺少速度能力字段。
+  await page.locator('.home-action-grid button').nth(0).click();
+  const speed = page.getByRole('combobox', { name: '推理速度', exact: true }).last();
+  const effort = page.getByRole('combobox', { name: '推理档位', exact: true }).last();
+  const model = page.getByRole('combobox', { name: 'Codex 模型', exact: true }).last();
+  await expect.poll(() => effortValues(effort)).toContain('ultra');
+  await expect(speed).toBeDisabled();
+  await model.fill('unknown');
+  data.serviceTiers = true;
+  await page.getByRole('button', { name: '重新读取', exact: true }).click();
+  await model.fill('unlisted-default');
+  await expect(speed).toBeEnabled();
+  await speed.selectOption('priority');
+  await model.fill('other-model');
+  await expect(speed).toBeDisabled();
+  await expect(speed).toHaveValue('');
+  await effort.selectOption('medium');
+  await expect(effort).toHaveValue('medium');
+  await model.fill('not-in-catalog');
+  await expect(speed).toBeDisabled();
+  expect(data.errors).toEqual([]);
+});
+
+test('Codex uses the executor-resolved default model for speed and clears the draft on a node change', async ({ page }) => {
+  const data = await fixture(page, true);
+  data.reasoning = true;
+  data.serviceTiers = true;
+  data.nodes.A[0].model = '';
+  data.nodes.A[0].env = { QWEN_MODEL: 'unrelated-qwen-model' };
+  data.nodes.B[0].model = '';
+  await page.locator('.home-action-grid button').nth(0).click();
+  const model = page.getByRole('combobox', { name: 'Codex 模型', exact: true }).last();
+  const speed = page.getByRole('combobox', { name: '推理速度', exact: true }).last();
+  await expect(model).toHaveValue('');
+  await expect(model).toHaveAttribute('placeholder', '跟随默认');
+  await speed.selectOption('priority');
+  data.serviceTiers = false;
+  await page.getByRole('button', { name: /工作站 B/ }).click();
+  await expect.poll(() => data.calls.some(c => c.node === 'B' && c.method === 'codexModelCatalog')).toBe(true);
+  await expect(speed).toBeDisabled();
+  await expect(speed).toHaveValue('');
+  await expect(speed.locator('option[value="priority"]')).toHaveCount(0);
+  expect(data.errors).toEqual([]);
+});
 
 test('native reasoning follows selected model, shows directory default and sends new effort unchanged', async ({ page }, info) => {
   const data = await fixture(page);

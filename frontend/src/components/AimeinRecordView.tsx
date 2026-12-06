@@ -4,9 +4,9 @@ import { planWaitingMessage } from '../utils/aimeinWorld';
 import { AimeinReviewSummary } from './AimeinReviewSummary';
 
 const status: Record<string, string> = { planning: '拆解目标', preparing: '编排步骤', executing: '建设中', reviewing: '独立验收中', accepted: '阶段通过', repair: '需要修补', blocked: '执行受阻', stale: '依据已变化', needs_attention: '需要处理', pending: '等待评审', running: '正在核对', passed: '通过', changes_requested: '需修补', error: '评审失败' };
-const card: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 12, padding: 16, minWidth: 0, background: 'var(--theme-bg-secondary)', overflowWrap: 'anywhere' };
+const card: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', padding: 16, minWidth: 0, background: 'var(--theme-bg-secondary)', overflowWrap: 'anywhere' };
 const muted: React.CSSProperties = { color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.65 };
-const button: React.CSSProperties = { padding: '7px 11px', borderRadius: 7, border: '1px solid var(--theme-border)', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer' };
+const button: React.CSSProperties = { padding: '7px 11px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer' };
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 };
 
 export const AimeinRecordView: React.FC<{
@@ -28,7 +28,7 @@ export const AimeinRecordView: React.FC<{
       <p style={{ margin: '0 0 12px', lineHeight: 1.7, fontSize: 13 }}>{run?.outcome || '先确认产品目标，再动态生成 Sprint。每个阶段同时安排功能流程、必要基础设施和可核实的验收条件。'}</p>
       <ol aria-label="AIMEIN 执行流程" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: 0, margin: 0, listStyle: 'none', fontSize: 12 }}>
         {['整体目标', '动态 Sprint', 'FlowBuild + Infra', '独立评审'].map((name, i) => <li key={name} aria-current={stage === i ? 'step' : undefined}
-          style={{ padding: '6px 10px', borderRadius: 20, border: `1px solid ${stage === i ? 'var(--theme-accent)' : 'var(--theme-border)'}`, fontWeight: stage === i ? 700 : 400 }}>{i + 1} · {name}</li>)}
+          style={{ padding: '6px 10px', borderRadius: 'var(--ui-radius-lg, 3px)', border: `1px solid ${stage === i ? 'var(--theme-accent)' : 'var(--theme-border)'}`, fontWeight: stage === i ? 700 : 400 }}>{i + 1} · {name}</li>)}
       </ol>
     </div>
     {!run ? <section style={card}>

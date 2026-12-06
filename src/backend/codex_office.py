@@ -22,16 +22,19 @@ from .codex_app_server import (
     CODEX_JSONL_STREAM_LIMIT,
     CodexAppServerProcess,
     CodexRequestRejected,
+    CodexThreadWriterBusy,
     local_app_server_command,
 )
 from .loop_execution_environment import ExecutionIdentity, path_identity, EnvironmentPause
-from .codex_reasoning import normalize_reasoning_effort
+from .codex_reasoning import normalize_reasoning_effort, normalize_service_tier
 from .codex_child_panel import Assignment, child_detail
 from .codex_turn_events import (
     NOTIFICATIONS, REQUESTS, CodexProtocolError, RootEventScope, RootTextProjection,
     CodexCollaboration, require_id, require_text,
 )
 
+
+OFFICIAL_CODEX_BACKEND_ID = "official-codex"
 
 _PROXY_ENV_KEYS = (
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
@@ -668,6 +671,7 @@ class CodexOfficeBackend(ModelBackend):
         image_paths: list[str],
         stdin_mode: bool,
         reasoning_effort: str = "",
+        service_tier: str = "",
     ) -> list[str]:
         """Build a Codex CLI command in the same spirit as Claude official.
 
@@ -693,6 +697,10 @@ class CodexOfficeBackend(ModelBackend):
             # extra cmd.exe + npm-shim quoting layer on Windows and arrives as
             # the literal value \"medium\", which the API rejects.
             cmd.extend(["--config", f"model_reasoning_effort={effort}"])
+        tier = normalize_service_tier(service_tier)
+        if tier:
+            # TOML 单引号穿过 Windows npm shim 后仍是字符串，亦适用于数字形态的原生 ID。
+            cmd.extend(["--config", f"service_tier='{tier}'"])
         if approval_mode == "never" and sandbox_mode == "danger-full-access":
             # Older Codex builds expose this compatibility flag prominently
             # for `exec resume`; it is equivalent to no approvals + no sandbox.
@@ -818,12 +826,14 @@ class CodexOfficeBackend(ModelBackend):
         sandbox_enabled: bool,
         model_override: Optional[str],
         reasoning_effort: Optional[str],
+        service_tier: Optional[str] = None,
         remote_host: str = "",
         execution_access: Optional[str] = None,
         execution_identity: Optional[ExecutionIdentity] = None,
         environment_gate=None,
         environment_observer=None,
         on_user_interaction=None,
+        browser_mcp=None,
     ) -> dict:
         """Run one turn through a local executor or SSH Codex app-server."""
         self.clear_cancelled(session_id)
@@ -882,6 +892,11 @@ class CodexOfficeBackend(ModelBackend):
             emit("diagnostic", diagnostic={"phase": "runner_start", "model": model})
             from .computer_use_gateway import TOOLS, ComputerUseGateway, split_servers, codex_mcp_config, bypass_loopback_proxy
             mcp_servers, computer_source = split_servers(self.config.mcp_servers)
+            if browser_mcp:
+                if remote_host or execution_access or sandbox_enabled or 'awu_browser' in (self.config.mcp_servers or {}):
+                    raise ValueError('会话浏览器路线不可用或 MCP 名称 awu_browser 已占用')
+                mcp_servers['awu_browser'] = browser_mcp
+                conn.env = bypass_loopback_proxy(conn.env or {})
             if computer_source:
                 if remote_host or execution_access or sandbox_enabled:
                     raise ValueError('Computer Use 仅支持所属执行节点的普通聊天；SSH 和受限自动调用不可用')
@@ -919,7 +934,14 @@ class CodexOfficeBackend(ModelBackend):
                 thread_params["model"] = model
             if thread_id:
                 thread_params["threadId"] = thread_id
-                bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
+                try:
+                    bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
+                except CodexThreadWriterBusy:
+                    # 原窗口可能刚刚退出。仅在明确拒绝后重试同一线程，尚未提交用户输入。
+                    await asyncio.sleep(1)
+                    if self.is_cancelled(session_id):
+                        raise asyncio.CancelledError
+                    bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
             else:
                 bootstrap = await conn.request("thread/start", thread_params, timeout=45)
             thread = bootstrap.get("thread", {}) if isinstance(bootstrap, dict) else {}
@@ -945,6 +967,12 @@ class CodexOfficeBackend(ModelBackend):
                 turn_params["model"] = model
             if effort:
                 turn_params["effort"] = effort
+            tier = normalize_service_tier(service_tier)
+            if tier:
+                # 单轮覆盖，释放接管后原生线程仍按自身配置运行。
+                turn_params["serviceTierForTurn"] = tier
+            if self.is_cancelled(session_id):
+                raise asyncio.CancelledError
             model_requested = True
             started = await conn.request("turn/start", turn_params, timeout=45)
             emit("diagnostic", diagnostic={"phase": "turn_accepted"})
@@ -1264,6 +1292,8 @@ class CodexOfficeBackend(ModelBackend):
         environment_gate=None,
         environment_observer=None,
         on_user_interaction=None,
+        browser_mcp=None,
+        service_tier: Optional[str] = None,
     ) -> dict:
         if execution_access not in (None, "read-only", "workspace-write"):
             raise ValueError("Unsupported execution access")
@@ -1280,14 +1310,17 @@ class CodexOfficeBackend(ModelBackend):
                 skip_permissions=skip_permissions,
                 on_permission_request=on_permission_request,
                 constraints=constraints, sandbox_enabled=sandbox_enabled,
-                model_override=model_override, reasoning_effort=reasoning_effort,
+                model_override=model_override, reasoning_effort=reasoning_effort, service_tier=service_tier,
                 remote_host=remote_host or "",
                 execution_access=execution_access,
                 execution_identity=execution_identity,
                 environment_gate=environment_gate,
                 environment_observer=environment_observer,
                 on_user_interaction=on_user_interaction,
+                browser_mcp=browser_mcp,
             )
+        if browser_mcp:
+            raise ValueError('会话浏览器需要 Codex app-server')
         from .computer_use_gateway import split_servers
         if split_servers(self.config.mcp_servers)[1]:
             raise ValueError('Computer Use 需要 Codex app-server 模式；legacy exec 不支持此授权通道')
@@ -1405,6 +1438,7 @@ class CodexOfficeBackend(ModelBackend):
                 image_paths=image_paths,
                 stdin_mode=stdin_mode,
                 reasoning_effort=effort,
+                service_tier=service_tier or "",
             )
 
             print(f"[CodexOffice] exec: cwd={cwd!r}, resume={codex_resume_id!r}, "

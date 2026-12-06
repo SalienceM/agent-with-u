@@ -1,10 +1,33 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  citationRelativePath,
   normalizeRelativeFilePath,
+  parseWorkbookRange,
   resolveFileLink,
   sameWorkspacePath,
 } = require('../../.home-test-dist/utils/fileFocus.js');
+
+test('task-host citation paths preserve literal names and stay within the executor workspace', () => {
+  assert.equal(citationRelativePath('C:\\工作\\资料\\100%20#L7.xlsx', 'c:/工作'), '资料/100%20#L7.xlsx');
+  assert.equal(citationRelativePath('/data.xlsx', '/'), 'data.xlsx');
+  assert.equal(citationRelativePath('data.xlsx', '/repo'), 'data.xlsx');
+  assert.equal(citationRelativePath('//host/share/work/a', '//Host/Share/work'), 'a');
+  assert.equal(citationRelativePath('C:/Repo2/out.xlsx', 'C:/Repo'), null);
+  assert.equal(citationRelativePath('/Repo/out.xlsx', '/repo'), null);
+  assert.equal(citationRelativePath('C:drive-relative.xlsx', 'C:/repo'), null);
+  assert.equal(citationRelativePath('../out.xlsx', '/repo'), null);
+  assert.equal(citationRelativePath('https://example.org/a.xlsx', '/repo'), null);
+  assert.equal(citationRelativePath('//server/share/data.xlsx', '/'), null);
+});
+
+test('workbook locators use bounded Excel A1 ranges including absolute references', () => {
+  assert.deepEqual(parseWorkbookRange('$a$9:$G$9'), { startRow: 9, endRow: 9, startColumn: 0, endColumn: 6 });
+  assert.deepEqual(parseWorkbookRange('XFD1048576'), { startRow: 1048576, endRow: 1048576, startColumn: 16383, endColumn: 16383 });
+  for (const invalid of ['A0', 'XFE1', 'A1048577', 'G9:A9', '1!D7', 'A2,AC7', 'A1:x']) {
+    assert.equal(parseWorkbookRange(invalid), null);
+  }
+});
 
 test('Windows absolute file links resolve inside the current workspace', () => {
   assert.deepEqual(

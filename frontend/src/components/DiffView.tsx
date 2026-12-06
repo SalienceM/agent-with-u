@@ -54,7 +54,7 @@ export const DiffView: React.FC<Props> = ({ diff }) => {
 
   return (
     <div style={{
-      borderRadius: 6,
+      borderRadius: 'var(--ui-radius-sm, 2px)',
       overflow: 'hidden',
       border: '1px solid rgba(255,255,255,0.1)',
       marginTop: 6,

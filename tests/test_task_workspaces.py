@@ -29,6 +29,7 @@ class TaskWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         from src.types import BackendType
         self.bridge._backend_configs[0].type = BackendType.CODEX_OFFICIAL
         self.source.model_override = 'test-model'; self.source.reasoning_effort = 'high'
+        self.source.service_tier = 'priority'
         self.source.codex_connection_mode = 'node'; self.source.codex_thread_attached = True
         (self.project / '.gitignore').write_text('.agents/\nnode_modules/\n', encoding='utf-8')
         (self.project / 'removed.txt').write_text('remove in working copy')
@@ -71,6 +72,7 @@ class TaskWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(child.followup_suggestions_config, self.source.followup_suggestions_config)
         self.assertEqual(child.messages, []); self.assertIsNone(child.agent_session_id)
         self.assertEqual(child.model_override, 'test-model'); self.assertEqual(child.reasoning_effort, 'high')
+        self.assertEqual(child.service_tier, 'priority')
         self.assertEqual(child.codex_connection_mode, 'node'); self.assertFalse(child.codex_thread_attached)
         self.assertEqual(self.source.agent_session_id, 'main-native'); self.assertEqual(self.calls, [])
         with self.assertRaisesRegex(ValueError, '两层'):

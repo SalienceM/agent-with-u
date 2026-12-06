@@ -562,18 +562,86 @@ def _qwen_dashscope_headers(api_key: str, workspace_id: str = "") -> dict[str, s
     return headers
 
 
+def _dashscope_proxy_attempts() -> list:
+    """返回 DashScope 实时端点的代理尝试顺序。
+
+    websockets 15+ 的 ``proxy=True``（默认值）会读取 Windows 系统代理。
+    国内 DashScope 经本机代理握手常多出 4~5 秒，所以默认先直连，仅在
+    直连失败时回退系统代理，兼顾必须经代理出网的部署。
+    ``AGENT_WITH_U_DASHSCOPE_PROXY`` 可设为具体代理 URL、
+    ``auto``/``system``（沿用系统代理）或 ``direct``/``none``（仅直连）。
+    """
+    raw = (os.environ.get("AGENT_WITH_U_DASHSCOPE_PROXY") or "").strip()
+    lowered = raw.lower()
+    if lowered in {"auto", "system"}:
+        return [True]
+    if lowered in {"direct", "none", "off"}:
+        return [None]
+    if raw:
+        return [raw]
+    return [None, True]
+
+
+def _websockets_accepts_proxy() -> bool:
+    """websockets < 15 没有 ``proxy`` 关键字，不能强行传入。"""
+    import inspect
+
+    try:
+        import websockets
+
+        return "proxy" in inspect.signature(websockets.connect).parameters
+    except (ImportError, TypeError, ValueError):
+        return False
+
+
+async def _connect_dashscope_websocket(
+    url: str,
+    headers: dict[str, str],
+    *,
+    open_timeout: float = 10,
+    close_timeout: float = 2,
+    ping_interval: float = 20,
+    ping_timeout: float = 20,
+    max_size: int = 8 * 1024 * 1024,
+):
+    """连接 DashScope 实时端点：默认直连，直连失败再回退系统代理。"""
+    import websockets
+
+    supports_proxy = _websockets_accepts_proxy()
+    # 旧版 websockets 没有 proxy 参数，重试只会得到同样的结果。
+    attempts = _dashscope_proxy_attempts() if supports_proxy else [None]
+    last_error: Optional[Exception] = None
+    for proxy in attempts:
+        kwargs = {
+            "additional_headers": headers,
+            "open_timeout": open_timeout,
+            "close_timeout": close_timeout,
+            "ping_interval": ping_interval,
+            "ping_timeout": ping_timeout,
+            "max_size": max_size,
+        }
+        if supports_proxy:
+            kwargs["proxy"] = proxy
+        try:
+            return await websockets.connect(url, **kwargs)
+        except (OSError, asyncio.TimeoutError) as error:
+            # 鉴权/协议错误不会被当成连接失败重试；只有传输层失败才回退。
+            last_error = error
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("无法连接 DashScope 实时语音端点")
+
+
 async def _open_qwen_dashscope_realtime(
     api_key: str,
     model: str,
     api_base_url: str = "",
     workspace_id: str = "",
 ):
-    import websockets
-
     url = _qwen_dashscope_realtime_url(api_base_url, model)
-    return await websockets.connect(
+    return await _connect_dashscope_websocket(
         url,
-        additional_headers=_qwen_dashscope_headers(api_key, workspace_id),
+        _qwen_dashscope_headers(api_key, workspace_id),
         open_timeout=10,
         close_timeout=5,
         ping_interval=20,

@@ -11,8 +11,8 @@ test('handoff API keeps owner/executor routing, registers the new Session and re
     ws.onMessage(message => {
       const input = JSON.parse(String(message)); frames.push(input);
       const result: any = input.method === 'listSessions' ? [source]
-        : input.method === 'loadSessionMeta' ? source
-          : ['sessionBackendHandoffCreate', 'sessionBackendHandoffStatus'].includes(input.method) ? { status: 'succeeded', session: next }
+        : input.method === 'loadSessionMeta' ? (input.params[0] === next.id ? next : source)
+          : ['sessionBackendHandoffCreate', 'sessionBackendHandoffSwitch', 'sessionBackendHandoffStatus'].includes(input.method) ? { status: 'succeeded', session: next }
             : input.method === 'sessionBackendHandoffPreview' ? { status: 'ok', fingerprint: 'frozen', packet: {} }
               : input.method === 'sessionBackendHandoffGet' ? { status: 'ok', packet: { sourceSessionId: 'source' } } : null;
       ws.send(JSON.stringify({ id: input.id, result: result == null ? null : JSON.stringify(result) }));
@@ -20,7 +20,7 @@ test('handoff API keeps owner/executor routing, registers the new Session and re
   });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
+    if (url.origin !== test.info().project.use.baseURL) return route.abort();
     return url.pathname === '/' ? route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }) : route.continue();
   });
   await page.goto('/');
@@ -33,12 +33,16 @@ test('handoff API keeps owner/executor routing, registers the new Session and re
       targetBackendId: 'codex', requestId: 'same-request', fingerprint: preview.fingerprint, note: 'keep goal',
     });
     const packet = await m.api.sessionBackendHandoffGet(created.session.id, 'local');
+    await m.api.sessionBackendHandoffSwitch('source', 'local', 'next', { targetBackendId: 'codex', requestId: 'switch', fingerprint: 'frozen', checkpoint: 'checkpoint', note: '' });
+    await m.api.sessionBackendHandoffStatus('source', 'local', 'switch', 'next');
     return { created, packet, executor: m.getSessionExecKey(created.session.id) };
   });
   expect(result.executor).toBe('local');
   expect(result.created.session.isPrivate).toBe(true);
   expect(result.packet.packet.sourceSessionId).toBe('source');
   expect(frames.find(row => row.method === 'sessionBackendHandoffCreate').params).toEqual(['source', 'codex', 'same-request', 'frozen', 'keep goal']);
+  expect(frames.find(row => row.method === 'sessionBackendHandoffSwitch').params).toEqual(['next', 'source', 'codex', 'switch', 'frozen', 'checkpoint', '']);
+  expect(frames.find(row => row.method === 'sessionBackendHandoffStatus').params).toEqual(['source', 'switch', 'next']);
   expect(frames.some(row => ['clearSessionContext', 'sendMessage', 'migrateSession'].includes(row.method))).toBe(false);
   const before = frames.length;
   const missing = await page.evaluate(async () => {

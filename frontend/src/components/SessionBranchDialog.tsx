@@ -11,10 +11,10 @@ export interface BranchSession {
 }
 
 export const SessionBranchDialog: React.FC<{ session: BranchSession; action: 'create' | 'manage' | 'merge';
-  initialOperation?: string; onClose: () => void; onOpenSession: (id: string) => void }> = ({ session, action, initialOperation, onClose, onOpenSession }) => {
+  initialOperation?: string; focusTarget?: HTMLElement; onClose: () => void; onOpenSession: (id: string) => void }> = ({ session, action, initialOperation, focusTarget, onClose, onOpenSession }) => {
   const [backends, setBackends] = useState<any[]>(), [error, setError] = useState(''), [nonce, setNonce] = useState(0);
   const executor = session.execKey || 'local';
-  const returnFocus = useRef(document.activeElement as HTMLElement | null);
+  const returnFocus = useRef(focusTarget ?? document.activeElement as HTMLElement | null);
   useEffect(() => () => { requestAnimationFrame(() => { if (returnFocus.current?.isConnected) returnFocus.current.focus(); }); }, []);
   useEffect(() => {
     let live = true; setError('');

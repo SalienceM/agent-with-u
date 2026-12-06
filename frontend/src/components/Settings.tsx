@@ -157,7 +157,7 @@ const AvatarPreviewDialog: React.FC<{
         display: 'flex', flexDirection: 'column', overflow: 'hidden',
         background: 'var(--theme-bg-tertiary, #111827)',
         border: '1px solid var(--theme-border, rgba(255,255,255,.16))',
-        borderRadius: 5,
+        borderRadius: 'var(--ui-radius-sm, 2px)',
         boxShadow: '0 24px 70px rgba(0,0,0,.52)',
       }}>
         <div style={{
@@ -1125,8 +1125,8 @@ export const Settings: React.FC<SettingsProps> = ({
           </label>
         </div>}
 
-        {/* Workspace Kits 实验特性 */}
         {activePage === 'general' && <div style={sectionStyle}>
+          <h3 style={{ ...labelStyle, margin: '0 0 10px' }}>实验功能</h3>
           <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -1138,6 +1138,15 @@ export const Settings: React.FC<SettingsProps> = ({
           </label>
           <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '6px 0 0', lineHeight: 1.5 }}>
             为每个 Session 启用标准配件、判言、Schedule、结果视图、终端控制与数据市场。
+          </p>
+          <label style={{ ...labelStyle, display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, cursor: 'pointer' }}>
+            <input type="checkbox" checked={config.experimentalProjectTransfers === true}
+              onChange={e => onConfigChange({ experimentalProjectTransfers: e.target.checked })}
+              style={{ accentColor: 'var(--theme-accent)' }} />
+            跨节点项目交接
+          </label>
+          <p style={{ fontSize: 11, color: 'var(--theme-text-muted)', margin: '6px 0 0', lineHeight: 1.5 }}>
+            在会话右键菜单显示「发送项目到节点」和「回传项目成果」。每次传输都需单独确认。
           </p>
         </div>}
 
@@ -1234,7 +1243,7 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             )}
             {sttCfg.mode === 'local' && localInstalled === false && (
-              <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
+              <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(234,179,8,0.08)', border: '1px solid rgba(234,179,8,0.2)' }}>
                 <div style={{ fontSize: 12, color: 'var(--theme-text)', marginBottom: 6 }}>⚠️ faster-whisper 未安装</div>
                 <button
                   onClick={handleSttInstall}
@@ -1244,7 +1253,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {installing ? '⏳ 安装中...' : '📦 一键安装'}
                 </button>
                 {installLog && (
-                  <pre style={{ margin: '6px 0 0', padding: 6, borderRadius: 4, background: 'rgba(0,0,0,0.05)', color: 'var(--theme-text)', fontSize: 10, maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' as const }}>{installLog}</pre>
+                  <pre style={{ margin: '6px 0 0', padding: 6, borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(0,0,0,0.05)', color: 'var(--theme-text)', fontSize: 10, maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all' as const }}>{installLog}</pre>
                 )}
               </div>
             )}
@@ -1332,7 +1341,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   alignItems: 'flex-start',
                   gap: 8,
                   padding: '7px 8px',
-                  borderRadius: 6,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: 'var(--theme-bg-hover)',
                   fontSize: 11,
                   color: 'var(--theme-text-muted)',
@@ -1687,7 +1696,7 @@ export const Settings: React.FC<SettingsProps> = ({
             {config.bgImage && (
               <img
                 src={config.bgImage}
-                style={{ width: 52, height: 34, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--theme-border)', flexShrink: 0 }}
+                style={{ width: 52, height: 34, objectFit: 'cover', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', flexShrink: 0 }}
               />
             )}
             <button onClick={() => fileInputRef.current?.click()} style={actionBtnStyle}>
@@ -1802,7 +1811,7 @@ const overlayStyle: React.CSSProperties = {
 const panelStyle: React.CSSProperties = {
   background: 'var(--theme-bg-tertiary, #1e1e36)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   padding: 0,
   width: 'min(920px, calc(100vw - 32px))',
   height: 'min(720px, calc(100dvh - 32px))',
@@ -1882,7 +1891,7 @@ const sectionStyle: React.CSSProperties = {
   marginBottom: 'var(--ui-space-md, 12px)',
   padding: 'var(--ui-section-padding, 14px)',
   border: '1px solid var(--theme-border)',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'color-mix(in srgb, var(--theme-bg-secondary) 74%, transparent)',
 };
 const labelStyle: React.CSSProperties = {
@@ -1911,27 +1920,27 @@ const hintStyle: React.CSSProperties = {
   lineHeight: 1.55,
 };
 const formatBtnStyle: React.CSSProperties = {
-  padding: '6px 16px', borderRadius: 4, border: '1px solid', fontSize: 12,
+  padding: '6px 16px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid', fontSize: 12,
   fontWeight: 600, cursor: 'pointer',
   color: 'var(--theme-text, #e0e0e0)',
   transition: 'all 0.15s',
 };
 const inputStyle: React.CSSProperties = {
-  padding: '6px 10px', borderRadius: 6,
+  padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   background: 'var(--theme-input-bg, #fff)',
   color: 'var(--theme-text, #1f2328)',
   fontSize: 12, outline: 'none', fontFamily: 'inherit',
 };
 const actionBtnStyle: React.CSSProperties = {
-  flex: 1, padding: '8px 12px', borderRadius: 5,
+  flex: 1, padding: '8px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(255,255,255,0.1))',
   background: 'rgba(255,255,255,0.05)',
   color: 'var(--theme-text, #e0e0e0)',
   fontSize: 13, cursor: 'pointer', transition: 'all 0.15s',
 };
 const themeBtnStyle: React.CSSProperties = {
-  flex: '1 1 86px', padding: '10px 12px', borderRadius: 5, border: '2px solid', fontSize: 12,
+  flex: '1 1 86px', padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '2px solid', fontSize: 12,
   fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s',
   boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
 };
@@ -1984,7 +1993,7 @@ const HackerModeSetting: React.FC = () => {
   };
   return (
     <div style={{
-      padding: 12, borderRadius: 10,
+      padding: 12, borderRadius: 'var(--ui-radius-lg, 3px)',
       border: `1px solid ${value.enabled ? 'rgba(34,211,238,.55)' : 'var(--theme-border)'}`,
       background: value.enabled ? 'rgba(6,182,212,.08)' : 'rgba(255,255,255,.025)',
     }}>
@@ -2104,7 +2113,7 @@ const ScreenshotHotkeySetting: React.FC = () => {
   };
 
   const keyCapStyle: React.CSSProperties = {
-    minWidth: 140, padding: '6px 12px', borderRadius: 6,
+    minWidth: 140, padding: '6px 12px', borderRadius: 'var(--ui-radius-sm, 2px)',
     border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
     background: capturing ? 'rgba(99,102,241,0.25)' : 'var(--theme-input-bg, #fff)',
     color: 'var(--theme-text, #1f2328)',

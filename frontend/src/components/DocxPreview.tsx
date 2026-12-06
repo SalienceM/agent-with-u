@@ -97,6 +97,6 @@ export const DocxPreview: React.FC<Props> = ({ data, onFallback }) => {
 const rootStyle: React.CSSProperties = { height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#d8d8d8' };
 const bodyStyle: React.CSSProperties = { position: 'absolute', top: 0, left: 0 };
 const statusStyle: React.CSSProperties = { flexShrink: 0, maxHeight: '20%', overflow: 'auto', padding: '7px 11px', background: 'rgba(17,24,39,.9)', color: '#d1d5db', fontSize: 12 };
-const toolStyle: React.CSSProperties = { minHeight: 36, padding: '4px 8px', border: '1px solid var(--theme-border)', borderRadius: 6, color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer' };
+const toolStyle: React.CSSProperties = { minHeight: 36, padding: '4px 8px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', cursor: 'pointer' };
 
 export default DocxPreview;

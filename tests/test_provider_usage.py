@@ -130,7 +130,7 @@ class ProviderAdapterTests(unittest.IsolatedAsyncioTestCase):
             yield SimpleNamespace(type="assistant", content=[], usage={"input_tokens": 10, "cache_read_input_tokens": 90}, model="fake")
             yield SimpleNamespace(type="result", usage={"input_tokens": 30, "output_tokens": 20, "cache_read_input_tokens": 270},
                                   model_usage={"fake": {"contextWindow": 100000}}, session_id="native")
-        sdk = SimpleNamespace(query=query, ClaudeAgentOptions=lambda **kwargs: SimpleNamespace(**kwargs))
+        sdk = SimpleNamespace(query=query, ClaudeAgentOptions=SimpleNamespace, HookMatcher=SimpleNamespace)
         backend = ClaudeAgentBackend(ModelBackendConfig(id="fake", type=BackendType.CLAUDE_AGENT_SDK, label="fixture", model="fake"))
         deltas = []
         with patch.dict("sys.modules", {"claude_agent_sdk": sdk}), patch.object(backend, "get_env", return_value=None), \

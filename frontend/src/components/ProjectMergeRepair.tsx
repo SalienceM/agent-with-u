@@ -72,7 +72,7 @@ export const ProjectMergeRepair: React.FC<Props> = ({ session, executor, row, di
   }, [owner, session, executor, row.id, row.revision, child, visible, active, documentVisible, reload]);
   const repair = snapshot && snapshot.revision >= row.revision ? snapshot.repair : row.repair;
   const own = row.sourceSessionId === session;
-  return <section aria-label="合并修复" style={{ border: '1px solid var(--theme-border)', borderRadius: 10, padding: 16, margin: '14px 0', minWidth: 0 }}>
+  return <section aria-label="合并修复" style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-lg, 3px)', padding: 16, margin: '14px 0', minWidth: 0 }}>
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}><strong>{labels[repair?.status || 'idle']}</strong>
       <RepairElapsed repair={repair} live={visible && active && connected && !notice} /></div>
     <p style={{ color: 'var(--theme-text-muted)', fontSize: 13 }}>{['succeeded', 'cancelled'].includes(row.status) ? '本次修复记录已保留，可在这里回看执行结果。' : '在本请求内完成冲突处理、验证和候选提交。目标分支将在你确认合并后更新。'}</p>

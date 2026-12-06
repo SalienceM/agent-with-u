@@ -7,6 +7,7 @@ import uuid
 from typing import Any
 
 from .session_collaboration_store import CollaborationError, identifier
+from .codex_reasoning import normalize_service_tier
 from .text_only import TEXT_ONLY_BACKENDS
 
 
@@ -27,7 +28,7 @@ def role_profile(raw: Any) -> dict:
             raise CollaborationError('角色状态无效')
         result[key] = raw.get(key, default)
     runtime = raw.get('runtime', {})
-    if not isinstance(runtime, dict) or set(runtime) - {'model', 'reasoningEffort'}:
+    if not isinstance(runtime, dict) or set(runtime) - {'model', 'reasoningEffort', 'serviceTier'}:
         raise CollaborationError('角色运行参数无效')
     result['runtime'] = {}
     for key, value in runtime.items():
@@ -36,6 +37,8 @@ def role_profile(raw: Any) -> dict:
         value = value.strip()
         if key == 'reasoningEffort' and value and not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}', value):
             raise CollaborationError('推理档位格式无效')
+        if key == 'serviceTier' and value and not normalize_service_tier(value):
+            raise CollaborationError('推理速度档位标识无效')
         if value:
             result['runtime'][key] = value
     if result['archived']:
@@ -56,6 +59,8 @@ class SessionRoles:
             raise CollaborationError('该 Backend 不支持受控角色评议')
         runtime = dict(self._session_runtime(source)) if not role.get('backendId') else {}
         runtime.update(role.get('runtime') or {})
+        if runtime.get('serviceTier') and kind != 'codex-office':
+            raise CollaborationError('当前 Backend 不支持调整推理速度')
         if runtime.get('model') and kind not in {'codex-office', 'qwen-code-cli', 'deepseek-harness'}:
             raise CollaborationError('该 Backend 不支持 Session 模型覆盖，请在 Backend 配置中选择模型')
         if runtime.get('reasoningEffort') and kind not in {'codex-office', 'deepseek-harness'}:

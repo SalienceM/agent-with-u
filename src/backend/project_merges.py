@@ -27,7 +27,8 @@ class ProjectMerges(ProjectMergeRepair, ProjectMergeWorkflow):
         session = self._task_source(session_id)
         state = self._loop_state(session_id) if session.session_type == 'loop' else None
         return {'workspace': self._workbench_identity(session_id).to_dict(), 'backendId': session.backend_id,
-            'runtime': {'model': session.model_override, 'reasoningEffort': session.reasoning_effort},
+            'runtime': {'model': session.model_override, 'reasoningEffort': session.reasoning_effort,
+                        **({'serviceTier': session.service_tier} if session.service_tier else {})},
             'constraints': session.constraints, 'skills': session.abilities, 'skipPermissions': session.skip_permissions,
             'controlRevision': state.control_revision if state else 0, 'controlMode': state.control_mode if state else 'manual'}
 
@@ -110,7 +111,8 @@ class ProjectMerges(ProjectMergeRepair, ProjectMergeWorkflow):
                 'source': {'sessionId': source_id, 'title': source.title, **source_repo, 'identity': identities['source']}, 'target': {'sessionId': target_id, 'title': target.title, **target_repo, 'identity': identities['target']},
                 'files': files, 'blockers': blockers, 'activity': activity, 'sourceActivity': source_activity,
                 'integrationParentId': self._task_root_id(target_id),
-                'integrationConfig': {'backendId': target.backend_id, 'model': target.model_override, 'reasoningEffort': target.reasoning_effort, 'skipPermissions': False},
+                'integrationConfig': {'backendId': target.backend_id, 'model': target.model_override, 'reasoningEffort': target.reasoning_effort,
+                                      **({'serviceTier': target.service_tier} if target.service_tier else {}), 'skipPermissions': False},
                 'policy': '独立整合空间准备，实际检查冲突后仅快进目标；不自动 push、stash、硬重置或清理。',
                 'verification': {'status': 'not_run', 'notice': '尚未运行项目测试；Git 合并不代表功能验收。'}}
             plan['planFingerprint'] = fingerprint(plan)
@@ -174,7 +176,8 @@ class ProjectMerges(ProjectMergeRepair, ProjectMergeWorkflow):
             child = Session(id=result['sessionId'], title='整合 · ' + row['title'], created_at=time.time(), updated_at=time.time(),
                 messages=[], working_dir=result['root'], backend_id=target.backend_id, owner_id=scope.owner,
                 parent_session_id=parent_id, relation_kind='integration', project_group_id=parent_id, workspace_id=result['sessionId'],
-                model_override=target.model_override, reasoning_effort=target.reasoning_effort, skip_permissions=False)
+                model_override=target.model_override, reasoning_effort=target.reasoning_effort,
+                service_tier=target.service_tier, skip_permissions=False)
             workspace = store.write(scope, 'workspace', child.id, {'sourceSessionId': row['sourceSessionId'], 'parentSessionId': parent_id,
                 'sessionId': child.id, 'title': child.title, 'root': child.working_dir, 'branch': result['actual']['branch'], 'status': 'ready',
                 'relationKind': 'integration', 'actual': result['actual'], 'repository': row['target'], 'mergeOperationId': row['id'],

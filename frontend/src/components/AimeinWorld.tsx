@@ -8,7 +8,7 @@ import { AimeinHotbar, tools } from './AimeinHotbar';
 import type { AimeinPlayState } from '../utils/aimeinPlay';
 
 const Scene = lazy(() => import('./AimeinWorldScene'));
-const controlStyle: React.CSSProperties = { border: '1px solid #487573', borderRadius: 8, background: '#153b3b', color: '#d9eee3', padding: '8px 12px', fontSize: 12, cursor: 'pointer' };
+const controlStyle: React.CSSProperties = { border: '1px solid #487573', borderRadius: 'var(--ui-radius-sm, 2px)', background: '#153b3b', color: '#d9eee3', padding: '8px 12px', fontSize: 12, cursor: 'pointer' };
 
 class SceneBoundary extends React.Component<{ children: React.ReactNode; onFailure: () => void }, { failed: boolean }> {
   state = { failed: false };
@@ -104,7 +104,7 @@ export const AimeinWorld: React.FC<{
     if (!props.play || event.altKey || event.ctrlKey || event.metaKey || (event.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"]')) return;
     const tool = tools[Number(event.key) - 1];
     if (tool) { event.preventDefault(); props.play.onTool(tool.id); }
-  }} data-testid="aimein-world" data-tool={props.play?.tool} data-layout={layout} data-active={active} data-reduced-motion={reduced} style={{ position: 'relative', border: '1px solid #315e5a', borderRadius: 18, overflow: 'hidden', background: '#10282b', color: '#dceee2', minWidth: 0, ...(props.contained ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : {}) }}>
+  }} data-testid="aimein-world" data-tool={props.play?.tool} data-layout={layout} data-active={active} data-reduced-motion={reduced} style={{ position: 'relative', border: '1px solid #315e5a', borderRadius: 'var(--ui-radius-lg, 3px)', overflow: 'hidden', background: '#10282b', color: '#dceee2', minWidth: 0, ...(props.contained ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : {}) }}>
     <div style={{ padding: '16px 18px 10px', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', ...stripStyle }}>
       <div style={{ marginRight: 'auto', minWidth: 0, flex: 1 }}><div data-testid="aimein-world-activity" style={{ fontSize: 11, color: motion.activity.length ? '#b9edbe' : '#a2c8b2' }}>{props.activityLabel ? `${motion.activity.length ? '●' : '◇'} ${props.activityLabel}` : 'AIMEIN'}{motion.activity.length > 0 && reduced ? ' · 正在工作（减少动态）' : ''}</div>{!props.contained && <strong style={{ display: 'block', marginTop: 6, fontSize: 17 }}>{props.preparing ? '你的第一座工坊' : '目标正在这里成形'}</strong>}</div>
       {props.play && <button style={actionStyle} aria-expanded={menu} onClick={() => setMenu(v => !v)}>场景菜单</button>}
@@ -133,7 +133,7 @@ export const AimeinWorld: React.FC<{
         <button style={{ ...actionStyle, position: 'absolute', right: 14, bottom: 14, background: '#153b3be8' }} onClick={() => setFocus(f => ({ anchor: null, serial: f.serial + 1 }))}>回到全景</button>
         {!compact && <div style={{ position: 'absolute', left: 18, bottom: 17, color: '#a5c8bd', fontSize: 11, pointerEvents: 'none', maxWidth: '65%' }}>{phase || (reduced ? '已按偏好减少动态效果' : '拖动环视 · 点击观察 · 双指缩放')}</div>}
       </div>
-      <div style={props.play ? { display: menu ? 'block' : 'none', position: 'absolute', top: compact ? 35 : 48, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2cf5', border: '1px solid #68846c', borderRadius: 8 } : { flexShrink: 0 }}>
+      <div style={props.play ? { display: menu ? 'block' : 'none', position: 'absolute', top: compact ? 35 : 48, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2cf5', border: '1px solid #68846c', borderRadius: 'var(--ui-radius-sm, 2px)' } : { flexShrink: 0 }}>
       {!props.preparing && <details open={!props.contained || compact && !!props.play} style={{ flexShrink: 0, maxHeight: props.contained && !compact ? '35%' : undefined, overflow: 'auto' }}>
         <summary style={{ padding: '5px 8px', cursor: 'pointer', fontSize: 11 }}>拆分、聚合与路径</summary>
         <div style={{ padding: '12px 18px', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderTop: '1px solid #31514d', ...stripStyle }}>
@@ -157,14 +157,14 @@ export const AimeinWorld: React.FC<{
       </div>
       {!props.preparing && !props.contained && <details style={{ margin: '0 18px 16px', fontSize: 12, color: '#a9c7b9' }}><summary style={{ cursor: 'pointer' }}>子目标与阶段范围</summary>{projection.targets.map(t => <p key={t.id}>{t.id} · {t.title} · {t.verified ? '共同核实' : '待核实'} · {t.inSprint ? '本阶段' : projection.scoped ? '阶段外' : '范围待确认'}</p>)}</details>}
     </>}
-    <div style={quietStatic ? { display: menu ? 'flex' : 'none', flexDirection: 'column', position: 'absolute', top: 35, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2c', border: '1px solid #68846c', borderRadius: 8 } : compact && useStatic ? { display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 60, overflow: 'hidden' } : { display: 'contents' }}>
+    <div style={quietStatic ? { display: menu ? 'flex' : 'none', flexDirection: 'column', position: 'absolute', top: 35, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2c', border: '1px solid #68846c', borderRadius: 'var(--ui-radius-sm, 2px)' } : compact && useStatic ? { display: 'flex', flexDirection: 'column', flex: '0 1 auto', minHeight: 60, overflow: 'hidden' } : { display: 'contents' }}>
       <div style={compact && useStatic ? { minHeight: 0, overflow: 'auto', flex: 1 } : { display: 'contents' }}>
         {(!compact || !props.observing || menu || useStatic) && <AimeinTaskMap targets={projection.targets} page={page} selected={targetId} hover={hoverId} quiet={props.observing} compact={compact} staticView={useStatic} onPage={showTaskPage} onTarget={id => chooseTarget(id, true)} />}
       </div>
       {props.play && <AimeinHotbar play={{ ...props.play, onTool: tool => { setMenu(false); props.play!.onTool(tool); } }} compact={compact} quiet={props.observing || compact && useStatic} />}
       {quietStatic && historyStrip}
     </div>
-    {compact && useStatic && !quietStatic && menu && <div style={{ position: 'absolute', top: 35, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2c', border: '1px solid #68846c', borderRadius: 8 }}>{historyStrip}</div>}
+    {compact && useStatic && !quietStatic && menu && <div style={{ position: 'absolute', top: 35, left: 6, right: 6, maxHeight: '75%', overflow: 'auto', zIndex: 5, background: '#102c2c', border: '1px solid #68846c', borderRadius: 'var(--ui-radius-sm, 2px)' }}>{historyStrip}</div>}
     {!compact && historyStrip}
   </div>;
 };

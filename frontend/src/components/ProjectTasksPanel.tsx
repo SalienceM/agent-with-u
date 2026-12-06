@@ -144,7 +144,7 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
   return <>
     {!initialAction && <WorkflowButton tone="quiet" icon="branch" aria-label="分支副本与合并" onClick={() => { setRevision(n => n + 1); setOpen(true); }} style={{ whiteSpace: 'nowrap' }}>分支副本</WorkflowButton>}
     {open && <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 31100, display: 'grid', placeItems: 'center', padding: 10, background: '#0007' }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="分支副本" style={{ ...workflowDialogStyle, width: creationView ? 'min(560px, 100%)' : 'min(1060px, 100%)', height: creationView ? undefined : 'min(86vh, 800px)', maxHeight: 'calc(100dvh - 24px)', display: 'flex', flexDirection: 'column', background: 'var(--theme-panel-solid, var(--theme-bg-secondary, white))', color: 'var(--theme-text, black)', borderRadius: 16, overflow: 'hidden' }}
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="分支副本" style={{ ...workflowDialogStyle, width: creationView ? 'min(560px, 100%)' : 'min(1060px, 100%)', height: creationView ? undefined : 'min(86vh, 800px)', maxHeight: 'calc(100dvh - 24px)', display: 'flex', flexDirection: 'column', background: 'var(--theme-panel-solid, var(--theme-bg-secondary, white))', color: 'var(--theme-text, black)', borderRadius: 'var(--ui-radius-lg, 3px)', overflow: 'hidden' }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') { event.preventDefault(); close(); }

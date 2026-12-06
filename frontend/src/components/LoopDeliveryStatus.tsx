@@ -20,7 +20,7 @@ const labels: Record<string, string> = {
   local: '局部阻塞', global: '全局阻塞', safety: '安全阻塞', authorization: '授权阻塞', human: '需人工输入', passed: '通过',
 };
 const box: React.CSSProperties = {
-  border: '1px solid var(--theme-border)', borderRadius: 8, padding: 10,
+  border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 10,
   marginBottom: 10, fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)',
 };

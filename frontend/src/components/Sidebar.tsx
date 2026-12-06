@@ -17,7 +17,7 @@ import type { FavoritePhase } from '../utils/sessionFavorites';
 
 import { SkillBindingTree } from './SkillBindingTree';
 import { InteractionBadge } from './UserInteractionsPanel';
-import { taskSessionTree, projectTaskSessions } from '../utils/taskSessionTree';
+import { backendTaskSlots, taskSessionTree, projectTaskSessions } from '../utils/taskSessionTree';
 import { SessionBranchDialog } from './SessionBranchDialog';
 import { SessionBranchStatusDialog } from './SessionBranchStatusDialog';
 import { ProjectTransferDialog } from './ProjectTransferDialog';
@@ -30,6 +30,7 @@ interface Session extends SessionViewMetadata {
   updatedAt: number;
   workingDir: string;
   backendId: string;
+  handoffSourceId?: string; handoffSelectedAt?: number; createdAt?: number; ownerId?: string;
   abilities?: { skills: string[]; prompts: string[]; constraints?: string; kitToolsMode?: 'auto' | 'on' | 'off'; workspaceToolsMode?: 'on' | 'off' };
   // ★ session 级执行节点归属（由 api.listSessions 合并时注入）
   execKey?: string;
@@ -75,6 +76,7 @@ interface Props {
   activeWorkbenchTab?: WorkbenchTab;
   activeSessionId: string | null;
   onSelectSession: (id: string) => void;
+  onSwitchBackend?: (id: string) => void;
   onRequestViewMode?: (id: string, mode: SessionViewMode) => void;
   onNewSession: () => void;
   onDeleteSession?: (id: string) => void;
@@ -95,12 +97,13 @@ interface Props {
   activeCodexRemoteHost?: string;
   activeEngineMode?: boolean;
   sessionLimit?: number;
+  experimentalProjectTransfers?: boolean;
   fileFocusRequest?: FileFocusRequest | null;
   onAttentionChange?: (context: AttentionContext | null) => void;
 }
 
 // ★ Wrap with React.memo to prevent unnecessary re-renders when parent updates
-export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab }) => {
+export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onSwitchBackend, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, experimentalProjectTransfers = false, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab }) => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const revealPrivate = useSessionVisibility();
   const shownSessions = useMemo(() => sessions.filter(row => canShowSession(row, revealPrivate)), [sessions, revealPrivate]);
@@ -120,13 +123,15 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     anchor?: HTMLElement;
   } | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<Session | null>(null);
-  const [branchDialog, setBranchDialog] = useState<{ session: Session; action: 'create' | 'manage' | 'merge' } | null>(null);
+  const [branchDialog, setBranchDialog] = useState<{ session: Session; action: 'create' | 'manage' | 'merge'; anchor?: HTMLElement } | null>(null);
   const [branchStatus, setBranchStatus] = useState<{ session: Session; anchor?: HTMLElement } | null>(null);
   const [projectTransfer, setProjectTransfer] = useState<{ session: Session; mode: 'project' | 'return'; anchor?: HTMLElement } | null>(null);
+  useEffect(() => { if (!experimentalProjectTransfers) setProjectTransfer(null); }, [experimentalProjectTransfers]);
   const [gitDialog, setGitDialog] = useState<{ session: Session; anchor?: HTMLElement } | null>(null);
   const branchParents = useMemo(() => new Set(sessions.filter(session => session.relationKind === 'task' && session.parentSessionId)
     .map(session => `${session.execKey || 'local'}:${session.parentSessionId}`)), [sessions]);
   const contextHasBranches = !!sessionContextMenu && branchParents.has(`${sessionContextMenu.session.execKey || 'local'}:${sessionContextMenu.session.id}`);
+  const canCheckBranchStatus = !!sessionContextMenu?.session.workingDir && !sessionContextMenu.session.parentSessionId;
   const [sessionToDestroy, setSessionToDestroy] = useState<Session | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<SessionDeletionResult | null>(null);
@@ -662,26 +667,27 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
   }, [conversionGoal, conversionChoices, conversionWorkflow, converting, onSelectSession, refresh, sessionToConvert]);
 
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+  const slots = useMemo(() => backendTaskSlots(shownSessions, activeSessionId, activeExecKey), [shownSessions, activeSessionId, activeExecKey]);
   const [expandedSessionFamilies, setExpandedSessionFamilies] = useState<Set<string>>(new Set());
   // 子项是普通 Session，默认收在主项下；从标签页等入口切入子项时展开所属主项。
   const activeFamilyKey = useMemo(() => {
-    const family = taskSessionTree(shownSessions, new Set(), true).find(row => row.depth === 0 && row.children.some(child =>
-      child.id === activeSessionId && (!activeExecKey || (child.execKey || 'local') === activeExecKey)));
+    const family = taskSessionTree(slots.rows, new Set(), true).find(row => row.depth === 0 && row.children.some(child =>
+      slots.selected.get(child)?.id === activeSessionId && (!activeExecKey || (child.execKey || 'local') === activeExecKey)));
     return family ? `${family.item.execKey || 'local'}:${family.item.id}` : '';
-  }, [shownSessions, activeSessionId, activeExecKey]);
+  }, [slots, activeSessionId, activeExecKey]);
   useEffect(() => {
     if (activeFamilyKey) setExpandedSessionFamilies(old => old.has(activeFamilyKey) ? old : new Set(old).add(activeFamilyKey));
   }, [activeFamilyKey, activeSessionId]);
   const visibleSessions = useMemo(() => {
     const filtered = normalizedSearch
-      ? shownSessions.filter((session) => [
+      ? slots.rows.filter(anchor => slots.members.get(anchor)!.some((session) => [
           session.title,
           session.workingDir,
           session.backendId,
           session.execLabel,
           session.sessionType,
-        ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedSearch)))
-      : [...shownSessions.filter(row => row.isTrashed), ...projectTaskSessions(shownSessions.filter(row => !row.isTrashed), false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId)];
+        ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedSearch))))
+      : [...slots.rows.filter(row => row.isTrashed), ...projectTaskSessions(slots.rows.filter(row => !row.isTrashed), false, `${activeExecKey || 'local'}:${activeSessionId}`).filter(session => session.relationKind !== 'review' || session.pinned || session.id === activeSessionId)];
     if (normalizedSearch) {
       const seen = new Set(filtered.map(row => `${row.execKey || 'local'}:${row.id}`));
       for (let i = 0; i < filtered.length; i++) {
@@ -694,7 +700,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       }
     }
     return [...filtered].sort(sortSessionsByPriority);
-  }, [shownSessions, normalizedSearch, activeSessionId, activeExecKey]);
+  }, [slots, shownSessions, normalizedSearch, activeSessionId, activeExecKey]);
   const collapsedSessionFamilies = useMemo(() => new Set(visibleSessions
     .map(row => `${row.execKey || 'local'}:${row.id}`).filter(key => !expandedSessionFamilies.has(key))), [visibleSessions, expandedSessionFamilies]);
 
@@ -717,7 +723,8 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     const privateSessions = visibleSessions.filter(row => row.isPrivate && !row.isArchived && !row.isTrashed);
     if (privateSessions.length) map.set('__private__', { key: '__private__', label: '私密', isLocal: false, isDefault: false, sessions: privateSessions });
     const families = taskSessionTree(visibleSessions.filter(row => !row.isPrivate && !row.isArchived && !row.isTrashed), new Set(), true).filter(row => row.depth === 0);
-    const isFavorite = (row: typeof families[number]) => row.item.pinned || row.children.some(child => child.pinned);
+    const slotPinned = (row: Session) => slots.members.get(row)?.some(member => member.pinned);
+    const isFavorite = (row: typeof families[number]) => slotPinned(row.item) || row.children.some(slotPinned);
     const pinnedSessions = families.filter(isFavorite).flatMap(row => [row.item, ...row.children]);
     if (pinnedSessions.length) {
       map.set('__pinned__', {
@@ -760,7 +767,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       return a.label.localeCompare(b.label);
     });
     return arr;
-  }, [visibleSessions, normalizedSearch, maxPerNode]);
+  }, [visibleSessions, normalizedSearch, maxPerNode, slots]);
 
   const toggleGroup = useCallback((key: string) => {
     const profile = getCurrentUserProfile();
@@ -823,7 +830,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           right: -5px;
           min-width: 16px;
           height: 16px;
-          border-radius: 8px;
+          border-radius: var(--ui-radius-sm, 2px);
           background: #ef4444;
           color: #fff;
           font-size: 9px;
@@ -845,7 +852,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           padding: 6px;
           overflow-y: auto;
           border: 1px solid var(--theme-border, rgba(127,127,127,.24));
-          border-radius: 9px;
+          border-radius: var(--ui-radius-lg, 3px);
           background: var(--theme-popover-bg, var(--theme-bg-secondary, #fff));
           opacity: 1;
           backdrop-filter: none;
@@ -876,7 +883,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           align-items: center;
           gap: 9px;
           border: 0;
-          border-radius: 6px;
+          border-radius: var(--ui-radius-sm, 2px);
           background: transparent;
           color: var(--theme-text, #1f2328);
           cursor: pointer;
@@ -966,7 +973,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
             <path d="m20 20-3.5-3.5" />
           </svg>
           <button type="button" role="switch" aria-label="显示私密 Session" aria-checked={revealPrivate}
-            onClick={() => showPrivateSessions(!revealPrivate)} style={{ border: '1px solid var(--theme-border)', borderRadius: 5, padding: '6px 4px', color: 'var(--theme-text)', background: 'transparent', fontSize: 11, flexShrink: 0 }} title="显示私密 Session（刷新后关闭）">◈ {revealPrivate ? '隐藏私密' : '显示私密'}</button>
+            onClick={() => showPrivateSessions(!revealPrivate)} style={{ border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '6px 4px', color: 'var(--theme-text)', background: 'transparent', fontSize: 11, flexShrink: 0 }} title="显示私密 Session（刷新后关闭）">◈ {revealPrivate ? '隐藏私密' : '显示私密'}</button>
           <input
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
@@ -990,7 +997,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, overflow: 'auto' }}>
           {([['market', '扩展市场', '查找、比较和安装 Agent Skills'], ['library', 'Skills 与 Prompts', '管理已安装技能、提示词与运行环境']] as const).map(([tab, label, detail]) => (
             <button key={tab} onClick={() => onOpenExtension?.(tab)} style={{ textAlign: 'left', padding: 12,
-              border: '1px solid var(--theme-border)', borderRadius: 6, cursor: 'pointer', color: 'var(--theme-text)',
+              border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer', color: 'var(--theme-text)',
               background: activeWorkbenchTab === tab ? 'var(--theme-accent-bg)' : 'transparent' }}>
               <strong>{label}</strong><div style={{ marginTop: 6, fontSize: 11, lineHeight: 1.5, color: 'var(--theme-text-muted)' }}>{detail}</div>
             </button>
@@ -999,7 +1006,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
         </div>
       ) : view === 'files' ? (
         activeEngineMode ? <p style={{ padding: 14, fontSize: 12, color: 'var(--theme-text-muted)' }}>文件目录已在当前 Engine 工作区中打开。</p> : activeCodexRemoteHost ? (
-          <div style={{ margin: 12, padding: 14, border: '1px solid var(--theme-border)', borderRadius: 8, color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.65 }}>
+          <div style={{ margin: 12, padding: 14, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', color: 'var(--theme-text-muted)', fontSize: 12, lineHeight: 1.65 }}>
             <div style={{ color: 'var(--theme-text)', fontWeight: 600, marginBottom: 5 }}>🌐 Codex SSH Remote · {activeCodexRemoteHost}</div>
             当前会话的文件与命令位于 SSH 主机上，由远端 Codex 工具操作。为避免误操作本机同名目录，这里不展示本机文件树。
           </div>
@@ -1093,17 +1100,18 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               {!isCollapsed && (
                 <div style={showGroupHeader ? groupSessionsStyle : undefined}>
                 {(isTrashGroup ? group.sessions.map(item => ({ item, depth: 0, children: [] as Session[] })) : taskSessionTree(group.sessions, collapsedSessionFamilies, !!normalizedSearch)).map(({ item: s, depth, children }) => {
-                const isRunning = streamingSessions.has(s.id);
-                const isCompleted = !isRunning && completedSessions.has(s.id);
-                const isActive = s.id === activeSessionId;
+                const member = slots.selected.get(s) || s;
+                const isRunning = streamingSessions.has(member.id);
+                const isCompleted = !isRunning && completedSessions.has(member.id);
+                const isActive = member.id === activeSessionId;
                 const attention = mergeAttention(sessions, s.id, s.execKey || 'local', streamingSessions);
                 const isContextTarget = sessionContextMenu?.session.id === s.id;
                 const familyKey = `${s.execKey || 'local'}:${s.id}`;
                 const familyExpanded = !!normalizedSearch || expandedSessionFamilies.has(familyKey);
                 // “接管既有 thread”是来源，“SSH Codex”是执行位置；两者可同时成立。
-                const isCodexAttached = s.codexThreadAttached === true
-                  || (s.codexThreadAttached === undefined && s.codexConnectionMode === 'node');
-                const isCodexSsh = s.codexConnectionMode === 'ssh';
+                const isCodexAttached = member.codexThreadAttached === true
+                  || (member.codexThreadAttached === undefined && member.codexConnectionMode === 'node');
+                const isCodexSsh = member.codexConnectionMode === 'ssh';
                 const rowBackground = getSessionRowBackground(s.sidebarColor || '', isActive);
 
                 return (
@@ -1112,7 +1120,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                   tabIndex={-1}
                   onClick={() => {
                     setSessionContextMenu(null);
-                    onSelectSession(s.id);
+                    onSelectSession(member.id);
                   }}
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -1130,7 +1138,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     ...(isRunning ? { borderColor: '#22c55e55' } : {}),
                     ...(isCompleted ? { borderColor: '#ef444455' } : {}),
                   }}
-                  title={[s.title, s.workingDir, getBackendShortLabel(s.backendId)].filter(Boolean).join('\n')}
+                  title={[s.title, s.workingDir, getBackendShortLabel(member.backendId)].filter(Boolean).join('\n')}
                 >
                   {children.length > 0 && <button type="button" aria-label={`${familyExpanded ? '收起' : '展开'} ${s.title} 的子 Session`}
                     aria-expanded={familyExpanded} disabled={!!normalizedSearch}
@@ -1156,7 +1164,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                       title="点击确认已查看"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onAcknowledgeSession?.(s.id);
+                        onAcknowledgeSession?.(member.id);
                       }}
                       style={completedDotStyle}
                     >
@@ -1188,16 +1196,12 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     </div>
                   )}
                   <div style={compactActionsStyle}>
-                    <InteractionBadge sessionId={s.id} executor={s.execKey} onOpen={() => onSelectSession(s.id)} />
-                    <span
-                      style={{
-                        ...compactBackendStyle,
-                        background: getBackendBadgeColor(s.backendId),
-                      }}
-                      title={getBackendShortLabel(s.backendId)}
-                    >
-                      {getBackendShortLabel(s.backendId)}
-                    </span>
+                    <InteractionBadge sessionId={member.id} executor={member.execKey} onOpen={() => onSelectSession(member.id)} />
+                    {onSwitchBackend && !s.isArchived && !s.isTrashed && s.sessionType !== 'loop' && s.relationKind !== 'review' && s.codexConnectionMode !== 'ssh'
+                      ? <button type="button" title={`切换 Backend · ${member.backendId}`} aria-label={`为 ${s.title} 切换 Backend`}
+                        style={{ ...compactBackendStyle, background: getBackendBadgeColor(member.backendId), border: 0, cursor: 'pointer' }}
+                        onClick={event => { event.stopPropagation(); onSwitchBackend(member.id); }}>{getBackendShortLabel(member.backendId)} ▾</button>
+                      : <span style={{ ...compactBackendStyle, background: getBackendBadgeColor(member.backendId) }}>{getBackendShortLabel(member.backendId)}</span>}
                     {s.pinned && <span style={{ color: '#f5c451', fontSize: 13 }} title="已置顶">★</span>}
                     {s.privacyStatus && <button type="button" data-privacy-status={s.privacyStatus}
                       aria-label={`私密状态：${privacyStatusLabel(s.privacyStatus)}`} title={s.privacyMessage}
@@ -1241,10 +1245,14 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
       </div></div></AppModalPortal>}
 
       {branchDialog && allowed(branchDialog.session) && <SessionBranchDialog key={`${branchDialog.session.execKey || 'local'}:${branchDialog.session.id}:${branchDialog.action}`}
-        session={branchDialog.session} action={branchDialog.action} onClose={() => setBranchDialog(null)} onOpenSession={onSelectSession} />}
+        session={branchDialog.session} action={branchDialog.action} focusTarget={branchDialog.anchor} onClose={() => setBranchDialog(null)} onOpenSession={onSelectSession} />}
       {branchStatus && allowed(branchStatus.session) && <SessionBranchStatusDialog key={`${branchStatus.session.execKey || 'local'}:${branchStatus.session.id}`}
-        session={branchStatus.session} focusTarget={branchStatus.anchor} onClose={() => setBranchStatus(null)} />}
-      {projectTransfer && allowed(projectTransfer.session) && <ProjectTransferDialog key={`${projectTransfer.session.execKey || 'local'}:${projectTransfer.session.id}:${projectTransfer.mode}`}
+        session={branchStatus.session} focusTarget={branchStatus.anchor} onClose={() => setBranchStatus(null)}
+        onManage={() => {
+          setBranchDialog({ ...branchStatus, action: branchStatus.session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' });
+          setBranchStatus(null);
+        }} />}
+      {experimentalProjectTransfers && projectTransfer && allowed(projectTransfer.session) && <ProjectTransferDialog key={`${projectTransfer.session.execKey || 'local'}:${projectTransfer.session.id}:${projectTransfer.mode}`}
         session={projectTransfer.session} mode={projectTransfer.mode} focusTarget={projectTransfer.anchor} onClose={() => setProjectTransfer(null)} onOpenSession={onSelectSession} />}
       {gitDialog && allowed(gitDialog.session) && <SessionGitDialog key={`${gitDialog.session.execKey}:${gitDialog.session.id}`} session={gitDialog.session}
         focusTarget={gitDialog.anchor} onClose={() => setGitDialog(null)} />}
@@ -1269,15 +1277,20 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           {!sessionContextMenu.session.isTrashed && <>
           {!sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && !sessionContextMenu.session.workspaceId && sessionContextMenu.session.codexConnectionMode !== 'ssh' && <button type="button" role="menuitem" className="awu-session-context-item"
             onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'create' }); setSessionContextMenu(null); }}><span className="awu-session-context-icon">⑂</span><span>新建分支副本</span></button>}
-          {contextHasBranches && !sessionContextMenu.session.parentSessionId && !sessionContextMenu.session.relationKind && sessionContextMenu.session.workingDir && <button type="button" role="menuitem" className="awu-session-context-item"
-            onClick={() => { setBranchStatus({ session: sessionContextMenu.session, anchor: sessionContextMenu.anchor }); setSessionContextMenu(null); }}>
-            <span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>检查分支状态</span>
+          {contextHasBranches && !sessionContextMenu.session.relationKind && <button type="button" role="menuitem" className="awu-session-context-item"
+            onClick={() => {
+              const { session, anchor } = sessionContextMenu;
+              if (canCheckBranchStatus) setBranchStatus({ session, anchor });
+              else setBranchDialog({ session, anchor, action: session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' });
+              setSessionContextMenu(null);
+            }}>
+            <span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>{canCheckBranchStatus ? '检查分支状态' : '管理分支'}</span>
           </button>}
           {sessionContextMenu.session.relationKind === 'task' && sessionContextMenu.session.parentSessionId && <>
             <button type="button" role="menuitem" aria-label="合并到主 Session" className="awu-session-context-item" onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'merge' }); setSessionContextMenu(null); }}><span aria-hidden="true" className="awu-session-context-icon">⇄</span><span>合并到主 Session</span></button>
             <button type="button" role="menuitem" className="awu-session-context-item" onClick={() => { const parent = sessionContextMenu.session.parentSessionId!; setSessionContextMenu(null); onSelectSession(parent); }}>打开主 Session</button>
           </>}
-          {sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && !['review', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <>
+          {experimentalProjectTransfers && sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && !['review', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <>
             {!sessionContextMenu.session.parentSessionId && <button type="button" role="menuitem" className="awu-session-context-item" onClick={() => {
               setProjectTransfer({ session: sessionContextMenu.session, mode: 'project', anchor: sessionContextMenu.anchor }); setSessionContextMenu(null);
             }}><span aria-hidden="true" className="awu-session-context-icon">↗</span><span>发送项目到节点</span></button>}
@@ -1285,8 +1298,6 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               setProjectTransfer({ session: sessionContextMenu.session, mode: 'return', anchor: sessionContextMenu.anchor }); setSessionContextMenu(null);
             }}><span aria-hidden="true" className="awu-session-context-icon">↩</span><span>回传项目成果</span></button>
           </>}
-          {contextHasBranches && !['review', 'task', 'integration'].includes(sessionContextMenu.session.relationKind || '') && <button type="button" role="menuitem" className="awu-session-context-item"
-            onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: sessionContextMenu.session.codexConnectionMode === 'ssh' ? 'merge' : 'manage' }); setSessionContextMenu(null); }}><span aria-hidden="true" className="awu-session-context-icon">⑂</span><span>分支与合并</span></button>}
           {sessionContextMenu.session.relationKind === 'integration' && <button type="button" role="menuitem" className="awu-session-context-item"
             onClick={() => { setBranchDialog({ session: sessionContextMenu.session, action: 'merge' }); setSessionContextMenu(null); }}>返回合并记录</button>}
           {sessionContextMenu.session.workingDir && sessionContextMenu.session.codexConnectionMode !== 'ssh' && <button type="button" role="menuitem" className="awu-session-context-item"
@@ -1459,7 +1470,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                 <span style={{ marginLeft: 6, color: 'var(--theme-accent)', fontSize: 13, fontWeight: 500 }}>"{abilityPickerSession.title}"</span>
               </span>
               <button aria-label="关闭绑定能力" onClick={closeAbilityPicker} style={{
-                fontSize: 14, padding: '2px 6px', borderRadius: 4,
+                fontSize: 14, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
                 border: '1px solid var(--theme-border)', background: 'transparent',
                 color: 'var(--theme-text-muted)', cursor: 'pointer', width: 24, height: 24,
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
@@ -1487,7 +1498,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                   <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--theme-text)', marginBottom: 6, textTransform: 'uppercase' }}>⚡ Skills</div>
                   <div style={{
                     flex: isMobile ? '0 0 auto' : 1, overflowY: 'auto', border: '1px solid var(--theme-border)',
-                    borderRadius: 8, overflowX: 'hidden', padding: '4px'
+                    borderRadius: 'var(--ui-radius-sm, 2px)', overflowX: 'hidden', padding: '4px'
                   }}>
                     {availableSkills.length > 0 ? (
                       <SkillBindingTree skills={availableSkills} selected={abilityPickerSession.abilities?.skills || []}
@@ -1506,16 +1517,16 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                   <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--theme-text)', marginBottom: 6, textTransform: 'uppercase' }}>📝 Prompts</div>
                   <div style={{
                     flex: isMobile ? '0 0 auto' : 1, overflowY: 'auto', border: '1px solid var(--theme-border)',
-                    borderRadius: 8, overflowX: 'hidden', padding: '4px'
+                    borderRadius: 'var(--ui-radius-sm, 2px)', overflowX: 'hidden', padding: '4px'
                   }}>
-                    <section aria-label="AWU 应用工具" style={{ padding: '8px 10px', borderBottom: '1px solid var(--theme-border)', borderRadius: 6, marginBottom: 4 }}>
+                    <section aria-label="AWU 应用工具" style={{ padding: '8px 10px', borderBottom: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', marginBottom: 4 }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600 }}>
                         🌐 跨节点工作区协作
                         <select aria-label="应用工具激活模式" disabled={!abilityReady || abilitySaving}
                           value={abilityPickerSession.abilities?.workspaceToolsMode || 'on'}
                           onChange={event => void saveAbilities({ ...(abilityPickerSession.abilities || { skills: [], prompts: [] }),
                             constraints: constraintsValue, workspaceToolsMode: event.target.value as 'on' | 'off' })}
-                          style={{ color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 5, padding: 4 }}>
+                          style={{ color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 4 }}>
                           <option value="on">启用（按需调用）</option><option value="off">停用</option>
                         </select>
                       </label>
@@ -1524,7 +1535,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                         仅使用时读取数据，不预载历史；操作期间须保持发起窗口连接。下一次发送生效。
                       </div>
                     </section>
-                    <section aria-label="内置 Kit 调用 Prompt" style={{ padding: '8px 10px', borderBottom: '1px solid var(--theme-border)', background: 'var(--theme-accent-bg)', borderRadius: 6, marginBottom: 4 }}>
+                    <section aria-label="内置 Kit 调用 Prompt" style={{ padding: '8px 10px', borderBottom: '1px solid var(--theme-border)', background: 'var(--theme-accent-bg)', borderRadius: 'var(--ui-radius-sm, 2px)', marginBottom: 4 }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, fontWeight: 600 }}>
                         🧰 Kit 调用 <span style={{ color: 'var(--theme-text-muted)', fontSize: 10 }}>内置 Prompt</span>
                         <select aria-label="Kit 调用 Prompt 激活模式" disabled={!abilityReady || abilitySaving}
@@ -1533,7 +1544,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                             const current = abilityPickerSession.abilities || { skills: [], prompts: [] };
                             void saveAbilities({ ...current, constraints: constraintsValue,
                               kitToolsMode: event.target.value as 'auto' | 'on' | 'off' });
-                          }} style={{ fontSize: 12, borderRadius: 5, padding: '4px 6px', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
+                          }} style={{ fontSize: 12, borderRadius: 'var(--ui-radius-sm, 2px)', padding: '4px 6px', color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)' }}>
                           <option value="auto">自动（默认）</option>
                           <option value="on">始终启用</option>
                           <option value="off">停用</option>
@@ -1573,13 +1584,13 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                             <div style={{ display: 'flex', flexShrink: 0, whiteSpace: 'nowrap', gap: 6 }}>
                               <button
                                 onClick={(e) => { e.stopPropagation(); show_preview_prompt(p); }}
-                                style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--theme-border)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer' }}
+                                style={{ fontSize: 10, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer' }}
                               >
                                 预览
                               </button>
                               <button
                                 onClick={(e) => { e.stopPropagation(); setItemToDelete({ type: 'prompts', name: p.name }); }}
-                                style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, border: '1px solid #ef4444', background: 'rgba(239,68,68,0.1)', color: '#ef4444', cursor: 'pointer' }}
+                                style={{ fontSize: 10, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid #ef4444', background: 'rgba(239,68,68,0.1)', color: '#ef4444', cursor: 'pointer' }}
                                 title="取消绑定"
                               >
                                 ✕
@@ -1601,7 +1612,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minHeight: 210 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--theme-text)', marginBottom: 6 }}>
                   临时约束/rule
-                  <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 400, color: 'var(--theme-text-muted)', background: 'var(--theme-accent-bg)', padding: '2px 8px', borderRadius: 4 }}>
+                  <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 400, color: 'var(--theme-text-muted)', background: 'var(--theme-accent-bg)', padding: '2px 8px', borderRadius: 'var(--ui-radius-sm, 2px)' }}>
                     Session 级临时生效
                   </span>
                 </div>
@@ -1615,14 +1626,14 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                     style={{
                       flex: 1, fontSize: 12, resize: 'none',
                       background: 'var(--theme-bg)', border: '1px solid var(--theme-border)',
-                      borderRadius: 8, padding: '10px 12px', color: 'var(--theme-text)',
+                      borderRadius: 'var(--ui-radius-sm, 2px)', padding: '10px 12px', color: 'var(--theme-text)',
                       fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', minHeight: 160,
                     }}
                   />
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8, gap: 8 }}>
                     <button
                       onClick={() => setConstraintsValue('')}
-                      style={{ fontSize: 11, padding: '6px 12px', borderRadius: 6, border: '1px solid var(--theme-border)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer' }}
+                      style={{ fontSize: 11, padding: '6px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)', background: 'transparent', color: 'var(--theme-text-muted)', cursor: 'pointer' }}
                     >
                       清空约束
                     </button>
@@ -1649,14 +1660,14 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid var(--theme-border)' }}>
                     <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--theme-text)' }}>预览内容</h3>
                     <button onClick={() => setPreviewContent(null)} style={{
-                      fontSize: 14, padding: '2px 6px', borderRadius: 4,
+                      fontSize: 14, padding: '2px 6px', borderRadius: 'var(--ui-radius-sm, 2px)',
                       border: '1px solid var(--theme-border)', background: 'transparent',
                       color: 'var(--theme-text-muted)', cursor: 'pointer', width: 24, height: 24
                     }}>
                       ✕
                     </button>
                   </div>
-                  <div style={{ background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 8, padding: 12, maxHeight: 400, overflowY: 'auto' }}>
+                  <div style={{ background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 12, maxHeight: 400, overflowY: 'auto' }}>
                     <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: 13, lineHeight: 1.6, color: 'var(--theme-text)' }}>
                       {previewContent}
                     </pre>
@@ -1785,7 +1796,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
                 placeholder="写清最终要交付什么，以及怎样判断完成…"
                 style={{
                   width: '100%', minHeight: 118, resize: 'vertical', boxSizing: 'border-box',
-                  padding: '10px 12px', borderRadius: 8, border: '1px solid var(--theme-border)',
+                  padding: '10px 12px', borderRadius: 'var(--ui-radius-sm, 2px)', border: '1px solid var(--theme-border)',
                   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)',
                   font: 'inherit', fontSize: 13, lineHeight: 1.55, outline: 'none',
                 }}
@@ -1853,7 +1864,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
               placeholder="销毁"
             />
             {destroyError && (
-              <div role="alert" style={{ marginTop: 9, padding: '7px 9px', borderRadius: 6, background: 'rgba(239,68,68,.10)', color: 'var(--theme-error, #ef4444)', fontSize: 11, lineHeight: 1.5 }}>
+              <div role="alert" style={{ marginTop: 9, padding: '7px 9px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(239,68,68,.10)', color: 'var(--theme-error, #ef4444)', fontSize: 11, lineHeight: 1.5 }}>
                 {destroyError}
               </div>
             )}
@@ -2015,7 +2026,7 @@ const collapsedSidebarStyle: React.CSSProperties = {
 const toggleBtnStyle: React.CSSProperties = {
   width: 'var(--ui-control-height, 30px)',
   height: 'var(--ui-control-height, 30px)',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   background: 'transparent',
   color: 'var(--theme-text-muted, #656d76)',
@@ -2044,7 +2055,7 @@ const viewTabActive: React.CSSProperties = {
 const newBtnStyle: React.CSSProperties = {
   width: 'var(--ui-control-height, 30px)',
   height: 'var(--ui-control-height, 30px)',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   background: 'transparent',
   color: 'var(--theme-text-muted, #656d76)',
@@ -2063,7 +2074,7 @@ const searchWrapStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 6,
   border: '1px solid var(--theme-border, rgba(0,0,0,.12))',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-input-bg, rgba(255,255,255,.04))',
   color: 'var(--theme-text-muted, #656d76)',
 };
@@ -2084,7 +2095,7 @@ const searchClearStyle: React.CSSProperties = {
   height: 18,
   padding: 0,
   border: 'none',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent',
   color: 'var(--theme-text-muted, #656d76)',
   cursor: 'pointer',
@@ -2095,7 +2106,7 @@ const itemStyle: React.CSSProperties = {
   minHeight: 'var(--ui-session-height, 36px)',
   padding: 'var(--ui-session-padding, 5px 8px)',
   border: '1px solid transparent',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer',
   marginBottom: 1,
   position: 'relative',
@@ -2126,7 +2137,7 @@ const compactActionsStyle: React.CSSProperties = {
 const compactBackendStyle: React.CSSProperties = {
   maxWidth: 58,
   padding: '2px 5px',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
@@ -2160,7 +2171,7 @@ const groupHeaderStyle: React.CSSProperties = {
   alignItems: 'center',
   gap: 9,
   padding: '5px 7px 5px 6px',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid transparent',
   cursor: 'pointer',
   color: 'var(--theme-text, #e2e3ea)',
@@ -2188,7 +2199,7 @@ const groupIconStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
 };
 
 const groupTitleWrapStyle: React.CSSProperties = {
@@ -2251,7 +2262,7 @@ const showMoreBtnStyle: React.CSSProperties = {
 const actionBtnStyle: React.CSSProperties = {
   width: 21,
   height: 21,
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: 'none',
   background: 'transparent',
   color: 'var(--theme-text-muted, #656d76)',
@@ -2269,7 +2280,7 @@ const renameInputStyle: React.CSSProperties = {
   fontFamily: 'inherit',
   background: 'var(--theme-input-bg, #ffffff)',
   border: '1px solid var(--theme-accent, #7aa2f7)',
-  borderRadius: 6,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text, #e2e3ea)',
   padding: '2px 6px',
   outline: 'none',
@@ -2279,7 +2290,7 @@ const renameInputStyle: React.CSSProperties = {
 const execBadgeStyle: React.CSSProperties = {
   fontSize: 9,
   padding: '2px 6px',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontWeight: 600,
   color: 'var(--theme-accent, #0969da)',
   background: 'var(--theme-accent-bg, #0969da1a)',
@@ -2293,7 +2304,7 @@ const execBadgeStyle: React.CSSProperties = {
 const backendBadgeStyle: React.CSSProperties = {
   fontSize: 9,
   padding: '2px 6px',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   fontWeight: 500,
   color: 'var(--theme-text, #1f2328)',
   background: 'var(--theme-bg-tertiary, #eaeef2)',
@@ -2327,19 +2338,19 @@ const confirmPanelStyle: React.CSSProperties = {
   overflowY: 'auto',
   background: 'var(--theme-panel-solid, var(--theme-bg-secondary, #ffffff))',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   padding: 24, width: '90%', maxWidth: 400,
   boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
 };
 
 const confirmBtnStyle: React.CSSProperties = {
-  flex: 1, padding: 10, borderRadius: 5,
+  flex: 1, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-error, #cf222e)', border: 'none',
   color: '#fff', fontSize: 14, fontWeight: 500, cursor: 'pointer',
 };
 
 const cancelBtnStyle: React.CSSProperties = {
-  flex: 1, padding: 10, borderRadius: 5,
+  flex: 1, padding: 10, borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary, #f6f8fa)', border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
   color: 'var(--theme-text, #1f2328)', fontSize: 14, cursor: 'pointer',
 };
@@ -2353,13 +2364,13 @@ const colorGridStyle: React.CSSProperties = {
 const colorPresetStyle: React.CSSProperties = {
   height: 44,
   border: '1px solid var(--theme-border, rgba(0,0,0,.15))',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   cursor: 'pointer',
 };
 
 const destroyPathStyle: React.CSSProperties = {
   padding: '9px 10px',
-  borderRadius: 5,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid rgba(239,68,68,.28)',
   background: 'rgba(239,68,68,.07)',
   color: 'var(--theme-text, #e2e3ea)',

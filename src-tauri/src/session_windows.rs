@@ -11,6 +11,26 @@ pub fn is_session_window(label: &str) -> bool {
 }
 pub fn allows_documents(label: &str) -> bool { label == "main" || is_session_window(label) }
 
+#[tauri::command]
+pub async fn open_session_browser_window(window: tauri::Window, id: String) -> Result<(), String> {
+    if !allows_documents(window.label()) || !(16..=80).contains(&id.len())
+        || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+        return Err("invalid_browser_window".into());
+    }
+    let app = window.app_handle();
+    let label = format!("browser-{id}");
+    let child = match app.get_webview_window(&label) {
+        Some(child) => child,
+        None => tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(
+            format!("index.html?sessionBrowserWindow={id}").into()))
+            .title("会话浏览器 · AgentWithU")
+            .inner_size(1040.0, 800.0).min_inner_size(320.0, 280.0)
+            .build().map_err(|error| error.to_string())?,
+    };
+    child.show().and_then(|_| child.unminimize()).and_then(|_| child.set_focus())
+        .map_err(|error| error.to_string())
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExitState { dirty_documents: usize, pending_saves: usize, terminals: usize, #[serde(default)] language_services: usize }

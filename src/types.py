@@ -258,11 +258,11 @@ class Session:
     # Relay users; ownership belongs to the Session, never to the process.
     # Legacy sessions without this field are deliberately local-only.
     owner_id: str = "local"
-    # ★ 运行参数与 Backend 解耦。Backend 表示账号/连接/运行器；同一个 Codex
-    #   Backend 可按会话选择不同模型与 reasoning effort。None 表示沿用 Backend/
-    #   Codex 自身默认配置，非 Codex Backend 会安全忽略这两个字段。
+    # 同一 Backend 上可按会话覆盖模型和原生运行参数。None 表示沿用运行器默认配置。
     model_override: Optional[str] = None
     reasoning_effort: Optional[str] = None
+    # Codex 服务档位独立于推理强度。旧会话缺省时保留原生配置。
+    service_tier: Optional[str] = field(default=None, kw_only=True)
     agent_session_id: Optional[str] = None
     harness_loop_agent_session_id: Optional[str] = None  # 与普通聊天原生历史分离
     # Codex transport: empty = regular local CLI, "node" = app-server on the
@@ -341,8 +341,18 @@ class Session:
     history_archive_completed: bool = False
     # 跨 Backend 的新会话只接收有界文字交接，不继承原生线程或用量。
     backend_handoff: dict = field(default_factory=dict)
+    # 切回既有 Backend 的交接资料由独立 sidecar 原子提交，创建来源始终不变。
+    backend_resume: dict = field(default_factory=dict, repr=False)
     # 未识别持久字段仅供原样写回，绝不加入跨节点/UI 投影。
     persisted_extra: dict = field(default_factory=dict, repr=False)
+
+    def handoff_meta(self) -> dict:
+        incoming = self.backend_resume or self.backend_handoff
+        return {"handoffSourceId": self.backend_handoff.get("sourceSessionId"),
+                "handoffSourceTitle": self.backend_handoff.get("sourceTitle"),
+                "handoffIncomingId": incoming.get("sourceSessionId"),
+                "handoffIncomingTitle": incoming.get("sourceTitle"),
+                "handoffSelectedAt": self.backend_resume.get("switchedAt", 0)}
 
     def collaboration_meta(self) -> dict:
         return {
@@ -373,9 +383,11 @@ class Session:
             "workingDir": self.working_dir,  # ★ Prominent: directory is primary
             "backendId": self.backend_id,
             "backendHandoff": self.backend_handoff,
+            **self.handoff_meta(),
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,
+            "serviceTier": self.service_tier,
             "agentSessionId": self.agent_session_id,
             "harnessLoopAgentSessionId": self.harness_loop_agent_session_id,
             "codexConnectionMode": self.codex_connection_mode,
@@ -428,11 +440,11 @@ class Session:
             "messageCount": len(self.messages),
             "workingDir": self.working_dir,  # ★ Show directory in sidebar
             "backendId": self.backend_id,
-            "handoffSourceId": self.backend_handoff.get('sourceSessionId'),
-            "handoffSourceTitle": self.backend_handoff.get('sourceTitle'),
+            **self.handoff_meta(),
             "ownerId": self.owner_id,
             "modelOverride": self.model_override,
             "reasoningEffort": self.reasoning_effort,
+            "serviceTier": self.service_tier,
             "codexConnectionMode": self.codex_connection_mode,
             "codexRemoteHost": self.codex_remote_host,
             "codexThreadAttached": self.codex_thread_attached,

@@ -141,17 +141,21 @@ test('IME Enter does not send, expanded Enter inserts newline, Escape returns fo
   await expect(input).toBeFocused(); await expect(input).toHaveValue('中文\nsecond');
 });
 
-test('submission clears only an accepted matching draft, never late edits or unknown requests', async ({ page }) => {
+for (const state of ['accepted', 'queued']) test(`late ${state} receipt hides the status row and preserves the new draft`, async ({ page }) => {
   await mount(page);
   await page.evaluate(() => { (window as any).composerFixture.receipts = true; });
   const input = page.locator('.chat-textarea');
   await input.fill('original'); await input.press('Enter');
   await expect(input).toHaveValue('original');
   await input.fill('new draft during submission');
-  await page.evaluate(() => (window as any).composerFixture.reply('accepted'));
+  const receipts = page.getByLabel('输入接收回执');
+  await expect(receipts).toBeVisible();
+  await page.evaluate(state => (window as any).composerFixture.reply(state), state);
+  await expect(receipts).toHaveCount(0);
   await expect(input).toHaveValue('new draft during submission');
   await input.press('Enter');
   await page.evaluate(() => (window as any).composerFixture.reply('unknown', 1));
+  await expect(receipts.locator('summary')).toHaveText('接收结果未知 · 未重发');
   await input.press('Enter');
   expect(await page.evaluate(() => (window as any).composerFixture.requests.length)).toBe(2);
   await expect(input).toHaveValue('new draft during submission');

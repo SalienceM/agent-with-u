@@ -5,7 +5,7 @@ import { notificationVisible, type NotificationCategory, type NotificationPage, 
 export interface NotificationNode extends ExecutorInfo {
   sessionFilter: string; generation: number;
   pages: Partial<Record<NotificationCategory, NotificationPage>>; loading: boolean; error: string; unsupported?: boolean;
-  counts: Record<NotificationCategory, number>; unread: number;
+  counts: Record<NotificationCategory, number>; unread: number; readThrough?: string;
 }
 let jobs = 0;
 const queue: Array<() => void> = [];
@@ -74,7 +74,7 @@ export function useNotifications(filters: ReadonlyMap<string, string>) {
           const items = more ? [...(row.pages[category]?.items || []), ...page.items] : page.items;
           const merged = [...new Map(items.map(item => [item.id, item])).values()];
           const readWindow = new Set(merged.filter(item => !item.unread).slice(-200).map(item => item.id));
-          return { ...row, error: '', unsupported: false, counts: page.counts, unread: page.unread,
+          return { ...row, error: '', unsupported: false, counts: page.counts, unread: page.unread, readThrough: page.readThrough,
             pages: { ...row.pages, [category]: { ...page, items: category === 'result' ? merged.filter(item => item.unread || readWindow.has(item.id)) : merged } } };
         });
       } catch (cause) {
@@ -148,5 +148,19 @@ export function useNotifications(filters: ReadonlyMap<string, string>) {
     if (node.sessionFilter === filter) return [node];
     return node.connected ? [] : [projectOfflineNode(node, filter)];
   });
-  return { nodes: projected, read, markRead, owner };
+  const markAllRead = async (node: NotificationNode) => {
+    const identity = epoch.current;
+    const valid = () => epoch.current === identity && owner === notificationRuntime.getCurrentUserProfile().userId
+      && node.sessionFilter === (visible.current.get(node.key) || '[]')
+      && current.current.some(row => row.generation === node.generation && row.connected);
+    await bounded(async () => {
+      if (!valid() || !node.readThrough) throw new Error('通知范围已变化，请刷新');
+      await api.notificationMarkAllRead(node.key, node.readThrough, JSON.parse(node.sessionFilter));
+    });
+    if (valid()) {
+      const categories = Object.keys(current.current.find(row => row.key === node.key)?.pages || {}) as NotificationCategory[];
+      await Promise.all(categories.map(category => read(node.key, category)));
+    }
+  };
+  return { nodes: projected, read, markRead, markAllRead, owner };
 }

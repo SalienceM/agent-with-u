@@ -35,10 +35,7 @@ class SessionCollaborationMetadataTests(unittest.TestCase):
                 self.assertEqual(store.load('s').collaboration_meta(), loaded.collaboration_meta())
                 self.assertEqual(store.get_meta('s')['workspaceId'], 'workspace')
             finally:
-                store._io_running = False
-                if store._index_save_timer:
-                    store._index_save_timer.cancel()
-                store._io_thread.join(timeout=2)
+                store.close()
 
     def test_same_title_does_not_define_identity(self):
         a = Session('one', '同名', 1, 1, [], '/node-a/project', 'a', owner_id='alice', workspace_id='wa')

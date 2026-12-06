@@ -130,9 +130,9 @@ export const PdfPreview: React.FC<Props> = ({ data }) => {
 
 const rootStyle: React.CSSProperties = { height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' };
 const toolbarStyle: React.CSSProperties = { flexShrink: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: 6, borderBottom: '1px solid var(--theme-border)', background: 'var(--theme-bg-tertiary)' };
-const buttonStyle: React.CSSProperties = { minWidth: 36, height: 36, border: '1px solid var(--theme-border)', borderRadius: 6, background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' };
+const buttonStyle: React.CSSProperties = { minWidth: 36, height: 36, border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer' };
 const labelStyle: React.CSSProperties = { fontSize: 11, color: 'var(--theme-text-muted)', whiteSpace: 'nowrap' };
 const canvasAreaStyle: React.CSSProperties = { position: 'relative', flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', padding: 8, overscrollBehavior: 'contain', touchAction: 'pan-x pan-y pinch-zoom', background: '#525659' };
-const statusStyle: React.CSSProperties = { position: 'absolute', zIndex: 1, top: 14, left: '50%', transform: 'translateX(-50%)', padding: '6px 10px', borderRadius: 6, background: 'rgba(17,24,39,.88)', color: '#d1d5db', fontSize: 12 };
+const statusStyle: React.CSSProperties = { position: 'absolute', zIndex: 1, top: 14, left: '50%', transform: 'translateX(-50%)', padding: '6px 10px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'rgba(17,24,39,.88)', color: '#d1d5db', fontSize: 12 };
 
 export default PdfPreview;

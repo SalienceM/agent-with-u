@@ -51,7 +51,7 @@ export const RoleLibrary: React.FC<Props> = ({ session, executor, backends, back
     finally { busyRef.current = false; setBusy(false); }
   };
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 32000, background: '#0008', display: 'grid', placeItems: 'center', padding: 10 }}>
-    <div role="dialog" aria-modal="true" aria-label="角色库" ref={panel} style={{ ...workflowDialogStyle, width: 'min(960px, 100%)', height: 'min(760px, 90vh)', background: 'var(--theme-bg-secondary, white)', color: 'var(--theme-text, black)', borderRadius: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+    <div role="dialog" aria-modal="true" aria-label="角色库" ref={panel} style={{ ...workflowDialogStyle, width: 'min(960px, 100%)', height: 'min(760px, 90vh)', background: 'var(--theme-bg-secondary, white)', color: 'var(--theme-text, black)', borderRadius: 'var(--ui-radius-lg, 3px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === 'Escape') { event.preventDefault(); if (!busyRef.current && !edited.current) onClose(); else setNotice('当前有编辑或保存操作，请先保存或放弃编辑。'); }

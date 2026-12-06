@@ -74,11 +74,7 @@ def _session(session_id, owner_id, working_dir):
 
 
 def _stop_store(store):
-    store._io_running = False
-    if store._io_thread:
-        store._io_thread.join(timeout=1)
-    if store._index_save_timer:
-        store._index_save_timer.cancel()
+    store.close()
 
 
 class SessionUserIsolationTests(unittest.IsolatedAsyncioTestCase):

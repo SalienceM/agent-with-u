@@ -3,10 +3,10 @@ import { api } from '../api';
 import type { LoopDecision, LoopSourceResponse, LoopSourceSummary } from '../types/loopContinuation';
 import { blockerLabel, type BlockerReview } from '../utils/loopTaskBlockers';
 
-const box: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 8, padding: 10,
+const box: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: 10,
   marginBottom: 10, fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere', minWidth: 0,
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)' };
-const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 6, padding: '5px 9px',
+const button: React.CSSProperties = { border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '5px 9px',
   background: 'var(--theme-bg-secondary)', color: 'var(--theme-text)', cursor: 'pointer', maxWidth: '100%', fontSize: 12 };
 const actions: Record<string, string> = { continue: '继续就绪任务', replan: '重新规划', retry: '有限重试', wait: '等待', stop: '停止', complete: '完成' };
 const calls: Record<string, string> = { normal: '正常结束', error: '真实失败', timeout: '超时', cancelled: '已取消', unknown: '未知' };

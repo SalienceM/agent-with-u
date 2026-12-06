@@ -38,6 +38,7 @@ class TaskWorkspaces:
         return deepcopy({
             'backend_id': source.backend_id, 'model_override': source.model_override,
             'reasoning_effort': source.reasoning_effort, 'constraints': source.constraints,
+            **({'service_tier': source.service_tier} if source.service_tier else {}),
             'skip_permissions': source.skip_permissions,
             'abilities': {key: abilities[key] for key in ('skills', 'prompts', 'constraints', 'kitToolsMode', 'workspaceToolsMode') if key in abilities},
             **{key: getattr(source, key) for key in ('auto_continue', 'max_continuations', 'codex_connection_mode',
@@ -46,7 +47,8 @@ class TaskWorkspaces:
 
     def _task_defaults(self, source: Any) -> dict:
         return {'title': source.title + ' · 副本', 'goal': '', 'backendId': source.backend_id,
-            'runtime': {'model': source.model_override or '', 'reasoningEffort': source.reasoning_effort or ''},
+            'runtime': {'model': source.model_override or '', 'reasoningEffort': source.reasoning_effort or '',
+                        **({'serviceTier': source.service_tier} if source.service_tier else {})},
             'constraints': source.constraints or '', 'skills': deepcopy((source.abilities or {}).get('skills', [])),
             'skipPermissions': source.skip_permissions, 'includePaths': [], 'snapshotMode': 'current', 'inheritSource': True}
 
@@ -208,6 +210,8 @@ class TaskWorkspaces:
         config['runtime'] = role['runtime']
         from .poe_api import is_poe_api_base_url
         kind = getattr(backend.type, 'value', backend.type)
+        if config['runtime'].get('serviceTier') and kind != 'codex-office':
+            raise CollaborationError('当前 Backend 不支持调整推理速度')
         if config['runtime'].get('model') and kind not in {'codex-office', 'qwen-code-cli', 'deepseek-harness'} and not (kind == 'openai-compatible' and is_poe_api_base_url(backend.base_url)):
             raise CollaborationError('该 Backend 不支持 Session 模型覆盖')
         if config['runtime'].get('reasoningEffort') and kind not in {'codex-office', 'deepseek-harness'}:
@@ -343,7 +347,7 @@ class TaskWorkspaces:
             inherited = deepcopy(row.get('inherited') or {})
             abilities = inherited.pop('abilities', {'prompts': []})
             abilities['skills'] = config['skills']
-            for key in ('backend_id', 'model_override', 'reasoning_effort', 'constraints', 'skip_permissions'):
+            for key in ('backend_id', 'model_override', 'reasoning_effort', 'service_tier', 'constraints', 'skip_permissions'):
                 inherited.pop(key, None)
             if config['backendId'] != source.backend_id:
                 inherited.pop('codex_connection_mode', None)
@@ -351,6 +355,7 @@ class TaskWorkspaces:
                 messages=[], working_dir=str(root), backend_id=config['backendId'], owner_id=scope.owner,
                 parent_session_id=row['parentSessionId'], relation_kind='task', project_group_id=row['sourceSessionId'],
                 workspace_id=row['id'], model_override=config['runtime'].get('model'), reasoning_effort=config['runtime'].get('reasoningEffort'),
+                service_tier=config['runtime'].get('serviceTier'),
                 constraints=config['constraints'], abilities=abilities, skip_permissions=config['skipPermissions'], **inherited)
             await asyncio.to_thread(self._session_store.save, child, async_=False)
             verified = self._session_store.load(child.id)

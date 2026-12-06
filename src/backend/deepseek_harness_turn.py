@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import json
+import os
 from copy import deepcopy
 import queue
 import threading
@@ -14,7 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from .base import PermissionRequest, StreamDelta
-from .deepseek_harness_config import COMMIT, PROTOCOL_VERSION, REASONING_EFFORTS, RUNTIME_VERSION, validate_config_fields
+from .deepseek_harness_config import (COMMIT, PROTOCOL_VERSION, REASONING_EFFORTS, RUNTIME_VERSION,
+    CURRENT_COMMIT, CURRENT_VERSION, CURRENT_PYTHON_VERSION, VERSION, validate_config_fields)
+from .deepseek_harness_cli import current_external_cli
+from .deepseek_harness_distribution import current_bridge_path
 from .deepseek_harness_sdk import bridge_path, create_client, create_harness_config, default_model
 from .deepseek_harness_state import HarnessLayout, atomic_json, config_fingerprint, make_profile_patch
 from .deepseek_harness_worker import HarnessWorker
@@ -45,6 +49,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                     isolated_context: bool = False, activity_parent: str | None = None,
                     on_submission: Any = None,
                     on_user_interaction: Any = None,
+                    browser_mcp: dict | None = None,
                     **unknown: Any) -> dict:
     def emit(kind: str, **data: Any) -> None:
         on_delta(StreamDelta(session_id, message_id, kind, **data))
@@ -104,6 +109,10 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
         mode = "read-only" if text_only else execution_access or config.harness_permission_mode or "workspace-write"
         from .computer_use_gateway import ComputerUseGateway, split_servers
         mcp_servers, computer_source = split_servers(config.mcp_servers)
+        if browser_mcp:
+            if text_only or isolated_context or execution_access or mode == 'read-only' or sandbox_enabled or 'awu_browser' in (config.mcp_servers or {}):
+                raise ValueError('会话浏览器仅支持普通对话，MCP 名称 awu_browser 必须可用')
+            mcp_servers['awu_browser'] = browser_mcp
         if computer_source and not text_only:
             if execution_access or mode == 'read-only' or sandbox_enabled:
                 raise ValueError('Computer Use 仅支持所属执行节点的普通聊天；受限自动调用不可用')
@@ -123,8 +132,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
         skill_layout = HarnessLayout.for_session(owner=owner_id, executor=executor_id,
             backend=config.id, session=session_id)
         generation = uuid.uuid4().hex
-        fingerprint = config_fingerprint(config, runtime={"model": model_override,
-            "reasoningEffort": reasoning_effort, "mode": mode}, constraints=constraints or "")
+        fingerprint = ""
         worker = HarnessWorker(layout, generation, activity_parent=activity_parent, ephemeral=text_only)
         # 跨 Backend 配置对象重建仍有模块级/OS 双重保护。
         running = getattr(backend, "_harness_workers", None)
@@ -144,7 +152,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             "SDK 提交元数据；不包含环境、动态凭据或供应商原始 HTTP 请求。")
 
         def work(owned: HarnessWorker, publish: Any) -> dict:
-            nonlocal native, native_submitted, prompt_attempted, receipt_received, failure_stage
+            nonlocal native, native_submitted, prompt_attempted, receipt_received, failure_stage, fingerprint
             if text_only:
                 Path(cwd).mkdir(mode=0o700)
             from pydantic import BaseModel, ConfigDict
@@ -173,11 +181,23 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                 meta["nativeId"] = native
             native = meta["nativeId"]
             native_submitted = bool(meta.get("submitted") or agent_session_id)
-            identity = {"sessionId": native, "generation": generation, "configFingerprint": fingerprint}
             needs_images = bool(checked_images or meta.get("imageInputs") or computer_gateway)
             failure_stage = "dependencies"
-            selected_bridge = bridge_path(require_images=needs_images)
-            if needs_images:
+            bound = None
+            if native_submitted:
+                bound = CURRENT_VERSION if meta["version"] == CURRENT_PYTHON_VERSION else RUNTIME_VERSION
+            external = current_external_cli(config.cli_path, bound_version=bound, environment={**os.environ, **(config.env or {})})
+            current = external is not None
+            version, commit = (CURRENT_VERSION, CURRENT_COMMIT) if current else (RUNTIME_VERSION, COMMIT)
+            meta.update(version=CURRENT_PYTHON_VERSION if current else VERSION, commit=commit)
+            fingerprint = config_fingerprint(config, runtime={"model": model_override, "reasoningEffort": reasoning_effort,
+                "mode": mode}, constraints=constraints or "", version=meta["version"], commit=commit)
+            identity = {"sessionId": native, "generation": generation, "configFingerprint": fingerprint}
+            if current:
+                selected_bridge = current_bridge_path()
+            else:
+                selected_bridge = bridge_path(require_images=needs_images)
+            if needs_images and not current:
                 from .deepseek_harness_distribution import verify_adapter
                 resources = verify_adapter()
                 if resources["deepseek-harness/bridge/lib/index.mjs"].resolve() != selected_bridge:
@@ -187,24 +207,25 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
             from .deepseek_harness_skills import run_skill_view
             skills, skill_names = ([], []) if text_only else run_skill_view(skill_layout, patch.parent)
             provider = config.harness_provider or "deepseek-official"
-            model = model_override or config.model or default_model()
+            model = model_override or config.model or default_model(current=current)
             rows = make_profile_patch(native_id=native, generation=generation, fingerprint=fingerprint,
                 bridge=selected_bridge, cwd=cwd, mode=mode, skip_permissions=skip,
-                skill_dirs=skills, skill_names=skill_names, image_identity={"ownerId": owner_id,
+                skill_dirs=skills, skill_names=skill_names, current=current, image_identity={"ownerId": owner_id,
                     "executorId": executor_id, "awuSessionId": session_id, "backendId": config.id,
                     "provider": provider, "model": model})
             atomic_json(patch, rows)
             env = dict(config.env or {})
-            if computer_gateway:
+            if computer_gateway or browser_mcp:
                 from .computer_use_gateway import bypass_loopback_proxy
                 env = bypass_loopback_proxy(env)
             if config.api_key is not None:
                 env["DEEPSEEK_API_KEY"] = config.api_key
             if config.base_url is not None:
                 env["DEEPSEEK_BASE_URL"] = config.base_url
-            client = create_client(config=create_harness_config(dsh_bin=config.cli_path, profile="sdk",
+            client = create_client(config=create_harness_config(current=current, dsh_bin=config.cli_path, profile="sdk",
                 dsh_home=str(layout.home), cwd=cwd, patches=(str(patch),), env=env,
-                initialize_timeout_seconds=20, request_timeout_seconds=10), owner=owned.owner)
+                initialize_timeout_seconds=20, request_timeout_seconds=10), owner=owned.owner,
+                **({"external": external} if current else {}))
             owned.client = client
             failure_stage = "startup"
             client.start()
@@ -216,8 +237,8 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                 reasoning_effort=reasoning_effort, max_tokens=config.harness_max_tokens)
             failure_stage = "handshake"
             cap = client.request("awu/capabilities", {}, response_model=Capabilities)
-            if (cap.protocolVersion != PROTOCOL_VERSION or cap.runtimeVersion != RUNTIME_VERSION
-                    or cap.sourceCommit != COMMIT or not cap.realtime or not cap.approvals
+            if (cap.protocolVersion != PROTOCOL_VERSION or cap.runtimeVersion != version
+                    or cap.sourceCommit != commit or not cap.realtime or not cap.approvals
                     or cap.questions or cap.questionProtocol != 'none'
                     or any(getattr(cap, key) != value for key, value in identity.items())):
                 raise RuntimeError("Harness AWU 桥握手不匹配，禁止提交")
@@ -238,7 +259,7 @@ async def send_turn(backend: Any, *, messages: list, content: str, images: list 
                 failure_stage = "image_admission"
                 request = admission_request(cap.model_dump(), {**identity, "ownerId": owner_id,
                     "executorId": executor_id, "awuSessionId": session_id, "backendId": config.id,
-                    "provider": provider, "model": model}, checked_images)
+                    "provider": provider, "model": model}, checked_images, current=current)
                 reply = client.request("awu/imageAdmission", request, response_model=ImageReply).model_dump()
                 token = admitted_image_token(reply, request)
                 params["awuImageAdmission"] = {"admissionId": token}

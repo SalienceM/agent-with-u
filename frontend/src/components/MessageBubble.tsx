@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef, memo, useMemo } from 'react';
-import { markdownToHtml } from '../utils/markdown';
+import { formatCodexFileCitations, markdownToHtml } from '../utils/markdown';
+import { observeInlineDiagrams } from '../utils/inlineDiagrams';
 import { parseWorkspaceSessionLink } from '../utils/workspaceTools';
 import { suggestedSlashCommand } from '../utils/skillCommands';
 import { api, getSessionExecKey, loadSkillImageDataUrl } from '../api';
@@ -15,7 +16,7 @@ import { KitDelegationBadge } from './KitDelegationFeedback';
 import { OpinionReferencePreview } from './OpinionReferencePreview';
 import { ImageLightbox } from './ImageLightbox';
 import { AppModalPortal } from './AppModalPortal';
-import { resolveFileLink, type ResolvedFileLink } from '../utils/fileFocus';
+import { citationRelativePath, resolveFileLink, type FileCitationLocation, type ResolvedFileLink } from '../utils/fileFocus';
 import { loadWorkspaceImageDataUrl, workspaceImageTarget } from '../utils/workspaceImages';
 import {
   TTS_STATE_EVENT,
@@ -64,7 +65,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
     .msg-content img {
       max-width: 100%;
       height: auto;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       display: block;
       cursor: zoom-in;
       margin: 4px 0;
@@ -88,7 +89,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       margin: 6px 0;
       padding: 10px 12px;
       border: 1px solid var(--theme-border, rgba(128,128,128,0.25));
-      border-radius: 6px;
+      border-radius: var(--ui-radius-sm, 2px);
       background: var(--theme-bg-tertiary, rgba(128,128,128,0.08));
       color: var(--theme-text-muted, #656d76);
       font-size: 12px;
@@ -140,7 +141,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       align-items: center;
       justify-content: center;
       border: 1px solid var(--theme-border, rgba(128,128,128,.24));
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       color: var(--theme-accent, #0969da);
       background: var(--theme-accent-bg, rgba(9,105,218,.10));
       transition: transform .14s ease, border-color .14s ease, background .14s ease;
@@ -156,14 +157,31 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       opacity: 0;
       transition: opacity 0.15s ease;
     }
-    .message-bubble-wrapper:hover .bubble-action-btn {
+    .message-bubble-wrapper:hover .bubble-action-btn, .message-bubble-wrapper:focus-within .bubble-action-btn {
       opacity: 1;
+    }
+    .message-view-controls {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 6px;
+    }
+    .message-view-controls button {
+      padding: 2px 7px; border: 1px solid transparent; border-radius: var(--ui-radius-sm, 2px);
+      background: transparent; color: var(--theme-text-muted);
+      font-family: inherit; font-size: 12px; line-height: 1.5; cursor: pointer;
+    }
+    .message-view-controls button[aria-pressed="true"] {
+      background: var(--theme-bg-tertiary); border-color: var(--theme-border); color: var(--theme-text);
+    }
+    .message-view-controls button:hover { color: var(--theme-accent); }
+    .message-view-controls button:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+    .message-source {
+      margin: 0; padding: .5em 0; min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+      font: .92em/1.55 Consolas, monospace; user-select: text;
     }
     /* ── 代码块复制按钮 ── */
     .command-draft-btn {
       display: inline-flex; align-items: center; vertical-align: baseline;
       margin: 2px 0 2px 6px; padding: 3px 7px; min-height: 28px;
-      border: 1px solid var(--theme-border); border-radius: 5px;
+      border: 1px solid var(--theme-border); border-radius: var(--ui-radius-sm, 2px);
       background: var(--theme-accent-bg, rgba(9,105,218,.1));
       color: var(--theme-accent, #0969da); cursor: pointer;
       font: 12px/1.4 system-ui, sans-serif; white-space: nowrap;
@@ -181,7 +199,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
       padding: 2px 8px;
       font-size: 11px;
       line-height: 1.6;
-      border-radius: 4px;
+      border-radius: var(--ui-radius-sm, 2px);
       border: 1px solid rgba(128,128,128,0.35);
       background: var(--md-panel, var(--theme-bg-secondary, #161b22));
       color: var(--theme-text, #c9d1d9);
@@ -215,7 +233,7 @@ if (typeof document !== 'undefined' && !document.getElementById('msg-bubble-css'
     }
     .img-lazy-placeholder img {
       max-height: 200px;
-      border-radius: 8px;
+      border-radius: var(--ui-radius-sm, 2px);
       display: none; /* 隐藏真实图片，等加载后再显示 */
     }
     .img-lazy-placeholder.loaded img {
@@ -303,7 +321,7 @@ function tryParseDiffFromInput(tc: ToolCall): DiffData | null {
 const chipPillStyle = (accent: string): React.CSSProperties => ({
   fontSize: 10,
   padding: '1px 7px',
-  borderRadius: 10,
+  borderRadius: 'var(--ui-radius-lg, 3px)',
   background: `${accent}1c`,
   color: accent,
   fontWeight: 600,
@@ -347,7 +365,7 @@ const SubagentCard: React.FC<{
       style={{
         marginBottom: 10,
         padding: '10px 12px',
-        borderRadius: 8,
+        borderRadius: 'var(--ui-radius-sm, 2px)',
         // 透明内部,只靠左侧 accent 竖条做视觉锚点,不挡背景图
         background: 'transparent',
         borderLeft: `3px solid ${accent}`,
@@ -422,7 +440,7 @@ const SubagentCard: React.FC<{
                 style={{
                   fontSize: 10,
                   padding: '2px 6px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   background: `${c}15`,
                   border: `1px solid ${c}40`,
                   color: 'var(--theme-text, #1f2328)',
@@ -458,7 +476,7 @@ const SubagentCard: React.FC<{
         <div style={{
           marginTop: 8,
           padding: '8px 10px',
-          borderRadius: 6,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           background: 'transparent',
           border: `1px solid ${accent}55`,
           lineHeight: 1.5,
@@ -492,6 +510,7 @@ const SubagentCard: React.FC<{
  * Markdown，因此采用 fail-closed 判定不会影响正常图片直出。
  */
 function extractImagesFromOutput(output: string): { images: Array<{src: string; alt: string}>; text: string } {
+  if (!/^\s*!\[/.test(output)) return { images: [], text: output };
   const images: Array<{src: string; alt: string}> = [];
   // Match markdown image: ![alt](url)
   const regex = /!\[([^\]]*)\]\(([^)]+)\)/g;
@@ -516,6 +535,17 @@ function extractImagesFromOutput(output: string): { images: Array<{src: string; 
     return { images: [], text: output };
   }
   return { images, text: '' };
+}
+
+// 完成态成果图与打开的工具详情共用识别结果，记录释放时缓存一并释放。
+const toolOutputCache = new WeakMap<ToolCall, { output: string; parsed: ReturnType<typeof extractImagesFromOutput> }>();
+function readToolOutput(tc: ToolCall) {
+  const output = tc.output || '';
+  const cached = toolOutputCache.get(tc);
+  if (cached?.output === output) return cached.parsed;
+  const parsed = extractImagesFromOutput(output);
+  toolOutputCache.set(tc, { output, parsed });
+  return parsed;
 }
 
 const ToolOutputImage: React.FC<{
@@ -576,7 +606,7 @@ const ToolOutputImage: React.FC<{
       src={resolvedSrc}
       alt={alt || 'generated image'}
       style={{
-        maxWidth: '100%', maxHeight: 480, borderRadius: 8,
+        maxWidth: '100%', maxHeight: 480, borderRadius: 'var(--ui-radius-sm, 2px)',
         cursor: 'zoom-in', border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
         display: 'block',
       }}
@@ -595,13 +625,14 @@ interface ToolCallBlockProps {
   owner?: string;
 }
 
+function formatDuration(ms?: number) {
+  if (ms === undefined) return null;
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
 const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock({
   tc, allTools, live = false, onAgent, execKey, owner,
 }) {
-  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
-  const screenshots = (tc.images || []).filter(img => /^\/api\/skill-images\/cua-[0-9a-f]{64}\.(png|jpg|webp)$/.test(img.src)).slice(0, 4);
-  // ★ 从 tool output 中提取 markdown 图片，支持 generate-image 等 skill 结果
-  const { text: outputText } = tc.output ? extractImagesFromOutput(tc.output) : { text: '' };
 
   // ★ Task（子 agent 派发器）默认展开，让用户看到子 agent 正在干什么
   const isTask = tc.name === 'Task';
@@ -635,16 +666,6 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
   const color = STATUS_COLOR[tc.status] || '#888';
   const isRunning = tc.status === 'running';
 
-  // ★ 优先用后端注入的 diff，否则从 input JSON 中解析
-  const diffData: DiffData | null = tc.diff || tryParseDiffFromInput(tc);
-
-  // Format duration for display
-  const formatDuration = (ms?: number) => {
-    if (ms === undefined) return null;
-    if (ms < 1000) return `${ms}ms`;
-    return `${(ms / 1000).toFixed(1)}s`;
-  };
-
   // Task 工具:子 agent 派发器。这种情况下整个卡片要做得更醒目,head/body 都
   // 走专门的路径,让用户一眼看出「这是一个子 agent 工作流,不是一次普通工具调用」。
   // 普通工具仍走原渲染。
@@ -659,7 +680,8 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
 
   return (
     <div style={taskBoxStyle}>
-      <div onClick={() => setExpanded(!expanded)} style={sectionHeader}>
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+        style={toolHeaderButtonStyle}>
         <span style={{ ...chevron, transform: expanded ? 'rotate(90deg)' : 'none' }}>▶</span>
         {isTask ? (
           <>
@@ -700,7 +722,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
             whiteSpace: 'nowrap',
             fontSize: 10,
             padding: '1px 6px',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             background: `${color}22`,
             color,
           }}
@@ -708,7 +730,7 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
           {tc.status}
           {tc.duration !== undefined && ` · ${formatDuration(tc.duration)}`}
         </span>
-      </div>
+      </button>
       {expanded && (
         <div style={sectionBody}>
           {/* ★ Task 子 agent:富信息卡片(描述 / 状态 / 工具时间线 / 小结) */}
@@ -720,64 +742,165 @@ const ToolCallBlock: React.FC<ToolCallBlockProps> = memo(function ToolCallBlock(
               formatDuration={formatDuration}
             />
           )}
-          {/* ★ Edit/Write 工具优先展示 Diff 视图，支持后端注入和前端解析两种来源 */}
-          {diffData ? (
-            <DiffView diff={diffData} />
-          ) : (
-            tc.input && !isTask && (
-              <div style={{ marginBottom: 6 }}>
-                <div style={labelStyle}>INPUT</div>
-                <pre style={codeBlock}>{tc.input}</pre>
+          <ToolCallDetails tc={tc} execKey={execKey} owner={owner}>
+            {childTools.length > 0 && (
+              <div style={{ marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${taskAccent}66` }}>
+                <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
+                {childTools.map((child, i) => (
+                  <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools}
+                    live={live} onAgent={onAgent} execKey={execKey} owner={owner} />
+                ))}
               </div>
-            )
-          )}
-          {/* ★ 子 agent 内部工具:缩进嵌套卡片;时间线 chip 行由 SubagentCard 渲染 */}
-          {childTools.length > 0 && (
-            <div
-              style={{
-                marginTop: 6,
-                paddingLeft: 12,
-                borderLeft: `2px solid ${taskAccent}66`,
-              }}
-            >
-              <div style={{ ...labelStyle, marginBottom: 4 }}>展开 ({childTools.length})</div>
-              {childTools.map((child, i) => (
-                <ToolCallBlock key={`child-${child.id || child.name}-${i}`} tc={child} allTools={allTools}
-                  live={live} onAgent={onAgent} execKey={execKey} owner={owner} />
-              ))}
-            </div>
-          )}
-          {outputText && (
-            <div style={{ marginTop: diffData ? 6 : 0 }}>
-              <div style={labelStyle}>OUTPUT</div>
-              {/* ★ 如果 output 中包含 markdown 图片（如 generate-image skill 结果），优先渲染图片 */}
-              {/* 剩余文本（进度提示等非图片内容） */}
-              {outputText && (
-                <pre
-                  style={{
-                    ...codeBlock,
-                    color: tc.status === 'error' ? 'var(--theme-error, #cf222e)' : 'var(--theme-text, #1f2328)',
-                    maxHeight: 300,
-                  }}
-                >
-                  {outputText}
-                </pre>
-              )}
-            </div>
-          )}
-          {screenshots.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-            {screenshots.map(img => <ToolOutputImage key={img.src} src={img.src} alt={img.alt} onOpen={setScreenshotPreview} execKey={execKey} owner={owner} />)}
-          </div>}
-          {screenshotPreview && <ImageLightbox src={screenshotPreview} onClose={() => setScreenshotPreview(null)} />}
-          {isRunning && !tc.output && (
-            <div style={{ fontSize: 11, color: 'var(--theme-text, #1f2328)', padding: '4px 0' }}>
-              Waiting for result...
-            </div>
-          )}
+            )}
+          </ToolCallDetails>
         </div>
       )}
     </div>
   );
+});
+
+function ToolCallDetails({ tc, execKey, owner, children }: React.PropsWithChildren<Pick<ToolCallBlockProps, 'tc' | 'execKey' | 'owner'>>) {
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+  const screenshots = (tc.images || []).filter(img => /^\/api\/skill-images\/cua-[0-9a-f]{64}\.(png|jpg|webp)$/.test(img.src)).slice(0, 4);
+  const diffData = tc.diff || tryParseDiffFromInput(tc);
+  const outputText = tc.output && readToolOutput(tc).text;
+  return <>
+    {diffData ? <DiffView diff={diffData} /> : tc.input && tc.name !== 'Task' && (
+      <div style={{ marginBottom: 6 }}>
+        <div style={labelStyle}>INPUT</div>
+        <pre style={codeBlock}>{tc.input}</pre>
+      </div>
+    )}
+    {children}
+    {outputText && <div style={{ marginTop: diffData ? 6 : 0 }}>
+      <div style={labelStyle}>OUTPUT</div>
+      <pre style={{ ...codeBlock, color: tc.status === 'error' ? 'var(--theme-error, #cf222e)' : 'var(--theme-text, #1f2328)', maxHeight: 300 }}>
+        {outputText}
+      </pre>
+    </div>}
+    {screenshots.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+      {screenshots.map(img => <ToolOutputImage key={img.src} src={img.src} alt={img.alt}
+        onOpen={setScreenshotPreview} execKey={execKey} owner={owner} />)}
+    </div>}
+    {screenshotPreview && <ImageLightbox src={screenshotPreview} onClose={() => setScreenshotPreview(null)} />}
+    {tc.status === 'running' && !tc.output && <div style={{ fontSize: 11, padding: '4px 0' }}>Waiting for result...</div>}
+  </>;
+}
+
+type ActivityBlock = ContentBlock | { type: 'group'; indices: number[] };
+
+function groupToolActivity(blocks: ContentBlock[], tools: ToolCall[]): ActivityBlock[] {
+  const result: ActivityBlock[] = [];
+  for (const block of blocks) {
+    const index = block.toolIndex;
+    const tool = index === undefined ? undefined : tools[index];
+    if (block.type !== 'tool' || index === undefined || !tool || tool.parentToolUseId
+      || tool.name === 'Task' || tool.name === '子代理活动' || tool.subagent) {
+      result.push(block);
+      continue;
+    }
+    const last = result[result.length - 1];
+    if (last?.type === 'group') last.indices.push(index);
+    else result.push({ type: 'group', indices: [index] });
+  }
+  return result;
+}
+
+const toolStatusLabels: Record<string, string> = {
+  done: '成功', completed: '成功', running: '运行中', inProgress: '运行中',
+  error: '失败', failed: '失败', errored: '失败', interrupted: '已中断', stopped: '已停止',
+};
+
+function statusLabel(status: string) {
+  return Object.prototype.hasOwnProperty.call(toolStatusLabels, status) ? toolStatusLabels[status] : status || '未知';
+}
+
+const ActivityRow = memo(function ActivityRow({ tc, index, selected, toggle, execKey, owner }: {
+  tc: ToolCall; index: number; selected: boolean; toggle: (index: number) => void; execKey: string; owner?: string;
+}) {
+  return <div>
+    <button type="button" style={toolHeaderButtonStyle} aria-expanded={selected} onClick={() => toggle(index)}>
+      <span aria-hidden="true">{selected ? '▾' : '▸'}</span>{tc.name}
+      <span style={{ marginLeft: 'auto', color: STATUS_COLOR[tc.status] }}>
+        {statusLabel(tc.status)}{tc.duration !== undefined && ` · ${formatDuration(tc.duration)}`}
+      </span>
+    </button>
+    {selected && <div style={sectionBody}><ToolCallDetails tc={tc} execKey={execKey} owner={owner} /></div>}
+  </div>;
+});
+
+function ToolActivityGroup({ indices, tools, execKey, owner }: {
+  indices: number[]; tools: ToolCall[]; execKey: string; owner?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusFailure = useRef(false);
+  useEffect(() => {
+    if (focusFailure.current) {
+      listRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+      focusFailure.current = false;
+    }
+  }, [open, selected]);
+  const toggleRow = useCallback((index: number) => setSelected(current => current === index ? null : index), []);
+  const firstName = tools[indices[0]].name;
+  let name = firstName;
+  const counts = new Map<string, number>();
+  let firstFailure: number | undefined;
+  for (const index of indices) {
+    const tool = tools[index];
+    if (tool.name !== firstName) name = '工具活动';
+    const label = statusLabel(tool.status);
+    if (label === '失败') firstFailure ??= index;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return <div style={sectionBox} data-tool-activity="">
+    <div style={{ display: 'flex', alignItems: 'stretch' }}>
+      <button type="button" style={{ ...toolHeaderButtonStyle, flex: 1 }} aria-expanded={open} onClick={() => {
+        setSelected(!open && indices.length === 1 ? indices[0] : null);
+        setOpen(!open);
+      }}>
+        <span aria-hidden="true" style={{ ...chevron, transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
+        <strong>{name}</strong> · {indices.length} 次
+        {Array.from(counts, ([label, count]) => label !== '失败' && <span key={label}>
+          · {count} {label}
+        </span>)}
+      </button>
+      {firstFailure !== undefined && <button type="button" title="查看第一条失败记录"
+        aria-label={`${counts.get('失败')} 失败，查看第一条失败记录`}
+        style={{ ...toolHeaderButtonStyle, width: 'auto', color: 'var(--theme-error)' }}
+        onClick={() => {
+          if (open && selected === firstFailure) {
+            listRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+            return;
+          }
+          focusFailure.current = true;
+          setSelected(firstFailure);
+          setOpen(true);
+        }}>{counts.get('失败')} 失败</button>}
+    </div>
+    {open && <div ref={listRef} style={sectionBody}>
+      {indices.map(index => <ActivityRow key={index} tc={tools[index]} execKey={execKey} owner={owner}
+        index={index} selected={selected === index} toggle={toggleRow} />)}
+    </div>}
+  </div>;
+}
+
+const MessageText = memo(function MessageText({ text, markdown, assistant, onClick }: {
+  text: string; markdown: boolean; assistant: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  const diagramScope = React.useId();
+  const html = useMemo(() => markdown && text ? markdownToHtml(text, assistant ? diagramScope : undefined) : '',
+    [markdown, text, assistant, diagramScope]);
+  const hasDiagrams = html.includes('data-diagram-block=');
+  useEffect(() => {
+    if (hasDiagrams && content.current) return observeInlineDiagrams(content.current, diagramScope);
+  }, [hasDiagrams, diagramScope]);
+  if (!text) return null;
+  return html
+    ? <div ref={content} className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+    : <div style={{ whiteSpace: 'pre-wrap' }}>{assistant ? formatCodexFileCitations(text) : text}</div>;
 });
 
 // ═══════════════════════════════════════
@@ -823,7 +946,7 @@ interface Props {
   ttsVoice?: string;
   ttsRate?: number;
   workingDir?: string;
-  onFocusFile?: (relativePath: string, line?: number, column?: number) => void;
+  onFocusFile?: (relativePath: string, line?: number, column?: number, citation?: FileCitationLocation) => void | string;
   onRedoMessage?: (message: ChatMessage) => void | Promise<void>;
   onInsertCommand?: (command: string) => void;
   onReviewAnswer?: (messageId: string) => void;
@@ -852,6 +975,33 @@ const copyToClipboard = async (content: string) => {
     }
   }
 };
+
+type MessageView = 'preview' | 'source' | 'plain';
+
+function MessageViewControls({ view, onChange, message }: {
+  view: MessageView; onChange: (view: 'preview' | 'source') => void; message: ChatMessage;
+}) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const reset = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(reset.current), []);
+
+  async function copySource() {
+    const text = message.content || message.contentBlocks?.filter(block => block.type === 'text')
+      .map(block => block.text || '').join('') || '';
+    const copied = await copyToClipboard(text);
+    setCopyStatus(copied ? '已复制' : '复制失败');
+    clearTimeout(reset.current);
+    reset.current = setTimeout(() => setCopyStatus(''), 2000);
+  }
+
+  return <div className="message-view-controls" role="group" aria-label="消息显示方式">
+    <button type="button" aria-pressed={view === 'preview'} onClick={() => onChange('preview')}>预览</button>
+    <button type="button" aria-pressed={view === 'source'} onClick={() => onChange('source')}>原文</button>
+    {view === 'source' && <button type="button" onClick={() => void copySource()} aria-live="polite">
+      {copyStatus || '复制原文'}
+    </button>}
+  </div>;
+}
 
 // 气泡操作菜单组件
 const BubbleActionMenu: React.FC<{
@@ -1018,7 +1168,7 @@ const BubbleActionMenu: React.FC<{
             justifyContent: 'center',
             background: 'var(--theme-bg-tertiary, #fff)',
             border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             cursor: speechStatus === 'loading' ? 'wait' : 'pointer',
             color: speechError
               ? 'var(--theme-error, #f85149)'
@@ -1045,7 +1195,7 @@ const BubbleActionMenu: React.FC<{
           justifyContent: 'center',
           background: 'var(--theme-bg-tertiary, #fff)',
           border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-          borderRadius: 4,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           cursor: 'pointer',
           color: 'var(--theme-text-muted, #656d76)',
           fontSize: 14,
@@ -1065,7 +1215,7 @@ const BubbleActionMenu: React.FC<{
           minWidth: 120,
           background: 'var(--theme-bg-tertiary, #fff)',
           border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
-          borderRadius: 6,
+          borderRadius: 'var(--ui-radius-sm, 2px)',
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
           overflow: 'hidden',
         }}>
@@ -1180,6 +1330,9 @@ function MessageBubbleInner({
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const node = executor || getSessionExecKey(sessionId) || '';
   const scope = JSON.stringify([currentUser?.userId, sessionId, node, message.id]);
+  const [viewOverride, setViewOverride] = useState<{ scope: string; view: 'preview' | 'source' }>();
+  const view: MessageView = viewOverride?.scope === scope ? viewOverride.view : renderMarkdown ? 'preview' : 'plain';
+  const [citationNotice, setCitationNotice] = useState<{ scope: string; text: string } | null>(null);
   const [panel, setPanel] = useState<{ scope: string; turn: string; child: string }>();
   const openAgent = useCallback((card: ChildCard) => setPanel({ scope, turn: card.rootTurn, child: card.child }), [scope]);
   const agents = useMemo(() => {
@@ -1209,7 +1362,7 @@ function MessageBubbleInner({
   // 命令来自 code 的可见文本，而非 Markdown 可伪造的 data-*；点击仅填草稿。
   useEffect(() => {
     const root = contentRef.current;
-    if (!root || !renderMarkdown || message.role !== 'assistant' || message.streaming || !onInsertCommand) return;
+    if (!root || view !== 'preview' || message.role !== 'assistant' || message.streaming || !onInsertCommand) return;
     const buttons: HTMLButtonElement[] = [];
     root.querySelectorAll<HTMLElement>('.msg-content code.md-code-inline, .msg-content pre.md-pre > code').forEach(code => {
       if (code.closest('a, button')) return;
@@ -1232,7 +1385,7 @@ function MessageBubbleInner({
       buttons.push(button);
     });
     return () => buttons.forEach(button => { button.onclick = null; button.remove(); });
-  }, [message.id, message.role, message.content, message.contentBlocks, message.streaming, renderMarkdown, onInsertCommand]);
+  }, [message.id, message.role, message.content, message.contentBlocks, message.streaming, view, onInsertCommand]);
 
   // React 流式更新可能在 MutationObserver 两次回调之间替换链接节点。
   // 这里既供批量 hydrate 使用，也在真实 pointer/focus 事件发生时即时兜底，
@@ -1287,8 +1440,32 @@ function MessageBubbleInner({
   }, []);
 
   // 委托捕获气泡内 Markdown 文件链接和图片点击。
+  const openCitation = useCallback((element: HTMLElement) => {
+    const path = element.dataset.citationPath || '';
+    const location = citationRelativePath(path, workingDir || '');
+    let reason = '';
+    if (element.hasAttribute('data-citation-mode')) reason = '此引用来自外部制品，当前文件面板无法打开。';
+    else if (!workingDir || !onFocusFile) reason = '当前视图没有可用于预览的会话工作目录。';
+    else if (!location) reason = '此引用无法在当前会话工作目录内打开。';
+    if (!reason && location && onFocusFile) {
+      const feedback = onFocusFile(location, undefined, undefined, {
+        ...(element.dataset.citationSheet ? { sheet: element.dataset.citationSheet } : {}),
+        ...(element.dataset.citationRange ? { range: element.dataset.citationRange } : {}),
+      });
+      if (typeof feedback === 'string') reason = feedback;
+    }
+    setCitationNotice(reason ? { scope, text: reason + ' ' + path } : null);
+  }, [workingDir, onFocusFile, scope]);
+
   const handleContentClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+    const citation = target.closest<HTMLElement>('.md-file-citation[data-citation-path]');
+    if (citation) {
+      e.preventDefault();
+      e.stopPropagation();
+      openCitation(citation);
+      return;
+    }
     const sessionLink = target.closest<HTMLAnchorElement>('a.md-link');
     const destination = sessionLink && parseWorkspaceSessionLink(sessionLink.getAttribute('href') || '');
     if (destination) {
@@ -1306,13 +1483,15 @@ function MessageBubbleInner({
       onFocusFile(hit.resolved.relativePath, hit.resolved.line, hit.resolved.column);
       return;
     }
-    if (target.tagName === 'IMG') {
+    const diagramButton = target.closest<HTMLButtonElement>('button.md-diagram-image');
+    const image = target instanceof HTMLImageElement ? target : diagramButton?.querySelector('img');
+    if (image) {
       e.preventDefault();
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      setLightboxSrc((target as HTMLImageElement).src);
+      if (!diagramButton) image.tabIndex = -1;
+      (diagramButton || image).focus({ preventScroll: true });
+      setLightboxSrc(image.src);
     }
-  }, [onFocusFile, resolveFileLinkHit]);
+  }, [onFocusFile, resolveFileLinkHit, openCitation]);
 
   const handleFileLinkPointerOver = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const hit = resolveFileLinkHit(e.target);
@@ -1387,7 +1566,7 @@ function MessageBubbleInner({
   // contentRef 指向整个气泡而不是某个 text block，避免多块消息只命中最后一块。
   useEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
+    if (!el || view !== 'preview') return;
     const selectAll = <T extends Element,>(root: ParentNode, selector: string): T[] => {
       const self = root instanceof Element && root.matches(selector) ? [root as T] : [];
       return [...self, ...Array.from(root.querySelectorAll<T>(selector))];
@@ -1424,6 +1603,10 @@ function MessageBubbleInner({
     // 只增强当前 Session 工作目录内的文件链接；网页链接仍按原逻辑新窗口打开。
     selectAll<HTMLAnchorElement>(root, '.msg-content a.md-link').forEach((anchor) => {
       enhanceFileLink(anchor);
+    });
+    selectAll<HTMLElement>(root, '.msg-content .md-file-citation[data-citation-path]').forEach(citation => {
+      citation.setAttribute('role', 'button');
+      citation.tabIndex = 0;
     });
 
     const renderImageError = (img: HTMLImageElement, label: string, href = '', workspaceLocal = false) => {
@@ -1548,13 +1731,18 @@ function MessageBubbleInner({
       attributeFilter: ['href'],
     });
     return () => observer.disconnect();
-  }, [enhanceFileLink, message.id, renderMarkdown, workingDir, node]);
+  }, [enhanceFileLink, message.id, view, workingDir, node]);
 
-  // ★ system 消息独立渲染
-  if (message.role === 'system') {
-    return <SystemMessage message={message} renderMarkdown={renderMarkdown} />;
-  }
+  const ordered = !!message.contentBlocks?.length;
+  const activity = useMemo(() => {
+    const tools = message.toolCalls ?? [];
+    const blocks = message.contentBlocks?.length ? message.contentBlocks : tools.flatMap(
+      (tool, toolIndex): ContentBlock[] => tool.parentToolUseId ? [] : [{ type: 'tool', toolIndex }],
+    );
+    return groupToolActivity(blocks, tools);
+  }, [message.contentBlocks, message.toolCalls]);
 
+  if (message.role === 'system') return <SystemMessage message={message} renderMarkdown={renderMarkdown} />;
   const isUser = message.role === 'user';
   const userInitial = (
     currentUser?.displayName || currentUser?.username || 'U'
@@ -1569,41 +1757,31 @@ function MessageBubbleInner({
     && !message.content
     && (!!thinkingContent || !!message.waitingForFirstDelta);
 
-  // ★ useMemo 避免每次渲染重新解析 Markdown（message.content 不变则复用缓存）
-  const contentHtml = useMemo(
-    () => !isUser && renderMarkdown && message.content ? markdownToHtml(message.content) : null,
-    [isUser, renderMarkdown, message.content],
-  );
-
-  // 新版流式块携带各自 text；旧版块没有 text 时，仅在最后一个 text 块
-  // 渲染完整正文一次，避免一条回复被复制成多份。
-  const orderedTextBlockText = useMemo(() => {
-    const blocks = message.contentBlocks || [];
-    const hasExplicitText = blocks.some(
-      (block) => block.type === 'text' && typeof block.text === 'string',
-    );
-    let legacyFallbackIndex = -1;
-    if (!hasExplicitText) {
-      for (let i = blocks.length - 1; i >= 0; i -= 1) {
-        if (blocks[i].type === 'text') {
-          legacyFallbackIndex = i;
-          break;
-        }
-      }
+  // 早期历史仅保存完整正文，在最后一个无 text 的文本块展示一次。
+  const legacyText = activity.some(block => block.type === 'text' && typeof block.text === 'string')
+    ? -1 : activity.reduce((last, block, i) => block.type === 'text' ? i : last, -1);
+  const renderText = (text: string, key?: string) => !isUser && view === 'source'
+    ? text && <pre key={key} className="message-source">{text}</pre>
+    : <MessageText key={key} text={text} markdown={!isUser && view === 'preview'} assistant={!isUser} onClick={handleContentClick} />;
+  const renderActivity = (block: ActivityBlock, i: number) => {
+    const tools = message.toolCalls;
+    if (block.type === 'group' && tools) {
+      const first = block.indices[0];
+      return <ToolActivityGroup key={JSON.stringify([scope, first, tools[first].id])}
+        indices={block.indices} tools={tools} execKey={node} owner={currentUser?.userId} />;
     }
-    return blocks.map((block, index) => {
-      if (block.type !== 'text') return '';
-      if (typeof block.text === 'string') return block.text;
-      return index === legacyFallbackIndex ? message.content : '';
-    });
-  }, [message.content, message.contentBlocks]);
-
-  const orderedTextBlockHtml = useMemo(
-    () => orderedTextBlockText.map((text) => (
-      !isUser && renderMarkdown && text ? markdownToHtml(text) : null
-    )),
-    [isUser, orderedTextBlockText, renderMarkdown],
-  );
+    if (block.type === 'tool' && tools && block.toolIndex !== undefined) {
+      const tc = tools[block.toolIndex];
+      return tc && <ToolCallBlock key={`special-${block.toolIndex}`} tc={tc} allTools={tools}
+        live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} />;
+    }
+    if (block.type === 'thinking' && (thinkingContent || isThinkingPhase)) {
+      return <ThinkingBlock key={`thinking-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
+    }
+    if (block.type === 'text') return renderText(
+      typeof block.text === 'string' ? block.text : i === legacyText ? message.content : '', `text-${i}`);
+    return null;
+  };
 
   // 最后一道显示防线：兼容旧版本已经写入的空 Assistant 记录。运行中的
   // Thinking 占位仍然保留，只有 finalized 且完全无载荷的消息会被隐藏。
@@ -1625,14 +1803,14 @@ function MessageBubbleInner({
               position: 'fixed', left: fileLinkHover.x, top: fileLinkHover.y, zIndex: 10029,
               width: 196, minHeight: 44, padding: '7px 9px', boxSizing: 'border-box',
               display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'none',
-              border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 8,
+              border: '1px solid var(--theme-border, rgba(0,0,0,.18))', borderRadius: 'var(--ui-radius-sm, 2px)',
               background: 'var(--theme-bg-secondary, #fff)', color: 'var(--theme-text, #1f2328)',
               boxShadow: '0 7px 22px rgba(0,0,0,.24)',
             }}
           >
             <span style={{
               width: 28, height: 28, flex: '0 0 28px', display: 'inline-flex',
-              alignItems: 'center', justifyContent: 'center', borderRadius: 7,
+              alignItems: 'center', justifyContent: 'center', borderRadius: 'var(--ui-radius-sm, 2px)',
               color: 'var(--theme-accent, #0969da)',
               background: 'var(--theme-accent-bg, rgba(9,105,218,.12))',
             }} aria-hidden="true">
@@ -1656,7 +1834,7 @@ function MessageBubbleInner({
             onContextMenu={(event) => event.preventDefault()}
             style={{
               position: 'fixed', left: fileLinkMenu.x, top: fileLinkMenu.y, zIndex: 10030,
-              width: 300, padding: 7, borderRadius: 10,
+              width: 300, padding: 7, borderRadius: 'var(--ui-radius-lg, 3px)',
               border: '1px solid var(--theme-border, rgba(0,0,0,.16))',
               background: 'var(--theme-bg-secondary, #fff)',
               color: 'var(--theme-text, #1f2328)',
@@ -1719,7 +1897,7 @@ function MessageBubbleInner({
       {/* ★ 角色标签 */}
       {!isUser && (
         <div style={{
-          width: 26, height: 26, borderRadius: 5, flexShrink: 0,
+          width: 26, height: 26, borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0,
           background: 'var(--theme-accent)',
           border: '1px solid rgba(255,255,255,.32)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -1735,12 +1913,18 @@ function MessageBubbleInner({
         onPointerOut={handleFileLinkPointerOut}
         onFocus={handleFileLinkFocus}
         onBlur={handleFileLinkBlur}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          const citation = (event.target as HTMLElement).closest<HTMLElement>('.md-file-citation[data-citation-path]');
+          if (!citation) return;
+          event.preventDefault(); event.stopPropagation(); openCitation(citation);
+        }}
         style={{
           position: 'relative',
           maxWidth: '82%',
           minWidth: 60,
           padding: 'var(--ui-message-padding, 11px 14px)',
-          borderRadius: isUser ? '8px 8px 3px 8px' : '8px 8px 8px 3px',
+          borderRadius: isUser ? '3px 3px 1px 3px' : '3px 3px 3px 1px',
           background: isUser ? 'var(--theme-user-bubble-bg, #ddf4ff)' : 'var(--theme-message-bg, #f6f8fa)',
           border: `1px solid ${isUser ? 'var(--theme-user-bubble-border, #0969da44)' : 'var(--theme-border, rgba(0,0,0,0.12))'}`,
           fontSize,
@@ -1750,6 +1934,11 @@ function MessageBubbleInner({
         }}
       >
         {/* 操作菜单（悬停显示） */}
+        {!isUser && (message.content || activity.some(block => block.type === 'text' && block.text)) &&
+          <MessageViewControls key={scope} view={view} message={message} onChange={next => {
+            setViewOverride({ scope, view: next });
+            setCitationNotice(null); setFileLinkMenu(null); setFileLinkHover(null);
+          }} />}
         {sessionId && agents.length > 0 && <button type="button" aria-haspopup="dialog"
           onClick={() => openAgent(agents[agents.length - 1])}
           style={{ ...sectionHeader, background: 'transparent', color: 'inherit', border: 0, cursor: 'pointer' }}>本轮子代理 ›</button>}
@@ -1770,7 +1959,7 @@ function MessageBubbleInner({
             alignItems: 'center',
             marginBottom: 6,
             padding: '2px 7px',
-            borderRadius: 4,
+            borderRadius: 'var(--ui-radius-sm, 2px)',
             fontSize: 10,
             lineHeight: 1.4,
             color: message.deliveryMode === 'steer' ? '#8250df' : '#bc4c00',
@@ -1802,7 +1991,7 @@ function MessageBubbleInner({
                 <button key={i} type="button" aria-label={`预览附件图片 ${i + 1}`} className="img-lazy-placeholder" style={{
                   width: 120, height: 120,
                   padding: 0, background: 'transparent',
-                  borderRadius: 8,
+                  borderRadius: 'var(--ui-radius-sm, 2px)',
                   border: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
                   overflow: 'hidden',
                   position: 'relative',
@@ -1827,32 +2016,8 @@ function MessageBubbleInner({
         )}
 
         {/* ★ 按 contentBlocks 顺序交替渲染 thinking / tool / text */}
-        {!isUser && message.contentBlocks && message.contentBlocks.length > 0 ? (
-          message.contentBlocks.map((block, i) => {
-            if (block.type === 'thinking' && (thinkingContent || isThinkingPhase)) {
-              return <ThinkingBlock key={`blk-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
-            }
-            if (block.type === 'tool' && message.toolCalls && block.toolIndex !== undefined) {
-              const tc = message.toolCalls[block.toolIndex];
-              return tc ? <ToolCallBlock key={`blk-${i}`} tc={tc} allTools={message.toolCalls}
-                live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} /> : null;
-            }
-            if (block.type === 'text') {
-              const blockText = orderedTextBlockText[i] || '';
-              const blockHtml = orderedTextBlockHtml[i];
-              return blockHtml ? (
-                <div
-                  key={`blk-${i}`}
-                  className="msg-content"
-                  onClick={handleContentClick}
-                  dangerouslySetInnerHTML={{ __html: blockHtml }}
-                />
-              ) : blockText ? (
-                <div key={`blk-${i}`} style={{ whiteSpace: 'pre-wrap' }}>{blockText}</div>
-              ) : null;
-            }
-            return null;
-          })
+        {!isUser && ordered ? (
+          activity.map(renderActivity)
         ) : (
           /* Fallback：历史消息没有 contentBlocks 时保持原有顺序 */
           <>
@@ -1861,28 +2026,18 @@ function MessageBubbleInner({
             )}
             {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
               <div style={{ marginBottom: message.content ? 8 : 0 }}>
-                {message.toolCalls
-                  .filter((tc) => !tc.parentToolUseId)
-                  .map((tc, i) => (
-                    <ToolCallBlock key={`${tc.id || tc.name}-${i}`} tc={tc} allTools={message.toolCalls}
-                      live={message.streaming} onAgent={sessionId ? openAgent : undefined} execKey={node} owner={currentUser?.userId} />
-                  ))}
+                {activity.map(renderActivity)}
               </div>
             )}
-            {contentHtml ? (
-              <div
-                className="msg-content"
-                onClick={handleContentClick}
-                dangerouslySetInnerHTML={{ __html: contentHtml }}
-              />
-            ) : message.content ? (
-              <div style={{ whiteSpace: 'pre-wrap' }}>{message.content}</div>
-            ) : null}
+            {renderText(message.content)}
           </>
         )}
+        {citationNotice?.scope === scope && <div role="status" style={{ fontSize: '.9em', overflowWrap: 'anywhere', marginTop: 6 }}>
+          {citationNotice.text}
+        </div>}
 
         {!isUser && message.error && (
-          <div role="alert" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6,
+          <div role="alert" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 'var(--ui-radius-sm, 2px)',
             border: '1px solid var(--theme-error, #f85149)', color: 'var(--theme-error, #f85149)',
             whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>
             <strong>本轮错误提示</strong>{'\n'}{message.error}
@@ -1895,7 +2050,7 @@ function MessageBubbleInner({
           const seen = new Set<string>();
           for (const tc of message.toolCalls) {
             if (tc.output && tc.status !== 'error') {
-              const { images } = extractImagesFromOutput(tc.output);
+              const { images } = readToolOutput(tc);
               for (const img of images) {
                 if (message.content?.includes(img.src) || seen.has(img.src)) continue;
                 seen.add(img.src);
@@ -1911,6 +2066,8 @@ function MessageBubbleInner({
                   key={idx}
                   src={img.src}
                   alt={img.alt}
+                  execKey={node}
+                  owner={currentUser?.userId}
                   onOpen={setLightboxSrc}
                 />
               ))}
@@ -1948,7 +2105,7 @@ function MessageBubbleInner({
 
         {message.role === 'assistant' && !message.streaming && !!message.content?.trim() && onReviewAnswer && <button type="button"
           onClick={() => onReviewAnswer(message.id)} title="选择角色，评议这条回答" style={{ marginTop: 10, padding: '5px 9px', font: 'inherit', fontSize: 12,
-            color: 'var(--theme-text-muted)', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 7, cursor: 'pointer' }}>请角色评议</button>}
+            color: 'var(--theme-text-muted)', background: 'transparent', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', cursor: 'pointer' }}>请角色评议</button>}
         {/* 时间戳 */}
         {isUser && sessionId && <KitDelegationBadge sessionId={sessionId} messageId={message.id} />}
         {isUser && sessionId && <OpinionReferencePreview session={sessionId} content={message.content || ''} />}
@@ -1961,7 +2118,7 @@ function MessageBubbleInner({
       {/* ★ 用户头像 */}
       {isUser && (
         <div title={currentUser?.displayName || '你'} style={{
-          width: 26, height: 26, borderRadius: 5, flexShrink: 0,
+          width: 26, height: 26, borderRadius: 'var(--ui-radius-sm, 2px)', flexShrink: 0,
           overflow: 'hidden',
           background: currentUser?.avatarData
             ? 'var(--theme-bg-tertiary)'
@@ -2046,7 +2203,7 @@ function CopyPathIcon() {
 
 const fileLinkMenuItemStyle: React.CSSProperties = {
   display: 'flex', width: '100%', alignItems: 'center', gap: 10,
-  minHeight: 52, padding: '7px 9px', border: 'none', borderRadius: 7,
+  minHeight: 52, padding: '7px 9px', border: 'none', borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'transparent', color: 'inherit', cursor: 'pointer',
   font: 'inherit', textAlign: 'left', transition: 'background .14s ease',
 };
@@ -2070,7 +2227,7 @@ export const MessageBubble = memo(MessageBubbleInner, bubblePropsEqual);
 // ═══════════════════════════════════════
 const sectionBox: React.CSSProperties = {
   marginBottom: 6,
-  borderRadius: 8,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   // ★ 不再用实色 bg。用户开了背景图时,sectionBox 是个内嵌容器,实色会把
   //    背景图盖掉变成灰蒙蒙。只靠 border 做区分,内部 code/diff 块如果需要
   //    底色,它们自己有 var(--theme-code-bg)。
@@ -2096,6 +2253,11 @@ const sectionBody: React.CSSProperties = {
   borderTop: '1px solid var(--theme-border, rgba(0,0,0,0.12))',
   fontSize: 12,
   lineHeight: 1.5,
+};
+
+const toolHeaderButtonStyle: React.CSSProperties = {
+  ...sectionHeader, width: '100%', border: 0, background: 'transparent',
+  textAlign: 'left', fontFamily: 'inherit', flexWrap: 'wrap',
 };
 
 const chevron: React.CSSProperties = {
@@ -2138,7 +2300,7 @@ const codeBlock: React.CSSProperties = {
   margin: 0,
   padding: '6px 8px',
   background: 'var(--theme-code-bg, #eaeef2)',
-  borderRadius: 4,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   color: 'var(--theme-text, #1f2328)',
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-all',
@@ -2152,7 +2314,7 @@ const codeBlock: React.CSSProperties = {
 const systemBubbleStyle: React.CSSProperties = {
   maxWidth: '85%',
   padding: '10px 16px',
-  borderRadius: 7,
+  borderRadius: 'var(--ui-radius-sm, 2px)',
   background: 'var(--theme-bg-secondary, #f6f8fa)',
   border: '1px solid var(--theme-border, rgba(0,0,0,0.15))',
   fontSize: 13,

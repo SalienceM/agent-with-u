@@ -52,7 +52,8 @@ async function expectBoundedQueue(page: Page) {
   expect(queue!.height).toBeLessThanOrEqual(Math.min(320, size.height * 0.35) + 1);
   const input = page.locator('.chat-textarea');
   await expect(input).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: '引导当前轮', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(input).toHaveAttribute('placeholder', /Ctrl\/Cmd\+Enter 引导当前轮/);
+  await expect(page.getByTitle('加入序列队列', { exact: true })).toBeInViewport({ ratio: 1 });
   expect((await page.getByTestId('messages').boundingBox())!.height).toBeGreaterThan(100);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBeTruthy();
 }

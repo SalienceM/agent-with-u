@@ -26,7 +26,7 @@ def fresh_session(source: Session, sid: str, request: str, appearance: dict[str,
                      messages=[], working_dir=source.working_dir, backend_id=source.backend_id,
                      owner_id=source.owner_id)
     # 明确继承设置，不复制原生线程、聊天/用量、任务、工程身份或历史授权回执。
-    for name in ("model_override", "reasoning_effort", "codex_connection_mode", "codex_remote_host",
+    for name in ("model_override", "reasoning_effort", "service_tier", "codex_connection_mode", "codex_remote_host",
                  "auto_continue", "skip_permissions", "max_continuations", "constraints", "abilities",
                  "auto_commit", "auto_commit_push", "auto_commit_backend_id",
                  "followup_suggestions_enabled", "followup_suggestions_config"):
