@@ -17,6 +17,7 @@ import { OpinionReferencePreview } from './OpinionReferencePreview';
 import { ImageLightbox } from './ImageLightbox';
 import { AppModalPortal } from './AppModalPortal';
 import { citationRelativePath, resolveFileLink, type FileCitationLocation, type ResolvedFileLink } from '../utils/fileFocus';
+import { loadWorkspaceImageDataUrl, workspaceImageTarget } from '../utils/workspaceImages';
 import {
   TTS_STATE_EVENT,
   toggleSpeech,
@@ -1608,12 +1609,18 @@ function MessageBubbleInner({
       citation.tabIndex = 0;
     });
 
-    const renderImageError = (img: HTMLImageElement, label: string, href = '') => {
+    const renderImageError = (img: HTMLImageElement, label: string, href = '', workspaceLocal = false) => {
       if (!img.isConnected || img.dataset.imageFailed === '1') return;
       img.dataset.imageFailed = '1';
       img.hidden = true;
       const fallback = document.createElement('span');
       fallback.className = 'md-image-error';
+      if (workspaceLocal) {
+        // 本地图片不能给出可用的 http 原链接，避免把“暂不可用”伪装成能打开。
+        fallback.textContent = `🖼️ ${label || '图片'}读取失败 · 仅支持当前 Session 工作目录内的图片`;
+        img.insertAdjacentElement('afterend', fallback);
+        return;
+      }
       const safeHref = /^https?:\/\//i.test(href) ? href : '';
       if (safeHref) {
         const link = document.createElement('a');
@@ -1633,6 +1640,20 @@ function MessageBubbleInner({
       if (img.dataset.imageBound === '1') return;
       img.dataset.imageBound = '1';
       if (!img.hasAttribute('loading')) img.loading = 'lazy';
+      // 指向工作目录的图片走执行端数据通道：相对路径/盘符路径在浏览器里
+      // 会被当成页面地址请求而必然失败，必须由 syncReadFile 读成 data URL。
+      const local = workspaceImageTarget(img.getAttribute('src') || '', workingDir || '');
+      if (local) {
+        img.hidden = true;
+        void loadWorkspaceImageDataUrl(workingDir || '', local, node || undefined)
+          .then((url) => {
+            if (!img.isConnected) return;
+            img.addEventListener('load', () => { img.hidden = false; img.classList.add('loaded'); }, { once: true });
+            img.src = url;
+          })
+          .catch(() => { if (img.isConnected) renderImageError(img, img.alt, '', true); });
+        return;
+      }
       const markLoaded = () => img.classList.add('loaded');
       const markFailed = () => renderImageError(img, img.alt, img.currentSrc || img.src);
       if (img.complete) {
@@ -1710,7 +1731,7 @@ function MessageBubbleInner({
       attributeFilter: ['href'],
     });
     return () => observer.disconnect();
-  }, [enhanceFileLink, message.id, view]);
+  }, [enhanceFileLink, message.id, view, workingDir, node]);
 
   const ordered = !!message.contentBlocks?.length;
   const activity = useMemo(() => {

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getCurrentUserProfile } from '../api';
-import { WorkflowButton, WorkflowPopover, workflowFieldStyle } from './WorkflowControls';
+import { WorkflowButton, WorkflowPopover, workflowFieldStyle, workflowNoticeStyle } from './WorkflowControls';
 import type { ScheduleConfig, ScheduleIntent, ScheduleOccurrence, SchedulePage, ScheduleReceipt, SessionSchedule } from '../types/sessionSchedules';
 import { scheduleStateLabel } from '../types/sessionSchedules';
 import { uuid } from '../utils/uuid';
 
-interface Props { session: string; executor: string; owner: string; onStop: () => void; onLocate?: (messageId: string) => boolean; onPending?: () => void }
+interface Props { session: string; executor: string; owner: string; onStop: () => void; onLocate?: (messageId: string) => boolean; onPending?: () => void; compact?: boolean }
 const field: React.CSSProperties = { display: 'block', marginTop: 10 };
 const actions: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 };
 const fmt = (value?: number | null, timezone?: string) => value ? new Date(value * 1000).toLocaleString(undefined,
@@ -15,7 +15,7 @@ const fresh = (): ScheduleConfig => ({ title: '', prompt: '', enabled: false, ti
 type Pending = { intent: ScheduleIntent; draft: string };
 
 /** 身份由父级 key 隔离；关闭浮层仍保留草稿，连接恢复只核对原回执。 */
-export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, onStop, onLocate, onPending }) => {
+export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, onStop, onLocate, onPending, compact }) => {
   const [open, setOpen] = useState(false), [page, setPage] = useState<SchedulePage<SessionSchedule> | null>(null);
   const [draft, setDraft] = useState<ScheduleConfig>(fresh), [editing, setEditing] = useState<SessionSchedule | null>(null);
   const [notice, setNotice] = useState(''), [saving, setSaving] = useState(false), [online, setOnline] = useState(false);
@@ -24,6 +24,7 @@ export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, on
   const [output, setOutput] = useState<{ id: string; messageId: string; text: string; nextOffset: number | null } | null>(null);
   const [lastState, setLastState] = useState(''), [lastSync, setLastSync] = useState(0);
   const [waitingInput, setWaitingInput] = useState(false);
+  const [resumingQueue, setResumingQueue] = useState(false);
   const interactionVersions = useRef(new Map<string, number>()), waitingRequests = useRef(new Set<string>()), activityGeneration = useRef(0);
   const activeOccurrence = useRef('');
   const queueGeneration = useRef(0);
@@ -174,6 +175,8 @@ export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, on
     return () => { off(); offPermission(); if (timer) clearTimeout(timer); };
   }, [session, executor, current, load, loadHistory]);
   useEffect(() => { if (open && online) { void load(); void check(); } }, [open, online, load, check]);
+  // 入口常驻输入工具栏；挂载后先读一次摘要，未打开面板也能显示计划数量和运行/暂停状态。
+  useEffect(() => { if (online && !open) void load(); }, [online, open, load]);
   useEffect(() => {
     if (!open || !online || !draft.title.trim() || !draft.prompt.trim()) return;
     let cancelled = false;
@@ -231,20 +234,39 @@ export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, on
   const enabledCount = page?.enabledCount ?? page?.items.filter(x => x.enabled && !x.deleted).length;
   const waiting = waitingInput ? '等待用户输入' : activeOccurrence.current ? `${lastState}${page?.queuePaused ? ' · 后续队列暂停' : ''}` : page?.queuePaused ? '队列暂停' : page?.blockedReason || lastState;
   const disabled = saving || !!pending || !online || !page?.ready;
+  const resumeQueue = async () => {
+    if (resumingQueue) return;
+    setResumingQueue(true);
+    try {
+      const row = await api.seqtaskSetAuto(session, true);
+      if (!current()) return;
+      setNotice(row.status === 'ok' ? '已恢复队列；之后的时点会继续执行。' : `未能恢复队列：${row.message || row.status}`);
+      await load();
+    } catch (error) { if (current()) setNotice(`未能恢复队列：${String(error)}`); }
+    finally { if (current()) setResumingQueue(false); }
+  };
+  const popupTitle = waitingInput ? '定时 · 待输入' : activeOccurrence.current ? '定时 · 运行中' : '定时指令';
+  const popupWarning = !!pending || !!page?.unknown || !!page?.queuePaused || (!online && lastSync > 0);
+  const planned = page?.items.filter(row => !row.deleted) || [];
   const setRule = (kind: ScheduleConfig['rule']['kind']) => change({ rule: kind === 'once' ? { kind, at: '' } : kind === 'interval'
     ? { kind, seconds: 3600, anchor: Date.now() / 1000 + 3600 } : { kind, time: '09:00', ...(kind === 'weekly' ? { weekdays: [0] } : {}) } });
-  return <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: '2px 10px', fontSize: 12 }}>
-    <WorkflowPopover label="Session 定时指令" title="定时" icon="bell" badge={enabledCount || undefined} open={open} onOpenChange={setOpen} width={520} warning={!!pending || page?.unknown}>
-      <p style={{ margin: 0 }}>到点在本 Session 执行，使用执行时的模型与上下文。关闭页签或远端断线不停止任务；执行节点需保持运行。</p>
-      <p role="status">{online ? '已连接' : '连接中断，保留已收到的状态'}{lastSync ? ` · 最近同步 ${fmt(lastSync)}` : ''}</p>
+  return <div style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'nowrap', gap: 6, fontSize: 12, minWidth: 0 }}>
+    <WorkflowPopover label="Session 定时指令" title={compact ? '' : popupTitle} icon="bell" badge={enabledCount || undefined} open={open}
+      onOpenChange={setOpen} width={520} warning={popupWarning}>
+      <p style={{ margin: 0 }}>定时指令 = 到点由所属执行节点在本 Session 自动发送一条预设指令，沿用当时的模型、上下文和工作目录。不需要页面开着，但执行节点必须在线。</p>
+      <p role="status">{online ? '已连接' : '连接中断，保留已收到的状态'}{lastSync ? ` · 最近同步 ${fmt(lastSync)}` : ''}{lastState ? ` · 最近状态 ${lastState}` : ''}</p>
       {page?.error && <p role="alert">{page.error}</p>}
       {page?.blockedReason && <p>等待执行：{page.blockedReason}</p>}
-      {page?.queuePaused && <p>队列已暂停：{page.queueError || '需要手动继续'}。到点不会自动恢复。</p>}
+      {page?.queuePaused && <div role="alert" style={workflowNoticeStyle}>
+        队列已暂停：{page.queueError || '需要手动继续'}。到点不会自动恢复，计划会一直等下去。
+        <div style={actions}><WorkflowButton tone="primary" disabled={resumingQueue || !online} onClick={() => void resumeQueue()}>{resumingQueue ? '恢复中…' : '恢复队列'}</WorkflowButton></div>
+      </div>}
+      {!planned.length && page?.ready && <p style={workflowNoticeStyle}>还没有定时计划。在下面填写一条指令和时间，保存并启用后才会到点执行。</p>}
       {notice && <p role="status" style={{ overflowWrap: 'anywhere' }}>{notice}</p>}
       {pending && <WorkflowButton onClick={() => void check()}>只读核对原请求</WorkflowButton>}
       <div style={actions}><WorkflowButton onClick={() => void load()}>刷新状态</WorkflowButton>
         <WorkflowButton disabled={!!pending} onClick={() => { setEditing(null); setDraft(fresh()); setPreview(''); }}>新建计划</WorkflowButton></div>
-      {page?.items.filter(row => !row.deleted).map(row => <div key={row.id} style={{ borderBottom: '1px solid var(--theme-border)', padding: '10px 0' }}>
+      {planned.map(row => <div key={row.id} style={{ borderBottom: '1px solid var(--theme-border)', padding: '10px 0' }}>
         <strong>{row.title}</strong> · {row.enabled ? '已启用' : '已停用'}<div>下次：{fmt(row.nextDueAt, row.timezone)} · {row.timezone}</div>
         <div style={actions}><WorkflowButton disabled={!!pending} onClick={() => void edit(row.id)}>编辑 {row.title}</WorkflowButton>
           <WorkflowButton disabled={disabled} onClick={() => void write({ action: 'enable', id: row.id, expectedRevision: row.revision, enabled: !row.enabled, requestId: uuid() })}>{row.enabled ? '停用' : '启用'}</WorkflowButton>
@@ -291,7 +313,7 @@ export const SessionSchedules: React.FC<Props> = ({ session, executor, owner, on
         {output.nextOffset != null && <WorkflowButton onClick={() => { const item = history.find(x => x.id === output.id); if (item) void showOutput(item, output.nextOffset!); }}>继续读取原输出</WorkflowButton>}
         <WorkflowButton onClick={() => { outputRequest.current++; outputFlight.current = ''; setOutput(null); }}>收起原输出</WorkflowButton></section>}
     </WorkflowPopover>
-    {(waiting || pending || !online && lastSync > 0) && <span style={{ color: 'var(--theme-text-muted)' }}>{pending ? '保存结果待核对' : !online ? '离线 · 保留上次状态' : waiting}</span>}
+    {!compact && (waiting || pending || (!online && lastSync > 0)) && <span style={{ color: 'var(--theme-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 160 }}>{pending ? '保存结果待核对' : !online ? '离线 · 保留上次状态' : waiting}</span>}
     {waitingInput && onPending && <WorkflowButton onClick={onPending}>处理待输入</WorkflowButton>}
   </div>;
 };

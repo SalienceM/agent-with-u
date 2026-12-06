@@ -28,6 +28,8 @@ export function mountHandoffFixture() {
     targets: sid === 'new' ? [{ id: 'old', backendId: 'dsh', title: '来源任务', checkpoint: 'old-rev' }] : [] }; };
   api.sessionBackendHandoffSwitch = async (sourceId, executor, dest, request) => {
     f.switches.push([sourceId, executor, dest, request.fingerprint, request.checkpoint]);
+    Object.assign(source, { handoffIncomingId: sourceId, handoffIncomingTitle: '本次 Codex 来源', handoffSelectedAt: 1 });
+    Object.assign(packet, { userNote: request.note });
     return { status: 'succeeded', session: source };
   };
   api.sessionBackendHandoffGet = async () => { f.gets++; return { status: 'ok', packet }; };
@@ -50,11 +52,12 @@ export function mountHandoffFixture() {
     f.sidebar = value => { setSelected('new'); setSidebar(value); };
     f.focus = setActive; f.select = setSelected;
     const open = (id: string) => { f.opens.push(id); setSelected(id); };
+    const session = selected === 'old' ? source : next;
     return <main onClick={() => setSelected(selected)} style={{ maxWidth: 900, margin: 'auto', padding: 8 }}>
       <h3 data-testid="selected" data-active={active}>{selected}</h3>
       {sidebar && <Sidebar activeSessionId={selected} activeExecKey="local" streamingSessions={new Set()} onNewSession={() => {}}
         onSelectSession={open} onSwitchBackend={id => { open(id); setSwitchRequest(true); }} />}
-      {selected === 'new' && <BackendHandoffNotice session={next} onOpenSession={open} />}
+      {(session.handoffIncomingId || session.handoffSourceId) && <BackendHandoffNotice key={`${selected}:${session.handoffSelectedAt || ''}`} session={session} onOpenSession={open} />}
       <ChatInput key={selected} sessionId={selected} execKey="local" historyKey={`fixture:${selected}`} workingDir="C:\\fixture"
         backends={backends} activeBackendId={selected === 'old' ? 'dsh' : 'codex'} isStreaming={false} isFocused={active}
         backendHandoffEnabled backendSwitchRequested={switchRequest} onBackendSwitchOpened={() => setSwitchRequest(false)}

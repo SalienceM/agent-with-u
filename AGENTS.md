@@ -299,6 +299,12 @@ executor RPC even over Relay. `markdownToHtml` additionally extracts legacy inli
 before calling `marked` and catches parser failures; marked v9 overflows its call stack around an
 8MB data URI, so removing either boundary reintroduces an application-wide render crash.
 
+Markdown 里指向当前 Session 工作目录的图片（相对路径、`file://`、根内绝对路径）由
+`frontend/src/utils/workspaceImages.ts` 解析，经 `syncFileStat` + `syncReadFile` 读成 data URL，
+不再让浏览器按页面地址请求。`resolveFileLink` 负责把路径限制在工作目录内并拒绝 `..` 越界；
+扩展名白名单（png/jpg/jpeg/webp/gif/bmp/avif，不含 svg）、8 MiB 上限、48 条成功缓存与并发去重。
+读取失败时显示“仅支持当前 Session 工作目录内的图片”，不生成会 404 的“打开原链接”。
+
 ### Codex native threads and SSH Remote
 
 Codex sessions may persist `Session.codex_connection_mode`: empty means the
@@ -1268,6 +1274,8 @@ still requires the independent original-source review checkbox.
 `session-schedules/state.lock` 并恢复账本，再交给 `SequenceScheduler`。
 `session_schedule_rules/store/bridge.py` 分别管理时区计算、SQLite 事务和身份范围 RPC。
 客户端只配置和观察，不计时派发。见 `docs/session-scheduled-prompts.md`。
+UI 入口是输入框工具栏的常驻 **定时指令** 控件（不是聊天区顶部的独立一行）；已有计划时
+显示数量，运行/待输入/暂停时显示状态，队列暂停时面板内提供显式 **恢复队列**。
 
 同一计划最多一个待执行实例；稳定 occurrence/task/user/assistant ID 关联原聊天，
 保留手动队列、暂停和原生退出守卫。一次性计划耗尽下一时点不等于停用。

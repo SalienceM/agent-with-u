@@ -41,7 +41,7 @@ for (const width of [1280, 390]) test(`handoff preview, fresh session, lazy noti
   await expect(page.getByTestId('selected')).toHaveText('new');
   await expect(page.locator('.chat-textarea')).toHaveValue('');
   expect(await page.evaluate(() => (window as any).handoffFixture.gets)).toBe(0);
-  await page.getByText(/Backend 交接 · 查看资料/).click();
+  await page.getByRole('button', { name: 'Backend 交接资料', exact: true }).click();
   await expect(page.getByText('先检查实际文件，再处理未完成项')).toBeVisible();
   await page.getByRole('button', { name: '回看来源会话' }).click();
   await expect(page.getByTestId('selected')).toHaveText('old');
@@ -88,11 +88,20 @@ test('the backend badge switches back to the original task slot with a fresh han
   await expect(badge.locator('xpath=ancestor::section[1]')).toContainText('收藏');
   await badge.click();
   await page.getByLabel('目标 Backend', { exact: true }).selectOption('session:old');
+  await page.getByLabel('交接补充', { exact: true }).fill('Codex 本次已完成的修改');
   await page.getByRole('button', { name: '同步并切换' }).click();
   await expect(page.getByTestId('selected')).toHaveText('old');
   await expect(badge).toContainText('DSH');
   expect(await page.evaluate(() => (window as any).handoffFixture.switches)).toEqual([['new', 'local', 'old', 'frozen', 'old-rev']]);
   expect(await page.evaluate(() => (window as any).handoffFixture.writes)).toEqual([]);
+  const notice = page.getByRole('button', { name: 'Backend 交接资料', exact: true });
+  await expect(notice).toContainText('本次 Codex 来源');
+  expect(await page.evaluate(() => (window as any).handoffFixture.gets)).toBe(0);
+  await notice.click();
+  await expect(page.getByRole('dialog', { name: 'Backend 交接资料', exact: true }).getByText('Codex 本次已完成的修改')).toBeVisible();
+  await page.getByRole('button', { name: '回看来源会话' }).click();
+  await expect(page.getByTestId('selected')).toHaveText('new');
+  expect(await page.evaluate(() => (window as any).handoffFixture.sends)).toBe(0);
 });
 
 test('closing or moving focus during creation does not navigate on a late reply', async ({ page }) => {

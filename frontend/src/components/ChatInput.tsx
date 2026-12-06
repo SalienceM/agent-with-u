@@ -155,6 +155,8 @@ interface Props {
   onReviewSubmitted?: (id: string) => void;
   onOpenOpinions?: () => void;
   workflowTools?: React.ReactNode;
+  // 常驻输入工具栏的会话级控件（如定时指令），不随“更多”菜单收起。
+  extraTools?: React.ReactNode;
   onOpenSessionBrowser?: () => void;
   isStreaming: boolean;
   canSteer?: boolean;
@@ -249,7 +251,7 @@ const ToolbarBtn: React.FC<ToolbarBtnProps> = ({ icon, title, active, onClick, l
 };
 
 const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
-  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, isStreaming, backends, activeBackendId, sessionId, workingDir, historyKey = null, historySeed,
+  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, extraTools, isStreaming, backends, activeBackendId, sessionId, workingDir, historyKey = null, historySeed,
   skipPermissions = true, onSkipPermissionsChange,
   isMobile = false,
   onQueueTask, seqCount = 0, canSteer = false, steerAttachments = false,
@@ -1959,6 +1961,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             </section>
           </div>
         </WorkflowPopover>
+        {extraTools}
         {sessionId && execKey && <SessionHistory key={`${historyKey}:${execKey}:${sessionId}`} sessionId={sessionId} executor={execKey} onOpenSession={onOpenSession} />}
         <div aria-label="会话协作工具" style={{ display: 'flex', alignItems: 'center', flex: 1, gap: 4, minWidth: 0, overflowX: 'auto', flexWrap: 'nowrap' }}>
           {kitApprovalDelegation && <WorkflowButton tone="quiet" icon="shield" aria-label="取消本次 Kit 代确认" title="仅本次发送允许 Kit 代确认，点击取消"

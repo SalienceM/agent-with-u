@@ -23,7 +23,7 @@ const SECTIONS: ManualSection[] = [
     id: 'session-schedules', title: 'Session 定时任务', icon: '◷', intro: '到点在已有普通 Session 执行预设指令；计划由所属执行节点调度。',
     items: [
       { icon: '◷', title: '配置定时指令', summary: '支持单次、每日、每周和固定间隔。忙时排队，原聊天提供实时输出；默认合并补跑一次，可选跳过。',
-        entry: '普通 Session 顶部 → 定时', tips: '保存为停用不执行。执行节点需保持运行，暂停、失败及结果未知不会被到点触发解除。',
+        entry: '输入框工具栏 → 定时指令', tips: '保存为停用不执行。执行节点需保持运行，暂停、失败及结果未知不会被到点触发解除；队列暂停时面板会给出恢复入口。',
         keywords: '定时计划 调度 scheduled prompts 时区 弱网 离线', document: scheduledPromptsGuide },
       { icon: '↶', title: '发布说明与兼容限制', summary: '升级保留普通会话；直接降级旧版本可能重放定时队列，需要先停用计划、核对退出并处理失败项。',
         entry: '本页 → 展开完整文档', keywords: '迁移 回滚 降级 安装包 tzdata 已知限制', document: scheduledPromptsRelease },

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, loopControlTarget } from '../api';
 import { uuid } from '../utils/uuid';
 import { AppModalPortal } from './AppModalPortal';
-import { WorkflowButton, workflowNoticeStyle } from './WorkflowControls';
+import { WorkflowButton, WorkflowPopover, workflowNoticeStyle } from './WorkflowControls';
 
 const fieldStyle: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '8px 10px',
   color: 'var(--theme-text)', background: 'var(--theme-bg)', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', font: 'inherit' };
@@ -165,6 +165,7 @@ export const BackendHandoffDialog: React.FC<Props> = (props) => {
 };
 
 export const BackendHandoffNotice: React.FC<{ session: any; onOpenSession?: (id: string) => void }> = ({ session, onOpenSession }) => {
+  const [open, setOpen] = useState(false);
   const [packet, setPacket] = useState<any>(null), [error, setError] = useState('');
   const generation = useRef(0), reading = useRef(false);
   useEffect(() => { setPacket(null); setError(''); return () => { generation.current++; reading.current = false; }; }, [session.id, session.execKey]);
@@ -177,10 +178,16 @@ export const BackendHandoffNotice: React.FC<{ session: any; onOpenSession?: (id:
     } catch (e: any) { if (turn === generation.current) setError(e.message || '无法读取交接资料'); }
     finally { if (turn === generation.current) reading.current = false; }
   };
-  return <details onClick={event => event.stopPropagation()} style={{ margin: '8px 16px', padding: '8px 12px', border: '1px solid var(--theme-border)', borderRadius: 'var(--ui-radius-sm, 2px)', fontSize: 12 }}
-    onToggle={event => { if (event.currentTarget.open) void load(); }}>
-    <summary style={{ cursor: 'pointer', color: 'var(--theme-text-muted)' }}>来自「{session.handoffIncomingTitle || session.handoffSourceTitle || '其他会话'}」的 Backend 交接 · 查看资料</summary>
-    {packet && <Packet packet={packet} />}{error && <p role="alert">{error}</p>}
-    <WorkflowButton tone="quiet" icon="history" onClick={() => onOpenSession?.(session.handoffIncomingId || session.handoffSourceId)}>回看来源会话</WorkflowButton>
-  </details>;
+  useEffect(() => { if (open) void load(); }, [open, session.id, session.execKey]);
+  const name = String(session.handoffIncomingTitle || session.handoffSourceTitle || '其他会话');
+  const short = name.length > 20 ? `${name.slice(0, 20)}…` : name;
+  // 浮层走 portal，React 事件仍会沿组件树冒泡；拦在这里，避免点入口被当成点聊天区。
+  return <div onClick={event => event.stopPropagation()} style={{ display: 'inline-flex', minWidth: 0 }}>
+    <WorkflowPopover label="Backend 交接资料" title={`交接自「${short}」`} icon="branch" open={open}
+      onOpenChange={setOpen} width={520}>
+      <p style={workflowNoticeStyle}>新 Backend 收到的是可见对话摘录，不是原会话内部上下文和工具状态的无损迁移；请以实际文件为准核对，再继续任务。</p>
+      {packet ? <Packet packet={packet} /> : error ? <p role="alert">{error}</p> : <p>正在读取交接资料…</p>}
+      <WorkflowButton tone="quiet" icon="history" onClick={() => onOpenSession?.(session.handoffIncomingId || session.handoffSourceId)}>回看来源会话</WorkflowButton>
+    </WorkflowPopover>
+  </div>;
 };
