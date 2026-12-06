@@ -1,7 +1,8 @@
 export { default as React } from 'react';
 export { createRoot } from 'react-dom/client';
 export { ChatInput } from '../../src/components/ChatInput';
-export { api, composerSubmissions, harnessImageScope } from '../../src/api';
+export { api, composerSubmissions, harnessImageScope, getCurrentUserProfile } from '../../src/api';
+export { SessionSchedules } from '../../src/components/SessionSchedules';
 export { composerDrafts, ComposerDrafts, validateComposerMeta } from '../../src/utils/composerDrafts';
 export { ComposerSubmissions } from '../../src/utils/composerSubmissions';
 export { KitDelegationBadge, KitDelegationStatus } from '../../src/components/KitDelegationFeedback';

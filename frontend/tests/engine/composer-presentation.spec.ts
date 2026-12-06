@@ -13,7 +13,7 @@ async function mount(page: Page, width: number, dark: boolean) {
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
   await page.evaluate(async ({ dark, width }) => {
-    const { React, createRoot, ChatInput, UserInteractionsPanel, KitDelegationStatus, RoleReviewPanel, ProjectTasksPanel, api } = await import('/tests/engine/chat-kit-feedback-harness.ts');
+    const { React, createRoot, ChatInput, UserInteractionsPanel, KitDelegationStatus, RoleReviewPanel, ProjectTasksPanel, SessionSchedules, getCurrentUserProfile, api } = await import('/tests/engine/chat-kit-feedback-harness.ts');
     document.body.style.cssText = 'margin:0;font:14px "Segoe UI","Microsoft Yahei",sans-serif';
     const root = document.getElementById('root')!;
     root.style.cssText = `height:100vh;display:flex;flex-direction:column;justify-content:flex-end;color:${dark ? '#dbe2ed' : '#273244'};background:${dark ? 'linear-gradient(145deg,#33433c,#1a2630 60%,#19212c)' : 'linear-gradient(145deg,#e7ede4,#e7edf3 60%,#f4f6fa)'};
@@ -29,11 +29,21 @@ async function mount(page: Page, width: number, dark: boolean) {
     api.onTaskWorkspaceUpdated = () => () => {};
     api.followupSuggestionSettings = async () => ({ version: 1, enabled: false });
     api.listSessionSkillCommands = async () => ({ status: 'ok', commands: [] } as any);
+    // 定时入口常驻输入工具栏：有已启用计划时显示数量，不额外占用聊天区顶部一行。
+    api.onSessionSchedule = () => () => {};
+    api.onSeqtaskUpdated = () => () => {};
+    api.onPermissionRequest = () => () => {};
+    api.onExecutorConnectionStatus = (_executor, callback) => { callback(true); return () => {}; };
+    api.sessionScheduleList = async session => ({ version: 1, sessionId: session, executorId: 'local', revision: 1, nextOffset: null,
+      items: [{ id: 'plan', title: '每日检查', enabled: true, deleted: false, revision: 1, timezone: 'Asia/Shanghai',
+        nextDueAt: Date.now() / 1000 + 3600 }], enabledCount: 1, ready: true, queuePaused: false, observedAt: Date.now() / 1000 } as any);
+    api.sessionScheduleOccurrences = async () => ({ version: 1, items: [], nextOffset: null } as any);
     function Fixture() {
       const [review, setReview] = React.useState(false);
       return React.createElement(ChatInput, { sessionId: 'ui-fixture', historyKey: 'ui-fixture', backends: [{ id: 'api', type: 'openai-compatible' }], activeBackendId: 'api',
         isStreaming: false, isMobile: width < 500, skipPermissions: true, onSend: (...args: any[]) => { f.sent.push(args); }, onAbort: () => {}, onAdjustFontSize: () => {},
         onOpenOpinions: () => setReview(true),
+        extraTools: React.createElement(SessionSchedules, { session: 'ui-fixture', executor: 'local', owner: getCurrentUserProfile().userId, onStop: () => {}, compact: width < 500 }),
         realtimeVoice: { sessionId: 'ui-fixture', backendLabel: 'fixture', voice: '', rate: 1, onSend: () => {} },
         workflowTools: React.createElement(React.Fragment, null,
           React.createElement(ProjectTasksPanel, { session: 'ui-fixture', executor: 'local', backendId: 'api', backends: [] }),
@@ -58,6 +68,12 @@ for (const width of [1366, 840, 390]) for (const dark of [true, false]) test(`co
   const bar = page.getByLabel('输入工具栏', { exact: true });
   const box = await bar.boundingBox();
   expect(box!.height).toBeLessThan(44);
+  const schedule = page.getByRole('button', { name: 'Session 定时指令', exact: true });
+  await expect(schedule).toBeVisible();
+  await expect(schedule).toContainText('1');
+  const scheduleBox = await schedule.boundingBox();
+  expect(scheduleBox!.y).toBeGreaterThanOrEqual(box!.y - 1);
+  expect(scheduleBox!.y + scheduleBox!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.locator('.awu-composer').screenshot({ path: info.outputPath('composer.png') });
   await page.getByRole('button', { name: '更多输入工具', exact: true }).click();

@@ -41,7 +41,7 @@ for (const width of [1280, 390]) test(`handoff preview, fresh session, lazy noti
   await expect(page.getByTestId('selected')).toHaveText('new');
   await expect(page.locator('.chat-textarea')).toHaveValue('');
   expect(await page.evaluate(() => (window as any).handoffFixture.gets)).toBe(0);
-  await page.getByText(/Backend 交接 · 查看资料/).click();
+  await page.getByRole('button', { name: 'Backend 交接资料', exact: true }).click();
   await expect(page.getByText('先检查实际文件，再处理未完成项')).toBeVisible();
   await page.getByRole('button', { name: '回看来源会话' }).click();
   await expect(page.getByTestId('selected')).toHaveText('old');

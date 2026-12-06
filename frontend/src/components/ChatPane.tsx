@@ -991,15 +991,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       }}
     >
       <TokenUsageMonitor sessionId={sessionId} placement="floating" />
-      {activeSession?.handoffSourceId && activeSession?.execKey && <BackendHandoffNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
+      {activeSession?.handoffSourceId && activeSession?.execKey && <div aria-label="会话来源" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px 0', minWidth: 0, overflowX: 'auto', flexShrink: 0 }}>
+        <BackendHandoffNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />
+      </div>}
       {activeSession?.relationKind === 'integration' && <MergeSessionNotice key={historyKey} session={activeSession} onOpenSession={onOpenSession} />}
-      {sessionId && !activeSession?.isTrashed && !activeSession?.isArchived && activeSession?.sessionType !== 'loop' && activeSession?.relationKind !== 'review' &&
-        <SessionSchedules key={historyKey} session={sessionId} executor={activeSession?.execKey || 'local'} owner={currentUser.userId} onStop={chat.abort}
-          onLocate={messageId => {
-            const target = scrollContainerRef.current?.querySelector<HTMLElement>(`[data-schedule-message="${CSS.escape(messageId)}"]`);
-            if (!target) return false;
-            autoScrollRef.current = false; target.scrollIntoView({ block: 'center' }); return true;
-          }} onPending={() => { scrollToBottom(); focusUserInteraction(sessionId); }} />}
       {handoffStatus}
       {nodeBackendsError && <div role="alert" style={{ padding: 8, color: '#f85149', fontSize: 12 }}>{nodeBackendsError}</div>}
       {/* ---- 消息列表 ---- */}
@@ -1262,6 +1257,16 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         ref={chatInputRef}
         speechPanelHost={speechPanelHost}
         isVisible={isVisible}
+        extraTools={sessionId ? <>
+          {/* 定时指令：常驻输入工具栏，和附件/模型/更多同一行，不占用聊天区顶部。 */}
+          {activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review' && !activeSession?.isTrashed && !activeSession?.isArchived &&
+            <SessionSchedules key={historyKey} session={sessionId} executor={activeSession?.execKey || 'local'} owner={currentUser.userId} onStop={chat.abort} compact={isMobile}
+              onLocate={messageId => {
+                const target = scrollContainerRef.current?.querySelector<HTMLElement>(`[data-schedule-message="${CSS.escape(messageId)}"]`);
+                if (!target) return false;
+                autoScrollRef.current = false; target.scrollIntoView({ block: 'center' }); return true;
+              }} onPending={() => { scrollToBottom(); focusUserInteraction(sessionId); }} />}
+        </> : undefined}
         workflowTools={sessionId ? <>
           <RoleReviewPanel session={sessionId} executor={activeSession?.execKey || 'local'}
             open={reviewOpen} onOpen={() => setReviewOpen(true)} onClose={() => setReviewOpen(false)} latestRequest={latestReview}

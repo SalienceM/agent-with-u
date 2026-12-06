@@ -35,12 +35,21 @@ async function mount(page: Page, { width = 1200, theme = 'dark', surface = 'chat
     localStorage.setItem('agentwithu.markdownPreview.theme', theme);
     localStorage.setItem('agentwithu.markdownPreview.tocOpen', '0');
     const fixture = { copied: '', draft: '', focused: [] as unknown[], sessions: [] as unknown[], images: [] as string[],
+      fileReads: [] as unknown[][], fileBytes: image,
       message: { id: 'md-fixture', role: 'assistant', content: source, timestamp: 1 } as any,
       update: (_value: any) => {}, export: (_text: string) => '' };
     (window as any).mdFixture = fixture;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { fixture.copied = text; } } });
     window.addEventListener('awu-open-workspace-session', (event: any) => fixture.sessions.push(event.detail));
     api.getSkillImage = async (filename: string) => { fixture.images.push(filename); return { ok: true, mime: 'image/png', base64: image }; };
+    api.syncFileStat = async (dir: string, rel: string, node?: string) => {
+      fixture.fileReads.push(['stat', dir, rel, node]);
+      return { status: 'ok', size: 128 };
+    };
+    api.syncReadFile = async (dir: string, rel: string, node?: string) => {
+      fixture.fileReads.push(['read', dir, rel, node]);
+      return { status: 'ok', data: fixture.fileBytes };
+    };
     api.sendMessage = async () => { throw new Error('Rendering must never send'); };
     const root = createRoot(document.getElementById('root')!);
     const render = () => root.render(React.createElement('div', { className: 'app-root', 'data-markdown-theme': theme, style: {
@@ -186,6 +195,23 @@ test('generated image loads by RPC, retains metadata and opens the image viewer'
   await expect(page.getByRole('dialog', { name: '图片预览', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('workspace image path is read through the executor instead of the page origin', async ({ page }) => {
+  await mount(page, { source: '![本地截图](.qa/chat-header/toolbar-1366.png)' });
+  const img = page.getByAltText('本地截图');
+  await expect(img).toBeVisible();
+  await expect(img).toHaveAttribute('src', /^data:image\/png;base64,/);
+  expect(await page.evaluate(() => (window as any).mdFixture.fileReads)).toEqual([
+    ['stat', 'C:/fixture', '.qa/chat-header/toolbar-1366.png', 'fixture-node'],
+    ['read', 'C:/fixture', '.qa/chat-header/toolbar-1366.png', 'fixture-node'],
+  ]);
+});
+
+test('paths outside the workspace are never read', async ({ page }) => {
+  await mount(page, { source: '![越界图片](../../secret.png)' });
+  await expect(page.locator('.md-image-error').first()).toBeVisible();
+  expect(await page.evaluate(() => (window as any).mdFixture.fileReads)).toEqual([]);
 });
 
 for (const ordered of [true, false]) {
