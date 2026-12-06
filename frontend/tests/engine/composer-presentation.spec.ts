@@ -51,7 +51,7 @@ for (const width of [1366, 840, 390]) for (const dark of [true, false]) test(`co
   await expect(page.getByRole('switch', { name: '本次允许 Kit 代确认' })).not.toBeVisible();
   await expect(page.getByRole('switch', { name: '影子续写建议' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: '建议模型设置', exact: true })).not.toBeVisible();
-  await expect(page.getByRole('button', { name: '开启实时语音对话' })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: '开启实时语音对话' })).toBeVisible();
   await expect(page.getByRole('button', { name: '核对问答状态' })).not.toBeVisible();
   await expect(page.getByLabel('提醒 Kit 待确认')).not.toBeVisible();
   await expect(page.getByRole('button', { name: '查看角色评议' })).toHaveCount(0);
@@ -64,13 +64,13 @@ for (const width of [1366, 840, 390]) for (const dark of [true, false]) test(`co
   const more = page.getByRole('dialog', { name: '更多输入工具', exact: true });
   await expect(more.getByRole('button', { name: '转为文本附件' })).toBeVisible();
   await expect(more).toContainText('随消息一起发送');
-  await expect(more.getByRole('button', { name: '开启实时语音对话' })).not.toBeVisible();
+  await expect(more.getByRole('button', { name: '开启实时语音对话' })).toHaveCount(0);
   const moreBounds = await more.boundingBox();
   expect(moreBounds!.x).toBeGreaterThanOrEqual(0); expect(moreBounds!.x + moreBounds!.width).toBeLessThanOrEqual(width);
   expect(moreBounds!.y).toBeGreaterThanOrEqual(0);
   await more.screenshot({ path: info.outputPath('more-tools.png') });
   await more.locator('summary').filter({ hasText: '确认与提醒' }).click();
-  await expect(more.getByRole('button', { name: '开启实时语音对话' })).toBeVisible();
+  await expect(more.getByRole('button', { name: '开启实时语音对话' })).toHaveCount(0);
   await page.getByRole('button', { name: '交互状态', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '交互状态' });
   await expect(panel).toBeVisible();

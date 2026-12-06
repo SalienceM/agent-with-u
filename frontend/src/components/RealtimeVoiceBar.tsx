@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { WorkflowOverflowContext, WorkflowOverflowItem } from './WorkflowControls';
+import { WorkflowOverflowContext } from './WorkflowControls';
 import { api, type TtsStreamAudioEvent } from '../api';
 import {
   ToolAwareSpeechGate,
@@ -2253,7 +2253,6 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
 
   if (compact) {
     return (
-      <WorkflowOverflowItem attention={active || phase === 'starting' || phase === 'error'}>
       <div style={compactWrapStyle}>
         <button
           type="button"
@@ -2263,7 +2262,7 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           aria-pressed={active}
           style={{
             ...compactToggleStyle,
-            ...(!active && overflow ? { minHeight: 32, gap: 8 } : {}),
+            ...(!active ? { minHeight: 30, gap: 7 } : {}),
             borderColor: active
               ? statusColor
               : phase === 'error' ? 'var(--theme-error, #f85149)' : 'var(--theme-border)',
@@ -2279,7 +2278,7 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           title={toggleTitle}
         >
           <span aria-hidden="true" style={{ fontSize: 13 }}>{phase === 'error' ? '!' : active ? '■' : '◉'}</span>
-          {!active && overflow && <span>实时语音对话</span>}
+          {!active && <span>实时语音对话</span>}
           {active && <span aria-hidden="true" style={{ ...compactStatusDotStyle, background: statusColor }} />}
         </button>
         {active && (
@@ -2311,7 +2310,6 @@ export const RealtimeVoiceBar: React.FC<Props> = ({
           </button>
         )}
       </div>
-      </WorkflowOverflowItem>
     );
   }
 

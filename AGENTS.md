@@ -1995,7 +1995,9 @@ audio/isolated-package success does not prove a user's physical microphone works
 
 Ordinary chat panes expose a compact `RealtimeVoiceBar`: persistent browser mic
 capture and client RMS/VAD feed Fun-ASR Realtime (Flash refinement is explicitly
-disabled per turn). A configurable wake phrase (default `小U`, including common
+disabled per turn). The entry is a persistent composer-toolbar button (not folded
+into 更多/确认与提醒); activating it swaps the icon for the live phase/status chip.
+A configurable wake phrase (default `小U`, including common
 ASR homophones) gates only the first turn; a phrase plus command keeps the suffix,
 then the conversation remains continuous until explicitly closed. End-of-turn
 detection uses a 1.5s configurable base plus extra thinking time for incomplete,
