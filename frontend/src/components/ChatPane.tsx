@@ -1318,6 +1318,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         notificationBellHostRef={notificationBellHostRef}
         speechPanelHost={speechPanelHost}
         isVisible={isVisible}
+        acceptsWalkthroughQuestions={activeSession?.sessionType === 'normal'}
         extraTools={sessionId ? <>
           {/* 定时指令：常驻输入工具栏，和附件/模型/更多同一行，不占用聊天区顶部。 */}
           {activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review' && !activeSession?.isTrashed && !activeSession?.isArchived &&

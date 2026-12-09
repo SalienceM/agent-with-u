@@ -528,7 +528,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const [diffPanelAllFiles, setDiffPanelAllFiles] = useState<string[]>([]); // 所有变更文件（用于上/下一个切换）
 
   // ── ★ Git Log 面板 ──
-  const [gitLogOpen, setGitLogOpen] = useState(false);
+  const [gitLogView, setGitLogView] = useState<'history' | 'walkthrough' | null>(null);
+  const gitLogTrigger = useRef<HTMLElement | null>(null);
 
   // ── Stash 管理 ──
   const [stashes, setStashes] = useState<GitStashEntry[]>([]);
@@ -551,7 +552,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const [documentOwner, setDocumentOwner] = useState(() => getCurrentUserProfile().userId);
   const [draftRecoveryOpen, setDraftRecoveryOpen] = useState(false);
   useEffect(() => onCurrentUserChanged((profile, changed) => {
-    if (changed) { setDocumentOwner(profile.userId); setPreview(null); setDraftRecoveryOpen(false); }
+    if (changed) { setDocumentOwner(profile.userId); setPreview(null); setDraftRecoveryOpen(false); setGitLogView(null); }
   }), []);
   const previewRequestRef = useRef(0);
   const previewScope = JSON.stringify([documentOwner, execKey, sessionId, workingDir]);
@@ -2863,6 +2864,17 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const visibleFeedback = feedbackRows[0];
   const directoryName = workingDir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || workingDir || '工作目录';
   const gitActionDisabled = !gitAvailable || !gitStatusReady || !!gitError || !sessionOnline || windowFrozen;
+  const openGitLogView = (view: 'history' | 'walkthrough', button: HTMLElement) => {
+    gitLogTrigger.current = tool?.anchor?.isConnected ? tool.anchor : button;
+    setTool(null); setGitLogView(view);
+  };
+  const closeGitLogView = () => {
+    setGitLogView(null);
+    requestAnimationFrame(() => {
+      const target = gitLogTrigger.current;
+      if (target?.isConnected && target.getClientRects().length && !target.closest('[hidden],[inert]')) target.focus();
+    });
+  };
   const gitWorkspaceContent = <div style={toolBodyStyle}>
         <div style={toolIdentityStyle}><strong>{gitBranch || 'HEAD'}</strong><span>{gitPresentation.detail} · ↑{gitAhead} ↓{gitBehind}</span></div>
         <div className="ftp-action-row" style={toolActionRowStyle}>
@@ -2874,7 +2886,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
           <button style={{ ...gitMiniBtn, fontWeight: 600 }} disabled={gitActionDisabled}
             onClick={() => setGitModalOpen(true)} title="提交变更">✅ 提交</button>
           <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={handleStashPush}>📦 Stash</button>
-          <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={() => setGitLogOpen(true)}>历史</button>
+          <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={e => openGitLogView('history', e.currentTarget)}>历史</button>
+          {sessionId && execKey && <button style={gitMiniBtn} disabled={windowFrozen} onClick={e => openGitLogView('walkthrough', e.currentTarget)}>Java 代码走查</button>}
         </div>
         <button style={localDirButtonStyle} disabled={gitActionDisabled} onClick={() => setStashExpanded(value => !value)}>{stashExpanded ? '收起 Stash' : `查看 Stash (${stashes.length})`}</button>
         {stashExpanded && <div className="ftp-stash-list" style={stashListStyle} aria-busy={stashesLoading}>
@@ -2960,6 +2973,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
         {gitError && <div role="alert">{gitError}</div>}
         {!gitLoading && !gitError && gitDetected && !gitAvailable && <div role="status">此目录未启用 Git</div>}
         {gitAvailable && gitWorkspaceContent}
+        {!gitAvailable && sessionId && execKey && !sessionOnline && <button style={gitMiniBtn} disabled={windowFrozen}
+          onClick={e => openGitLogView('walkthrough', e.currentTarget)}>本设备代码走查</button>}
         {msg && <div role={msg.kind === 'err' ? 'alert' : 'status'} style={{ overflowWrap: 'anywhere', fontSize: 12 }}>{msg.text}</div>}
       </div> : <>
       {/* 紧凑身份行：所有低频工具按需展开，始终保留触屏/键盘入口。 */}
@@ -3072,6 +3087,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
         openSignal={tool?.kind === 'more' ? tool.id : undefined} width={310}>{close => <div style={toolBodyStyle}>
           {isRemote && <WorkbenchButton icon="files" className="awu-wb-menu-action" onClick={() => { const anchor = tool?.anchor; close(); if (anchor) openTool('sync', anchor); }}>本机副本与同步</WorkbenchButton>}
           {gitAvailable && <WorkbenchButton icon="diff" className="awu-wb-menu-action" onClick={() => { const anchor = tool?.anchor; close(); if (anchor) openTool('git', anchor); }}>Git · {gitPresentation.label || '状态'}</WorkbenchButton>}
+          {!gitAvailable && sessionId && execKey && <WorkbenchButton icon="diff" className="awu-wb-menu-action"
+            onClick={e => { close(); openGitLogView('walkthrough', e.currentTarget); }}>本设备代码走查</WorkbenchButton>}
           <WorkbenchButton icon="restore" className="awu-wb-menu-action" onClick={() => { close(); setDraftRecoveryOpen(true); }}>本设备草稿</WorkbenchButton>
           <WorkbenchButton className="awu-wb-menu-action" onClick={() => { close(); setExpanded({}); }}>全部折叠</WorkbenchButton>
           {gitPresentation.state === 'absent' && <span style={toolMutedStyle}>此目录未启用 Git</span>}
@@ -3403,15 +3420,18 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       </>}
 
       {/* ★ Git Log 面板 */}
-      {gitAvailable && (
+      {gitLogView && (gitAvailable || gitLogView === 'walkthrough') && (
         <GitPanel
+          sessionId={sessionId}
+          initialWalkthrough={gitLogView === 'walkthrough'}
+          online={sessionOnline}
           workingDir={workingDir}
           execKey={execKey}
           execLabel={execLabel}
           execMode={execMode}
           backendId={backendId}
-          open={gitLogOpen}
-          onClose={() => setGitLogOpen(false)}
+          open
+          onClose={closeGitLogView}
           onCommitComplete={() => { void reloadAll(); void gitRefreshRef.current?.(); }}
         />
       )}

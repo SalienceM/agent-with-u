@@ -6,9 +6,10 @@ import json
 import threading
 from functools import partial
 
-from .engine_workbench import WorkbenchError
+from .engine_workbench import WorkbenchError, WorkspaceIdentity
 from .loop_control import ID_PATTERN
 from .workspace_search import MAX_RESULTS, git_comparison, search_workspace
+from .workspace_walkthrough import walkthrough_sources
 
 
 class WorkspaceSearchBridge:
@@ -23,11 +24,13 @@ class WorkspaceSearchBridge:
         except (ValueError, TypeError, OSError) as error:
             return self._search_error(error)
 
-    def _search_identity(self, session_id: str, identity_json: str, request_id: str):
+    def _search_identity(self, session_id: str, identity_json: str, request_id: str) -> WorkspaceIdentity:
         if (not isinstance(identity_json, str) or len(identity_json) > 16384
                 or not isinstance(request_id, str) or not ID_PATTERN.fullmatch(request_id)):
             raise WorkbenchError('invalid_request')
-        return self._workbench_identity(session_id, json.loads(identity_json))
+        identity = self._workbench_identity(session_id)
+        identity.require_match(json.loads(identity_json))
+        return identity
 
     @staticmethod
     def _search_error(error: Exception) -> str:
@@ -54,6 +57,17 @@ class WorkspaceSearchBridge:
             identity = self._search_identity(session_id, identity_json, request_id)
             authority = getattr(self, '_task_git_authority', lambda sid: None)(session_id)
             return await self._search_owned(identity, request_id, partial(git_comparison, managed=authority), relative)
+        except (ValueError, TypeError, OSError) as error:
+            return self._search_error(error)
+
+    async def _rpc_workspaceWalkthroughSources(self, session_id: str, identity_json: str,
+                                               request_id: str, ref: str, scope_path: str = '') -> str:
+        self._require_session_access(session_id)
+        try:
+            identity = self._search_identity(session_id, identity_json, request_id)
+            authority = self._task_git_authority(session_id)
+            collect = partial(walkthrough_sources, managed=authority, scope_path=scope_path)
+            return await self._search_owned(identity, request_id, collect, ref)
         except (ValueError, TypeError, OSError) as error:
             return self._search_error(error)
 

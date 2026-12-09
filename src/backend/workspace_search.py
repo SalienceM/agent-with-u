@@ -201,6 +201,10 @@ def _git_read(root: str, args: list[str], budget: SearchBudget, managed: dict | 
     """只接受固定无子进程的对象读取命令；不运行 diff/textconv/filter/项目脚本。"""
     if not args or args[0] not in ('rev-parse', 'ls-tree', 'cat-file'):
         raise WorkbenchError('git_operation_denied')
+    return _git_capture(root, _git_prefix(root, budget, managed) + args, budget)
+
+
+def _git_prefix(root: str, budget: SearchBudget, managed: dict | None) -> list[str]:
     budget.check()
     executable = shutil.which('git')
     if not executable:
@@ -244,10 +248,17 @@ def _git_read(root: str, args: list[str], budget: SearchBudget, managed: dict | 
             if candidate.name in ('commondir', 'alternates', 'http-alternates') and candidate.exists():
                 raise WorkbenchError('git_external_objects_unsupported')
         _check_git_metadata(root, budget)
-    command = [str(binary), '--no-pager', '--no-replace-objects', f'--git-dir={git_dir}',
+    return [str(binary), '--no-pager', '--no-replace-objects', f'--git-dir={git_dir}',
         f'--work-tree={root}', '-c', 'core.fsmonitor=false', '-c', f'core.hooksPath={os.devnull}',
-        '-c', 'protocol.allow=never', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', *args]
-    proc = subprocess.Popen(command, cwd=root, env=_git_environment(), stdin=subprocess.DEVNULL,
+        '-c', 'protocol.allow=never', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0']
+
+
+def _git_capture(root: str, command: list[str], budget: SearchBudget, *,
+                 input_data: bytes | None = None, max_bytes: int | None = None) -> bytes:
+    budget.check()
+    limit = MAX_GIT_BYTES if max_bytes is None else max_bytes
+    proc = subprocess.Popen(command, cwd=root, env=_git_environment(),
+        stdin=subprocess.DEVNULL if input_data is None else subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     chunks: queue.Queue[bytes | None] = queue.Queue(maxsize=4)
@@ -268,6 +279,16 @@ def _git_read(root: str, args: list[str], budget: SearchBudget, managed: dict | 
             proc.stdout.close()
     reader = threading.Thread(target=capture, daemon=True, name='awu-git-read')
     reader.start()
+    def feed() -> None:
+        try:
+            with proc.stdin as stream:
+                stream.write(input_data)
+        except OSError:
+            pass  # 取消/提前退出时管道可能已关闭，调用方仍会检查退出状态和回执。
+    writer = None
+    if input_data is not None:
+        writer = threading.Thread(target=feed, daemon=True, name='awu-git-object-ids')
+        writer.start()
     output = bytearray()
     try:
         while True:
@@ -278,7 +299,7 @@ def _git_read(root: str, args: list[str], budget: SearchBudget, managed: dict | 
                 continue
             if block is None:
                 break
-            if len(output) + len(block) > MAX_GIT_BYTES:
+            if len(output) + len(block) > limit:
                 raise WorkbenchError('git_output_limit')
             output.extend(block)
         while proc.poll() is None:
@@ -297,7 +318,9 @@ def _git_read(root: str, args: list[str], budget: SearchBudget, managed: dict | 
             UNCONFIRMED_GIT.append(proc)
             raise WorkbenchError('git_cleanup_unconfirmed')
         reader.join(timeout=2)
-        if reader.is_alive():
+        if writer is not None:
+            writer.join(timeout=2)
+        if reader.is_alive() or writer is not None and writer.is_alive():
             raise WorkbenchError('git_cleanup_unconfirmed')
 
 

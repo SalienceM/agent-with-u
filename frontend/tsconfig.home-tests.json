@@ -12,6 +12,7 @@
     "outDir": ".home-test-dist"
   },
   "include": [
+    "src/utils/javaWalkthrough.ts",
     "src/utils/nodeUpdateObservation.ts",
     "src/utils/previewLifecycle.ts",
     "src/utils/harnessImageSubmission.ts",

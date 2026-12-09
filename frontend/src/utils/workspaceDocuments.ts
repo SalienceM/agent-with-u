@@ -188,6 +188,33 @@ export class WorkspaceDocuments {
     await this.request('workspaceSearchCancel', [requestId]);
   }
 
+  async walkthroughSources(ref: string, requestId: string, scopePath = ''): Promise<{
+    version: string; kind: 'commit' | 'worktree'; files: { path: string; text: string }[]; warnings: string[]; complete: boolean;
+  }> {
+    const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+    if (ref !== 'WORKTREE' && !objectId.test(ref)) throw new DocumentProtocolError('invalid_git_revision');
+    if (scopePath && (documentRelativePath(scopePath) !== scopePath || scopePath.split('/').some(part => part.toLowerCase() === '.git'))) {
+      throw new DocumentProtocolError('invalid_path');
+    }
+    const row = await this.request('workspaceWalkthroughSources', [requestId, ref, scopePath], 30_000);
+    if (row.status !== 'ok' || row.requestId !== requestId || !sameWorkspace(this.identity, row.workspace)
+      || row.kind !== (ref === 'WORKTREE' ? 'worktree' : 'commit')
+      || typeof row.version !== 'string' || (ref === 'WORKTREE' ? !/^[a-f0-9]{64}$/.test(row.version) : row.version !== ref)
+      || typeof row.complete !== 'boolean' || !Array.isArray(row.warnings) || !row.warnings.every((w: unknown) => typeof w === 'string')
+      || !Array.isArray(row.files) || row.files.length > 256) throw new DocumentProtocolError('invalid_walkthrough_response');
+    const paths = new Set<string>();
+    let size = 0;
+    for (const file of row.files) {
+      if (typeof file?.path !== 'string' || documentRelativePath(file.path) !== file.path || !/\.java$/i.test(file.path)
+        || (scopePath && !file.path.startsWith(scopePath + '/'))
+        || typeof file.text !== 'string' || paths.has(file.path)) throw new DocumentProtocolError('invalid_walkthrough_source');
+      paths.add(file.path);
+      size += file.text.length;
+    }
+    if (size > 2 * 1024 * 1024) throw new DocumentProtocolError('invalid_walkthrough_size');
+    return { kind: row.kind, version: row.version, files: row.files, warnings: row.warnings, complete: row.complete };
+  }
+
   async gitComparison(relativePath: string, requestId: string): Promise<any> {
     const relative = documentRelativePath(relativePath);
     const result = await this.request('workspaceGitComparison', [requestId, relative]);

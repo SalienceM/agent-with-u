@@ -3,13 +3,18 @@
  * 专注查看提交历史，不涉及提交操作
  * v2: 支持按日期筛选 + 点击文件查看 diff 详情（双窗口对比）
  */
-import React, { useState, useEffect, useCallback } from 'react';
-import { api } from '../api';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
+import { api, getPreviewIdentity, onCurrentUserChanged } from '../api';
 import { DiffViewer } from './DiffViewer';
 import { AppModalPortal } from './AppModalPortal';
 import type { GitLogCommit } from '../types/git';
 
+const CodeWalkthroughDialog = lazy(() => import('./CodeWalkthroughDialog').then(module => ({ default: module.CodeWalkthroughDialog })));
+
 interface Props {
+  sessionId?: string;
+  initialWalkthrough?: boolean;
+  online?: boolean;
   workingDir: string;
   execKey?: string;
   execLabel?: string;
@@ -41,10 +46,31 @@ const STATUS_LABELS: Record<string, string> = {
   renamed: '已重命名',
 };
 
-export const GitPanel: React.FC<Props> = ({
-  workingDir, execKey, execLabel, execMode, backendId, open, onClose, onCommitComplete,
+function identityKey(): string {
+  const { owner, realm, mode, epoch } = getPreviewIdentity();
+  return JSON.stringify([mode, realm, owner, epoch]);
+}
+function watchIdentity(check: () => void): () => void {
+  const off = onCurrentUserChanged(check);
+  window.addEventListener('storage', check);
+  return () => { off(); window.removeEventListener('storage', check); };
+}
+export const GitPanel: React.FC<Props> = props => {
+  const identity = React.useSyncExternalStore(watchIdentity, identityKey);
+  const [openedAs] = useState(() => identity);
+  useEffect(() => { if (identity !== openedAs) props.onClose(); }, [identity, openedAs, props.onClose]);
+  if (identity !== openedAs) return null;
+  return <GitPanelContent key={JSON.stringify([props.sessionId, props.execKey, props.workingDir])} {...props} />;
+};
+
+const GitPanelContent: React.FC<Props> = ({
+  workingDir, sessionId, execKey, execLabel, open, onClose, initialWalkthrough, online = true,
 }) => {
+  const [walkOpen, setWalkOpen] = useState(!!initialWalkthrough);
+  const walkTrigger = useRef<HTMLButtonElement>(null);
   const [log, setLog] = useState<GitLogCommit[]>([]);
+  const [logError, setLogError] = useState('');
+  const logRequest = useRef(0);
   const [logLoading, setLogLoading] = useState(false);
   const [logHasMore, setLogHasMore] = useState(false);
   const [logOffset, setLogOffset] = useState(0);
@@ -64,9 +90,12 @@ export const GitPanel: React.FC<Props> = ({
 
   // 加载 commit 列表（带日期筛选）
   const loadLog = useCallback(async (offset = 0, append = false) => {
-    setLogLoading(true);
+    const request = ++logRequest.current;
+    setLogLoading(true); setLogError('');
     try {
       const res = await api.gitLog(workingDir, 50, offset, execKey, sinceDate || undefined, untilDate || undefined);
+      if (request !== logRequest.current) return;
+      if (!Array.isArray(res.commits)) throw new Error('执行端没有返回提交列表');
       if (append) {
         setLog((prev) => [...prev, ...res.commits]);
       } else {
@@ -74,8 +103,10 @@ export const GitPanel: React.FC<Props> = ({
       }
       setLogHasMore(res.hasMore);
       setLogOffset(offset + (res.commits.length || 0));
+    } catch (e) {
+      if (request === logRequest.current) setLogError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLogLoading(false);
+      if (request === logRequest.current) setLogLoading(false);
     }
   }, [workingDir, execKey, sinceDate, untilDate]);
 
@@ -111,14 +142,15 @@ export const GitPanel: React.FC<Props> = ({
 
   // 初始加载
   useEffect(() => {
-    if (open && workingDir) {
+    if (open && workingDir && online) {
       loadLog(0, false);
       setSelectedCommit(null);
       setCommitFiles([]);
       setSelectedFile(null);
       setFileDiff('');
     }
-  }, [open, workingDir, loadLog]);
+    return () => { logRequest.current++; };
+  }, [open, workingDir, loadLog, online]);
 
   // 加载更多
   const loadMore = () => {
@@ -145,9 +177,23 @@ export const GitPanel: React.FC<Props> = ({
 
   if (!open) return null;
 
+  const closeWalk = () => {
+    if (initialWalkthrough) { onClose(); return; }
+    setWalkOpen(false);
+    requestAnimationFrame(() => {
+      const target = walkTrigger.current;
+      if (target?.isConnected && target.getClientRects().length) target.focus();
+    });
+  };
   return (
+    <>
+    {walkOpen && sessionId && execKey && <Suspense fallback={<AppModalPortal><div style={overlayStyle} role="status">
+      <button style={footerBtnStyle} onClick={closeWalk}>关闭 · 正在打开代码走查…</button>
+    </div></AppModalPortal>}><CodeWalkthroughDialog sessionId={sessionId} execKey={execKey} workingDir={workingDir} commits={log}
+      initialCommit={selectedCommit?.hash} online={online} loadingCommits={logLoading} logError={logError} hasMore={logHasMore}
+      onLoadMore={loadMore} onRefresh={() => void loadLog(0, false)} onClose={closeWalk} /></Suspense>}
     <AppModalPortal>
-      <div style={overlayStyle} onClick={onClose}>
+      <div style={{ ...overlayStyle, display: walkOpen ? 'none' : 'flex' }} onClick={onClose}>
         <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
         {/* 顶栏 */}
         <div style={headerStyle}>
@@ -183,6 +229,7 @@ export const GitPanel: React.FC<Props> = ({
 
         {/* Commit 列表 */}
         <div style={logListStyle}>
+          {logError && <div role="alert" style={emptyStyle}>{logError}</div>}
           {logLoading && log.length === 0 ? (
             <div style={emptyStyle}>加载提交历史…</div>
           ) : log.length === 0 ? (
@@ -314,6 +361,7 @@ export const GitPanel: React.FC<Props> = ({
             {(sinceDate || untilDate) && <span> · {sinceDate || '…'} ~ {untilDate || '…'}</span>}
           </span>
           <div style={{ flex: 1 }} />
+          {sessionId && execKey && <button ref={walkTrigger} onClick={() => setWalkOpen(true)} style={footerBtnStyle}>Java 代码走查</button>}
           <button onClick={() => loadLog(0, false)} style={footerBtnStyle}>刷新</button>
         </div>
 
@@ -322,6 +370,7 @@ export const GitPanel: React.FC<Props> = ({
         </div>
       </div>
     </AppModalPortal>
+    </>
   );
 };
 

@@ -2033,7 +2033,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         observations: set[asyncio.Task] = set()
         ordered: asyncio.Queue = asyncio.Queue(maxsize=64)
         concurrent_reads = {"listDirectory", "gitDetect", "gitStatus"}
-        observation_methods = {'ping', 'sessionWorkbenchCapabilities', 'loadSessionMeta', 'listSessions',
+        observation_methods = {'ping', 'sessionWorkbenchCapabilities', 'workspaceSearchCancel', 'loadSessionMeta', 'listSessions',
             'sessionTrashStatus', 'notificationCapabilities', 'notificationList',
             'sessionScheduleList', 'sessionScheduleGet', 'sessionSchedulePreview',
             'sessionScheduleRequestStatus', 'sessionScheduleOccurrences', 'sessionScheduleOutput'}
@@ -2042,7 +2042,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             'reviewStatus', 'reviewTargets', 'reviewSnapshot', 'reviewSummarize', 'userInteractionList', 'userInteractionRespond',
             'taskWorkspaceInspect', 'taskWorkspacePlan', 'taskWorkspaceStatus', 'projectBufferReply', 'projectBufferState',
             'projectBranchGraph', 'projectBranchStatus', 'projectMergeDiscover', 'projectMergeOperations', 'projectMergeInspect', 'projectMergePreview', 'projectMergeVerify', 'projectMergeStatus', 'projectMergeRepairRead', 'projectMergeRepairPermission', 'taskWorkspaceCleanupPlan', 'projectBufferStatus'}
-        independent_methods = collaboration_independent | {'listCodexSessionRefs', 'sessionBrowser', 'codexModelCatalog', 'codexSessionModelCatalog', 'codexSessionRateLimits', 'codexChildDetail', 'codexChildControl',
+        independent_methods = collaboration_independent | {'workspaceWalkthroughSources', 'listCodexSessionRefs', 'sessionBrowser', 'codexModelCatalog', 'codexSessionModelCatalog', 'codexSessionRateLimits', 'codexChildDetail', 'codexChildControl',
             'loopControlGet', 'releaseStatus', 'loadSession', 'loadSessionMessages'}
 
         async def reply(req: dict) -> None:

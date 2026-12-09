@@ -5,7 +5,7 @@ async function mount(page: Page, width = 1300) {
   await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:55191') return route.abort();
+    if (url.origin !== test.info().project.use.baseURL) return route.abort();
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="root"></div>
       <script type="module">import R from '/@react-refresh';R.injectIntoGlobalHook(window);window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;window.__vite_plugin_react_preamble_installed__=true;</script>` });
     return route.continue();
@@ -13,23 +13,67 @@ async function mount(page: Page, width = 1300) {
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
   await page.evaluate(async () => {
-    const { React, createRoot, ChatInput, api, composerSubmissions, harnessImageScope } = await import('/tests/engine/chat-kit-feedback-harness.ts');
+    const { React, createRoot, ChatInput, api, composerSubmissions, harnessImageScope, appendWalkthroughQuestion } = await import('/tests/engine/chat-kit-feedback-harness.ts');
     api.listSessionSkillCommands = async () => ({ status: 'ok', commands: [] } as any);
     api.listSessions = async () => [];
     const root = createRoot(document.getElementById('root')!);
-    const fixture = { sent: [] as any[], sessionId: 'editor-fixture', render: () => {}, receipts: false, requests: [] as any[], reply: (_state: string, _index = 0) => {} };
+    const fixture = { sent: [] as any[], sessionId: 'editor-fixture', render: () => {}, receipts: false, requests: [] as any[], reply: (_state: string, _index = 0) => {}, walkthroughProps: {}, append: appendWalkthroughQuestion };
     (composerSubmissions as any).io.write = async (_scope: any, payload: any) => {
       fixture.requests.push(payload); return { ...payload, revision: 1, state: 'preparing' };
     };
     fixture.reply = (state, index = 0) => composerSubmissions.observe(harnessImageScope(fixture.sessionId), { ...fixture.requests[index], state, revision: 2 });
     fixture.render = () => root.render(React.createElement(ChatInput, { sessionId: fixture.sessionId, historyKey: fixture.sessionId,
-      isStreaming: false, activeBackendId: 'api', backends: [{ id: 'api', type: 'openai-compatible' }],
+      isStreaming: false, activeBackendId: 'api', backends: [{ id: 'api', type: 'openai-compatible' }], ...fixture.walkthroughProps,
       onAbort: () => {}, onSend: (...args: any[]) => { fixture.sent.push(args);
         if (fixture.receipts) return api.composerSend({ sessionId: fixture.sessionId, backendId: 'api', content: args[0], images: args[1], textAttachments: args[2], kitApprovalDelegation: args[3] }, false, args[5]);
       } }));
     (window as any).composerFixture = fixture; fixture.render();
   });
 }
+
+test('walkthrough evidence appends only to the visible matching ordinary draft', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => {
+    const f = (window as any).composerFixture;
+    f.walkthroughProps = { acceptsWalkthroughQuestions: true, sessionId: 'editor-fixture', execKey: 'node-A', workingDir: '/project' };
+    f.render();
+  });
+  const input = page.locator('.chat-textarea');
+  await input.fill('已有问题');
+  await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('existing attachment') });
+  await expect(page.getByText('notes.txt', { exact: true })).toBeVisible();
+  const evidence = '目标版本 ' + 'b'.repeat(40) + '\nsrc/Example.java:11\nreturn ledger.hasConflict();';
+  const check = await page.evaluate(text => {
+    const f = (window as any).composerFixture;
+    const button = document.createElement('button'); document.body.append(button); button.focus();
+    const rejected = [
+      f.append('sibling', 'node-A', '/project', text), f.append('editor-fixture', 'node-B', '/project', text),
+      f.append('editor-fixture', 'node-A', '/other', text),
+    ];
+    return { rejected, result: f.append('editor-fixture', 'node-A', '/project', text), keptFocus: document.activeElement === button };
+  }, evidence);
+  expect(check.rejected.every(result => !result.ok && result.reason)).toBe(true);
+  expect(check.result.ok && check.keptFocus).toBe(true);
+  await expect(input).toHaveValue('已有问题\n\n' + evidence);
+  await expect(page.getByText('notes.txt', { exact: true })).toBeVisible();
+  for (const disabled of [{ isFocused: false }, { isVisible: false }, { acceptsWalkthroughQuestions: false }]) {
+    await page.evaluate(values => {
+      const f = (window as any).composerFixture;
+      f.walkthroughProps = { ...f.walkthroughProps, isFocused: true, isVisible: true, acceptsWalkthroughQuestions: true, ...values };
+      f.render();
+    }, disabled);
+    await expect.poll(() => page.evaluate(() => {
+      const f = (window as any).composerFixture;
+      return f.append('editor-fixture', 'node-A', '/project', '').reason;
+    })).toContain('普通对话输入框');
+    expect(await page.evaluate(() => {
+      const f = (window as any).composerFixture;
+      return f.append('editor-fixture', 'node-A', '/project', 'hidden').ok;
+    })).toBe(false);
+  }
+  await expect(input).toHaveValue('已有问题\n\n' + evidence);
+  expect(await page.evaluate(() => (window as any).composerFixture.sent)).toEqual([]);
+});
 
 for (const width of [1300, 390]) test(`three blocks share edit, order and undo with compact send (${width})`, async ({ page }) => {
   await mount(page, width);
