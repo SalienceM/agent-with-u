@@ -949,10 +949,14 @@ const codexRateLimitRequests = new Map<string, Promise<CodexRateLimits>>();
 let listSessionsInFlight: Promise<any[]> | null = null;
 let relayIdentityEpoch = 0;
 const SESSION_LIST_CACHE_KEY = 'awu.sessionListCache.v1';
+// 导航快照和离线列表共用同源 localStorage（通常约 5 MB）。会话特别多的节点
+// 会把整个列表写成数 MB，挤掉导航状态；超过预算就不再落盘，在线功能不受影响。
+const SESSION_LIST_CACHE_BUDGET = 1_500_000;
 
 function loadSessionListCache(): void {
   try {
     const raw = localStorage.getItem(SESSION_LIST_CACHE_KEY);
+    if (raw && raw.length > SESSION_LIST_CACHE_BUDGET) { localStorage.removeItem(SESSION_LIST_CACHE_KEY); return; }
     const parsed = raw ? JSON.parse(raw) : null;
     if (!parsed || typeof parsed !== 'object') return;
     for (const [key, value] of Object.entries(parsed)) {
@@ -963,8 +967,16 @@ function loadSessionListCache(): void {
 
 function persistSessionListCache(): void {
   try {
-    localStorage.setItem(SESSION_LIST_CACHE_KEY, JSON.stringify(Object.fromEntries(sessionListCache)));
-  } catch { /* 配额不足不影响在线功能。 */ }
+    const raw = JSON.stringify(Object.fromEntries(sessionListCache));
+    if (raw.length > SESSION_LIST_CACHE_BUDGET) {
+      try { localStorage.removeItem(SESSION_LIST_CACHE_KEY); } catch { /* 只放弃离线缓存 */ }
+      return;
+    }
+    localStorage.setItem(SESSION_LIST_CACHE_KEY, raw);
+  } catch {
+    // 配额不足时主动移除旧缓存，避免它长期占着导航状态的空间。
+    try { localStorage.removeItem(SESSION_LIST_CACHE_KEY); } catch { /* 忽略 */ }
+  }
 }
 
 function handleMessage(e: MessageEvent, source?: Conn) {

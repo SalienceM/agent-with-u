@@ -68,7 +68,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { hljsLightCss, hljsDarkCss } from './utils/hljsThemes';
 import { messagesToMarkdown, messagesToJson } from './utils/markdown';
 import type { SmoothGhostState } from './utils/smoothGhost';
-import { NAVIGATION_ERROR, navigationSaveFailed } from './utils/clientNavigation';
+import { NAVIGATION_ERROR, navigationFailure, navigationSaveFailed } from './utils/clientNavigation';
 import { notifyTaskCompletion } from './utils/desktopNotifications';
 import type { FileFocusRequest } from './utils/fileFocus';
 import { normalizeRelativeFilePath, sameWorkspacePath } from './utils/fileFocus';
@@ -472,7 +472,17 @@ export const App: React.FC = () => {
     navigationCommitRef.current = false;
   }, [currentUser.mode, currentUser.userId, currentUser.realm, workbench, paneSessions, focusedPaneIdx, layout]);
   useEffect(() => {
-    const failed = () => setToast({ type: 'error', message: '本设备未能保存导航状态，重启后可能无法恢复。' });
+    const failed = () => {
+      const detail = navigationFailure();
+      const message = detail?.kind === 'quota'
+        ? '本机存储空间不足，导航状态未能保存。已尝试清理可重新生成的会话列表缓存；重启后仍可能恢复不了上次布局。'
+        : detail?.kind === 'blocked'
+          ? '本机浏览器存储被禁用，导航状态无法保存（无痕模式、隐私设置，或 WebView 数据目录不可写）。'
+          : detail?.kind === 'size'
+            ? '导航状态超过单键上限，未能保存；重启后可能无法恢复上次布局。'
+            : '本设备未能保存导航状态，重启后可能无法恢复。';
+      setToast({ type: 'error', message });
+    };
     window.addEventListener(NAVIGATION_ERROR, failed);
     if (navigationSaveFailed()) failed();
     return () => window.removeEventListener(NAVIGATION_ERROR, failed);

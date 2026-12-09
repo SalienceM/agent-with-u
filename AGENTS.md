@@ -216,7 +216,12 @@ client ID, user and realm. Group collapse keys use executor identity. Each windo
 its own snapshot; only explicit main-window navigation updates the cold-start fallback.
 Detached windows and background events never replace it. Restore before writing, retain
 offline IDs, and never infer deletion from an empty/failed list. Old relay snapshots require
-a matching configured identity/realm and one-time migration claim.
+a matching configured identity/realm and one-time migration claim. Storage failures are
+classified (`quota` / `blocked` / `size` / `unknown`) instead of one generic toast: the same
+kind is announced once, a quota failure first drops the rebuildable session-list cache and
+retries, and success clears the failure. Per-window `sessionStorage` still holds the snapshot
+while `localStorage` is degraded. The session-list offline cache has a 1.5 MB budget so one
+very large node cannot crowd out navigation state.
 
 Session `is_private` / `privacy_revision` are independent of favorites. `sessionPrivacyGet/Set`
 use field CAS and requestId with the existing owner/window boundary, disk-before-publish
