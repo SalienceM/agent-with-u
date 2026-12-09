@@ -3439,6 +3439,39 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         }
         return json.dumps(attachment, ensure_ascii=False)
 
+    # ── RPC: Codex 内联可视化 ───────────────────────────────────
+
+    def _rpc_visualizationRead(self, path: str) -> str:
+        """只读 Codex 可视化目录内的 HTML，用于聊天里的内联视图。
+
+        Codex 的 visualize 插件把 HTML 写到 ``~/.codex/visualizations``；
+        这里只放行该目录下的 .html/.htm，且限制大小，避免把任意文件读取
+        能力暴露给聊天内容。
+        """
+        try:
+            base = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
+            root = (base / "visualizations").resolve()
+            requested = str(path or "").strip()
+            if not requested:
+                return json.dumps({"status": "error", "message": "缺少可视化路径"}, ensure_ascii=False)
+            target = Path(requested).expanduser()
+            if not target.is_absolute():
+                return json.dumps({"status": "error", "message": "可视化路径必须是绝对路径"}, ensure_ascii=False)
+            resolved = target.resolve()
+            if not resolved.is_relative_to(root):
+                return json.dumps({"status": "error", "message": "只能读取 Codex 可视化目录内的文件"}, ensure_ascii=False)
+            if resolved.suffix.lower() not in {".html", ".htm"}:
+                return json.dumps({"status": "error", "message": "只支持 HTML 可视化"}, ensure_ascii=False)
+            if not resolved.is_file():
+                return json.dumps({"status": "error", "message": "可视化文件不存在；可能已被清理"}, ensure_ascii=False)
+            size = resolved.stat().st_size
+            if size > 4 * 1024 * 1024:
+                return json.dumps({"status": "error", "message": "可视化文件超过 4 MB，未加载"}, ensure_ascii=False)
+            text = resolved.read_text(encoding="utf-8", errors="replace")
+            return json.dumps({"status": "ok", "text": text, "size": size}, ensure_ascii=False)
+        except Exception as e:
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
     # ── RPC: 素材中转池 ──────────────────────────────────────────
 
     def _rpc_assetPush(self, payload_json: str) -> str:

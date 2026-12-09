@@ -18,6 +18,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { AppModalPortal } from './AppModalPortal';
 import { citationRelativePath, resolveFileLink, type FileCitationLocation, type ResolvedFileLink } from '../utils/fileFocus';
 import { loadWorkspaceImageDataUrl, workspaceImageTarget } from '../utils/workspaceImages';
+import { VisualizeCard } from './VisualizeCard';
 import {
   TTS_STATE_EVENT,
   toggleSpeech,
@@ -886,18 +887,67 @@ function ToolActivityGroup({ indices, tools, execKey, owner }: {
   </div>;
 }
 
-const MessageText = memo(function MessageText({ text, markdown, assistant, onClick }: {
-  text: string; markdown: boolean; assistant: boolean; onClick: React.MouseEventHandler<HTMLDivElement>;
+/** Codex 内联工具标记：\uE200name\uE202{json}\uE201（visualize 插件使用）。 */
+const INLINE_CALL = /\uE200([^\uE201\uE202]{1,64})\uE202([\s\S]*?)\uE201/g;
+
+type InlinePart =
+  | { kind: 'text'; text: string }
+  | { kind: 'visualize'; path: string; title?: string };
+
+function splitInlineVisualize(text: string): InlinePart[] {
+  if (!text.includes('\uE200')) return [{ kind: 'text', text }];
+  const parts: InlinePart[] = [];
+  let last = 0;
+  INLINE_CALL.lastIndex = 0;
+  for (let match = INLINE_CALL.exec(text); match; match = INLINE_CALL.exec(text)) {
+    if (match.index > last) parts.push({ kind: 'text', text: text.slice(last, match.index) });
+    const name = match[1].trim().toLowerCase();
+    let args: any = null;
+    try { args = JSON.parse(match[2]); } catch { args = null; }
+    if (name === 'visualize' && args && typeof args.path === 'string' && args.path.trim()) {
+      parts.push({ kind: 'visualize', path: args.path, title: typeof args.title === 'string' ? args.title : '' });
+    } else {
+      // 不认识的标记保持原样，避免吞掉其它内联调用。
+      parts.push({ kind: 'text', text: match[0] });
+    }
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push({ kind: 'text', text: text.slice(last) });
+  return parts.length ? parts : [{ kind: 'text', text }];
+}
+
+const MessageText = memo(function MessageText({ text, markdown, assistant, onClick, execKey }: {
+  text: string; markdown: boolean; assistant: boolean; execKey?: string; onClick: React.MouseEventHandler<HTMLDivElement>;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const diagramScope = React.useId();
-  const html = useMemo(() => markdown && text ? markdownToHtml(text, assistant ? diagramScope : undefined) : '',
-    [markdown, text, assistant, diagramScope]);
-  const hasDiagrams = html.includes('data-diagram-block=');
+  const parts = useMemo(
+    () => assistant && text.includes('\uE200') ? splitInlineVisualize(text) : null,
+    [assistant, text],
+  );
+  const html = useMemo(
+    () => parts ? '' : (markdown && text ? markdownToHtml(text, assistant ? diagramScope : undefined) : ''),
+    [markdown, text, assistant, diagramScope, parts],
+  );
+  const partHtml = useMemo(
+    () => parts ? parts.map(part => part.kind === 'text' && markdown && part.text
+      ? markdownToHtml(part.text, assistant ? diagramScope : undefined) : '') : [],
+    [parts, markdown, assistant, diagramScope],
+  );
+  const hasDiagrams = (parts ? partHtml.join('') : html).includes('data-diagram-block=');
   useEffect(() => {
     if (hasDiagrams && content.current) return observeInlineDiagrams(content.current, diagramScope);
   }, [hasDiagrams, diagramScope]);
   if (!text) return null;
+  if (parts) {
+    return <div ref={content} className="msg-content" onClick={onClick}>
+      {parts.map((part, index) => part.kind === 'visualize'
+        ? <VisualizeCard key={index} path={part.path} title={part.title} execKey={execKey} />
+        : partHtml[index]
+          ? <div key={index} dangerouslySetInnerHTML={{ __html: partHtml[index] }} />
+          : <div key={index} style={{ whiteSpace: 'pre-wrap' }}>{assistant ? formatCodexFileCitations(part.text) : part.text}</div>)}
+    </div>;
+  }
   return html
     ? <div ref={content} className="msg-content" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
     : <div style={{ whiteSpace: 'pre-wrap' }}>{assistant ? formatCodexFileCitations(text) : text}</div>;
@@ -1762,7 +1812,7 @@ function MessageBubbleInner({
     ? -1 : activity.reduce((last, block, i) => block.type === 'text' ? i : last, -1);
   const renderText = (text: string, key?: string) => !isUser && view === 'source'
     ? text && <pre key={key} className="message-source">{text}</pre>
-    : <MessageText key={key} text={text} markdown={!isUser && view === 'preview'} assistant={!isUser} onClick={handleContentClick} />;
+    : <MessageText key={key} text={text} markdown={!isUser && view === 'preview'} assistant={!isUser} execKey={node} onClick={handleContentClick} />;
   const renderActivity = (block: ActivityBlock, i: number) => {
     const tools = message.toolCalls;
     if (block.type === 'group' && tools) {
