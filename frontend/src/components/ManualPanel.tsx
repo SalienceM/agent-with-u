@@ -64,6 +64,7 @@ const SECTIONS: ManualSection[] = [
       { icon: '🔊', title: '回答朗读', summary: '使用 Edge 神经语音朗读已经完成的助手回答。只提取正文，自动清理 Markdown、链接并略过代码块；不会读取思考过程或工具日志。', entry: '悬停助手消息 → 🔊；设置 → Assistant Voice', tips: '默认不会自动播放；朗读生成发生在会话所属执行节点，因此本机、Web 和 Relay 会话的操作方式一致。' },
       { icon: '@', title: '引用 Codex 会话', summary: '输入 @CODEXSESSION:，按标题、工作目录或 ID 查找当前执行节点上的原生 Codex 会话。', entry: '输入框 → @ → Codex 会话', tips: '点击候选或按 Enter、Tab 填入完整 ID。发送时会附上标题、目录及近期可见问答。本节点无可用 Codex 或没有匹配会话时，候选为空。' },
       { icon: '▣', title: 'Markdown 与代码', summary: '回复支持标题、列表、表格、引用、代码高亮、链接和图片。工具调用可折叠查看输入与输出。', entry: '消息气泡；设置 → Render Markdown' },
+      { icon: '◈', title: 'Codex 内联可视化', summary: 'Codex 的 visualize 插件生成 HTML 视图时，聊天里直接显示可切换场景的卡片，不再暴露原始调用 JSON。', entry: '模型调用 visualize 时自动出现', tips: '只读取执行节点 ~/.codex/visualizations 下的 HTML（≤4 MB）；脚本在沙箱 iframe 中运行，不能联网、读取存储或访问聊天页面。视图可收起、展开高度或重载。' },
       { icon: 'A±', title: '对话字号', summary: '全局调整消息字号，可用滑块或输入工具栏上的 A− / A+ 快速步进。输入工具栏默认只显示图标，含义可悬浮查看。', entry: '设置 → Font Size / 输入框工具栏' },
       { icon: '↥', title: '自动续写', summary: '模型因长度限制停止时，可自动发送继续指令，从上次位置接着输出。', entry: '输入工具栏 / /autocontinue' },
     ],

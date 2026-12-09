@@ -387,6 +387,15 @@ queue, rechecking turn/stop before each write; its SDK reader continues draining
 notifications independently. UI differences are capability-driven (DSH text only,
 Codex text/images), not a separate DSH interaction mode.
 
+**Codex inline visualizations.** Codex's `visualize` plugin emits an inline marker in
+assistant text: `\uE200visualize\uE202{"path":...,"title":...}\uE201`. The frontend parses
+it into a `VisualizeCard` instead of showing the raw JSON; unknown markers stay literal.
+The card asks the executor's `visualizationRead` RPC for the HTML, which only allows
+`.html`/`.htm` under `$CODEX_HOME/visualizations` (default `~/.codex/visualizations`),
+caps at 4 MB, and returns UTF-8 text. The HTML runs in a sandboxed iframe
+(`allow-scripts`, CSP `default-src 'none'`, inline styles/scripts only) with Codex theme
+variables injected; it gets no network, storage, or parent-page access.
+
 ### Visualized Loop Integration (loop sessions)
 
 Sessions have a `session_type` of `normal` (default) or `loop`. Loop sessions

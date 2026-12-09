@@ -5610,6 +5610,17 @@ export const api = {
     try { return typeof r === 'string' ? JSON.parse(r) : r; } catch { return {}; }
   },
 
+  /** 只读 Codex visualize 插件生成的 HTML（后端限定在 ~/.codex/visualizations）。 */
+  async visualizationRead(path: string, execKey?: string): Promise<{ status: string; text?: string; size?: number; message?: string }> {
+    try {
+      const r = await callOn(execKey, 'visualizationRead', path);
+      if (!r) return { status: 'error', message: '执行节点离线，无法读取可视化' };
+      return typeof r === 'string' ? JSON.parse(r) : r;
+    } catch (error: any) {
+      return { status: 'error', message: error?.message || '读取可视化失败' };
+    }
+  },
+
   async saveSttConfig(config: any): Promise<boolean> {
     const r = await call('saveSttConfig', JSON.stringify(config));
     try {
