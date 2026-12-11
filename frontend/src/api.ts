@@ -2126,9 +2126,26 @@ function ensureLocalExecutorConnection(): void {
   if (localPhysicalDeviceId) reconcileLocalRelayDuplicates();
 }
 
+/**
+ * 连接/身份建立时先固定窗口身份。工作台连接一旦带过 metadata 就会被服务端绑定，
+ * 之后任何缺少 metadata 的请求都会被拒成 window_metadata_required；因此不能
+ * 等到某个工作台组件挂载后才激活。
+ */
+function ensureWindowNavigation(): void {
+  if (windowTransport.identity) return;
+  try {
+    const user = getCurrentUserProfile().userId;
+    windowTransport.activate(loadWindowNavigation(user, window.localStorage, window.sessionStorage,
+      new URLSearchParams(window.location.search).get('workbenchWindow') || undefined));
+  } catch (error) {
+    console.warn('[api] 窗口身份初始化失败；工作台窗口功能暂不可用', error);
+  }
+}
+
 function initPool(): void {
   loadSessionListCache();
   loadSessionExec();
+  ensureWindowNavigation();
   homeConn = ensureConn(connectionTarget, true);
   ensureLocalExecutorConnection();
   const homeIdentity = relayIdentity(connectionTarget);
@@ -2202,6 +2219,9 @@ export async function setConnectionTarget(t: ConnectionTarget, fromStorage = fal
     || connectionTarget.mode === 'relay' && t.mode === 'relay' && connectionTarget.url !== t.url;
   if (identityChanged) clearRelayIdentityState();
   connectionTarget = t;
+  // 身份清理会丢弃窗口标识；必须在重建连接前用新身份恢复，否则首个
+  // 工作台请求会缺少 metadata 并被服务端拒绝。
+  ensureWindowNavigation();
   try {
     if (!fromStorage) {
       if (identityChanged) localStorage.setItem(PREVIEW_IDENTITY_EPOCH_KEY, uuid());
@@ -2363,6 +2383,7 @@ export function addExecRoster(t: ExecTarget): boolean {
     const sameCredentialLegacy = activeIdentity === `legacy:${t.url}\u0000${t.token}`;
     if (!sameCredentialLegacy) return false;
     clearRelayIdentityState();
+    ensureWindowNavigation();
   }
   const key = execTargetKey(t);
   const list = loadExecRoster();

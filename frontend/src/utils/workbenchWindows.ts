@@ -29,13 +29,21 @@ export const windowMutations = new Set(['sendMessage', 'executeCommand', 'worksp
   'seqtaskSetAuto', 'seqtaskTakeNext', 'seqtaskClear', 'abortMessage', 'grantPermission', 'loopControlRequest', 'loopTakeover', 'loopRelease']);
 
 /** 只存无授权效力的客户端/窗口标识。认证仍由原 WebSocket/Relay 路径完成。 */
+const fallbackNavigation = new Map<string, WindowNavigation>();
 export function loadWindowNavigation(user: string, local: Pick<Storage, 'getItem' | 'setItem'>,
   session: Pick<Storage, 'getItem' | 'setItem'>, routedWindow?: string): WindowNavigation {
   const clientKey = `awu-window-client-v1:${user}`, windowKey = `awu-window-id-v1:${user}`;
-  let clientId = local.getItem(clientKey), windowId = routedWindow || session.getItem(windowKey);
-  if (!id(clientId)) { clientId = uuid(); local.setItem(clientKey, clientId); }
-  if (!id(windowId)) windowId = uuid();
-  session.setItem(windowKey, windowId);
+  const memoryKey = JSON.stringify([user, routedWindow || '']);
+  const remembered = fallbackNavigation.get(memoryKey);
+  let clientId = '', windowId = '';
+  // 存储被禁用/占满时不能抛出：窗口身份缺失会让所有工作台请求被后端拒绝。
+  try { clientId = local.getItem(clientKey) || ''; } catch { /* 内存回退 */ }
+  try { windowId = routedWindow || session.getItem(windowKey) || ''; } catch { /* 内存回退 */ }
+  if (!id(clientId)) clientId = remembered?.clientId || uuid();
+  if (!id(windowId)) windowId = remembered?.windowId || uuid();
+  fallbackNavigation.set(memoryKey, { clientId, windowId });
+  try { local.setItem(clientKey, clientId); } catch { /* 持久失败仍可在本页面使用 */ }
+  try { session.setItem(windowKey, windowId); } catch { /* 同上 */ }
   return { clientId, windowId };
 }
 
