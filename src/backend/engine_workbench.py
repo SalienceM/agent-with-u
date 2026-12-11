@@ -259,5 +259,6 @@ class EngineWorkbenchBridge:
                            'identity': identity.to_dict(), 'capabilities': {
                                'viewMode': 1, 'windowHandoff': 1, 'sessionPrivacy': 1,
                                'documents': int(os.name == 'nt' or Path('/proc/self/fd').is_dir()),
+                               'walkthroughComparison': 1,
                                'languageServices': 1, 'terminal': int(bool(terminal_shells())),
                            }}, ensure_ascii=False)

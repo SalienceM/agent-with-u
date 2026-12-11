@@ -188,15 +188,21 @@ export class WorkspaceDocuments {
     await this.request('workspaceSearchCancel', [requestId]);
   }
 
-  async walkthroughSources(ref: string, requestId: string, scopePath = ''): Promise<{
+  async walkthroughSources(ref: string, requestId: string, scopePath = '', comparisonRef = ''): Promise<{
     version: string; kind: 'commit' | 'worktree'; files: { path: string; text: string }[]; warnings: string[]; complete: boolean;
+    absentPaths?: string[];
   }> {
     const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-    if (ref !== 'WORKTREE' && !objectId.test(ref)) throw new DocumentProtocolError('invalid_git_revision');
+    if ([ref, ...(comparisonRef ? [comparisonRef] : [])].some(value => value !== 'WORKTREE' && !objectId.test(value))) {
+      throw new DocumentProtocolError('invalid_git_revision');
+    }
     if (scopePath && (documentRelativePath(scopePath) !== scopePath || scopePath.split('/').some(part => part.toLowerCase() === '.git'))) {
       throw new DocumentProtocolError('invalid_path');
     }
-    const row = await this.request('workspaceWalkthroughSources', [requestId, ref, scopePath], 30_000);
+    const paired = this.capability.capabilities.walkthroughComparison === 1 && !!comparisonRef;
+    const args = [requestId, ref, scopePath];
+    if (paired) args.push(comparisonRef);
+    const row = await this.request('workspaceWalkthroughSources', args, 30_000);
     if (row.status !== 'ok' || row.requestId !== requestId || !sameWorkspace(this.identity, row.workspace)
       || row.kind !== (ref === 'WORKTREE' ? 'worktree' : 'commit')
       || typeof row.version !== 'string' || (ref === 'WORKTREE' ? !/^[a-f0-9]{64}$/.test(row.version) : row.version !== ref)
@@ -212,7 +218,12 @@ export class WorkspaceDocuments {
       size += file.text.length;
     }
     if (size > 2 * 1024 * 1024) throw new DocumentProtocolError('invalid_walkthrough_size');
-    return { kind: row.kind, version: row.version, files: row.files, warnings: row.warnings, complete: row.complete };
+    const absentPaths = paired ? row.absentPaths : undefined;
+    if (paired && (!Array.isArray(absentPaths) || absentPaths.length > 256 ||
+      absentPaths.some((path: unknown) => typeof path !== 'string' || !path.endsWith('.java') || paths.has(path) ||
+        documentRelativePath(path) !== path || (scopePath && !path.startsWith(scopePath + '/'))) ||
+      new Set(absentPaths).size !== absentPaths.length)) throw new DocumentProtocolError('invalid_walkthrough_response');
+    return { kind: row.kind, version: row.version, files: row.files, warnings: row.warnings, complete: row.complete, absentPaths };
   }
 
   async gitComparison(relativePath: string, requestId: string): Promise<any> {

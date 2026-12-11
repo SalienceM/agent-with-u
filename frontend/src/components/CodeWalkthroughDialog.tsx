@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GitLogCommit } from '../types/git';
-import { listSavedCodeWalkthroughs, readSavedCodeWalkthrough, runCodeWalkthrough,
+import { isBaselineWalk } from '../utils/walkthroughStore';
+import { buildSavedWalkFlow, listSavedCodeWalkthroughs, readSavedCodeWalkthrough, runCodeWalkthrough,
   type WalkReport, type WalkVersion } from '../utils/codeWalkthrough';
 import { AppModalPortal } from './AppModalPortal';
 import { WalkthroughReport, walkControlStyle as control, walkMutedStyle as muted, walkRowStyle as row } from './WalkthroughReport';
@@ -12,12 +13,18 @@ interface Props {
 }
 type Saved = Awaited<ReturnType<typeof listSavedCodeWalkthroughs>>;
 const versionLabel = (version: string, kind: WalkVersion['kind']) => kind === 'worktree' ? '工作区 ' + version.replace(/^worktree[:-]?/i, '').slice(0, 12) : version.slice(0, 12);
+const baselineOnlyOption = 'BASE_ONLY';
+function reportLabel(base: string, baseKind: WalkVersion['kind'], head: string, headKind: WalkVersion['kind']) {
+  return base === head && baseKind === headKind ? '基准 · ' + versionLabel(base, baseKind)
+    : versionLabel(base, baseKind) + ' → ' + versionLabel(head, headKind);
+}
 const btn: React.CSSProperties = { ...control, cursor: 'pointer' };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 const Coverage: React.FC<{ report: WalkReport }> = ({ report }) => {
-  const sides = [report.base, report.head];
+  const single = isBaselineWalk(report);
+  const sides = single ? [report.base] : [report.base, report.head];
   return <details style={{ ...muted, flexShrink: 0, maxHeight: '20vh', overflow: 'auto', padding: '4px 0' }}>
-    <summary style={{ cursor: 'pointer' }}>分析范围 · 基准 {sides[0].files.length} / 目标 {sides[1].files.length} 个 Java 文件
+    <summary style={{ cursor: 'pointer' }}>分析范围 · 基准 {sides[0].files.length}{!single && ' / 目标 ' + sides[1].files.length} 个 Java 文件
       {sides.some(side => !side.complete) && ' · 快照收录不全'}
       {sides.some(side => side.warnings.length || side.analysis.warnings.length) && ' · 有分析提示'}</summary>
     {sides.map((side, i) => <div key={i} style={{ margin: '5px 0' }}><strong>{i ? '目标' : '基准'}</strong> · {side.analysis.methods.length} 个方法 · {side.analysis.calls.length} 条静态调用匹配
@@ -33,9 +40,14 @@ export const CodeWalkthroughDialog: React.FC<Props> = ({ sessionId, execKey, wor
   const [scopePath, setScopePath] = useState('');
   const base = baseChoice ?? commits[0]?.hash ?? '';
   const listed = (ref: string) => ref === 'WORKTREE' || commits.some(commit => commit.hash === ref);
-  const canAnalyze = online && listed(base) && listed(head) && base !== head;
+  const baselineOnly = head === baselineOnlyOption;
+  const canAnalyze = online && listed(base) && (baselineOnly || (listed(head) && base !== head));
   const [report, setReport] = useState<WalkReport | null>(null), [number, setNumber] = useState(0);
   const [saved, setSaved] = useState<Saved>([]), [selectedSave, setSelectedSave] = useState('');
+  const [returnPair, setReturnPair] = useState('');
+  const relatedBaseline = report && !isBaselineWalk(report) && saved.find(item => item.baseKind === report.base.kind &&
+    item.headKind === item.baseKind && item.base === item.head && item.base === report.base.version &&
+    (item.scopePath ?? '') === (report.scopePath ?? ''));
   const [busy, setBusy] = useState(''), [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
   const firstControl = useRef<HTMLButtonElement>(null);
@@ -63,17 +75,24 @@ export const CodeWalkthroughDialog: React.FC<Props> = ({ sessionId, execKey, wor
   }, [sessionId, execKey, workingDir]);
   const analyze = async () => {
     if (!canAnalyze) return;
-    const signal = begin('正在读取所选版本并分析 Java 调用…');
+    const signal = begin(baselineOnly ? '正在梳理基准版本…' : '正在比较所选版本的 Java 流程…');
     try {
-      const next = await runCodeWalkthrough(sessionId, execKey, workingDir, base, head, signal, scopePath.trim());
+      const next = await runCodeWalkthrough(sessionId, execKey, workingDir, base, baselineOnly ? base : head, signal, scopePath.trim());
       if (signal.aborted) return;
-      setReport(next); setNumber(value => value + 1); setSelectedSave('');
+      setReport(next); setNumber(value => value + 1); setSelectedSave(''); setReturnPair('');
       const history = await listSavedCodeWalkthroughs(sessionId, execKey, workingDir, signal);
       if (!signal.aborted) {
-        const matching = history.find(item => item.base === next.base.version && item.head === next.head.version &&
-          item.baseKind === next.base.kind && item.headKind === next.head.kind && (item.scopePath || '') === (next.scopePath || ''));
-        setSaved(history); setSelectedSave(next.storageWarning ? '' : matching?.id ?? '');
+        setSaved(history); setSelectedSave(next.savedId ?? '');
       }
+    } catch (e) { if (!signal.aborted) setError(message(e)); }
+    finally { if (!signal.aborted) setBusy(''); }
+  };
+  const addFlow = async () => {
+    if (!report || busy) return;
+    const signal = begin('正在从冻结源码生成流程图…');
+    try {
+      const next = await buildSavedWalkFlow(sessionId, execKey, workingDir, report, signal);
+      if (!signal.aborted) setReport(next);
     } catch (e) { if (!signal.aborted) setError(message(e)); }
     finally { if (!signal.aborted) setBusy(''); }
   };
@@ -111,19 +130,20 @@ export const CodeWalkthroughDialog: React.FC<Props> = ({ sessionId, execKey, wor
           <select aria-label={side === 'base' ? '基准版本' : '目标版本'} style={{ ...control, minWidth: 0, flex: 1 }} disabled={!!busy}
             value={side === 'base' ? base : head} onChange={e => side === 'base' ? setBaseChoice(e.target.value) : setHead(e.target.value)}>
             {side === 'base' && !base && <option value="">选择提交</option>}
-            {((side === 'base' && base && !listed(base)) || (side === 'head' && !listed(head))) &&
+            {side === 'head' && <option value={baselineOnlyOption}>仅梳理基准版本</option>}
+            {((side === 'base' && base && !listed(base)) || (side === 'head' && !baselineOnly && !listed(head))) &&
               <option disabled value={side === 'base' ? base : head}>提交已移出当前列表，请重新选择</option>}{options}</select></label>)}
         <label style={{ ...row, gap: 5, flex: '0 1 205px' }}>分析子目录
           <input aria-label="分析子目录" placeholder="全部 Java 源码" title="工作目录下的相对路径"
             style={{ ...control, minWidth: 70, flex: 1 }} disabled={!!busy} value={scopePath} onChange={e => setScopePath(e.target.value)} /></label>
         {hasMore && <button type="button" style={btn} disabled={!online || loadingCommits} onClick={onLoadMore}>更多提交</button>}
         <button type="button" style={{ ...btn, fontWeight: 700, color: 'var(--theme-accent)', borderColor: 'var(--theme-accent)' }}
-          disabled={!canAnalyze || !!busy} onClick={() => void analyze()}>分析所选版本</button>
+          disabled={!canAnalyze || !!busy} onClick={() => void analyze()}>{baselineOnly ? '分析基准版本' : '分析所选版本'}</button>
       </div>
       {!!saved.length && <label style={row}>历史走查
-        <select style={{ ...control, minWidth: 0 }} aria-label="历史走查" value={selectedSave} disabled={!!busy} onChange={e => void openSaved(e.target.value)}>
+        <select style={{ ...control, minWidth: 0 }} aria-label="历史走查" value={selectedSave} disabled={!!busy} onChange={e => { setReturnPair(''); void openSaved(e.target.value); }}>
           {!selectedSave && <option value="">选择已保存报告</option>}
-          {saved.map(item => <option key={item.id} value={item.id}>{new Date(item.savedAt).toLocaleString()} · {versionLabel(item.base, item.baseKind)} → {versionLabel(item.head, item.headKind)}{item.scopePath && ' · ' + item.scopePath}</option>)}
+          {saved.map(item => <option key={item.id} value={item.id}>{new Date(item.savedAt).toLocaleString()} · {reportLabel(item.base, item.baseKind, item.head, item.headKind)}{item.scopePath && ' · ' + item.scopePath}</option>)}
         </select></label>}
       {!online && <div role="status">执行端离线，可查看本设备已保存的走查。</div>}
       {online && loadingCommits && !commits.length && <div role="status">正在读取 Git 提交列表…</div>}
@@ -134,15 +154,23 @@ export const CodeWalkthroughDialog: React.FC<Props> = ({ sessionId, execKey, wor
       {error && <div role="alert">{error}</div>}
       {report ? <>
         <div style={{ ...row, alignItems: 'baseline' }}><strong>当前报告</strong>
-          <code>{versionLabel(report.base.version, report.base.kind)} → {versionLabel(report.head.version, report.head.kind)}</code>
+          <code>{reportLabel(report.base.version, report.base.kind, report.head.version, report.head.kind)}</code>
           {report.scopePath && <span style={muted}>范围 {report.scopePath} · 未收录目录外调用者</span>}
-          {report.base.kind === 'worktree' || report.head.kind === 'worktree' ? <span style={muted}>工作区源码取自分析时的快照</span> : null}</div>
+          {report.base.kind === 'worktree' || report.head.kind === 'worktree' ? <span style={muted}>工作区源码取自分析时的快照</span> : null}
+          {relatedBaseline && <button type="button" style={btn} disabled={!!busy} onClick={() => {
+            setReturnPair(report.savedId || ''); void openSaved(relatedBaseline.id);
+          }}>查看已保存的基准走查</button>}
+          {isBaselineWalk(report) && saved.some(item => item.id === returnPair) && <button type="button" style={btn}
+            disabled={!!busy} onClick={() => void openSaved(returnPair)}>返回版本对比</button>}</div>
         {report.storageWarning && <div role="status">{report.storageWarning}</div>}
         <Coverage report={report} />
-        {[report.base, report.head].some(side => !side.complete || side.warnings.length || side.analysis.warnings.length) &&
-          <div style={muted}>增减统计限于两侧已识别的方法和调用，未覆盖部分仍需核对。</div>}
-        <WalkthroughReport key={number} report={report} sessionId={sessionId} execKey={execKey} workingDir={workingDir} />
-      </> : !busy && <p style={{ marginBlock: 12 }}>选择两个版本并分析，即可从变化的方法查看调用者，再定位到两侧源码。</p>}
+        {!isBaselineWalk(report) && !report.flow && <div style={row}>
+          <span style={muted}>{report.flowError || '这份走查尚未保存流程图。'}</span>
+          <button type="button" style={btn} disabled={!!busy} onClick={() => void addFlow()}>从冻结源码生成流程图</button>
+        </div>}
+        <WalkthroughReport key={number} report={report} flow={report.flow ?? null} flowError={report.flowError ?? ''}
+          sessionId={sessionId} execKey={execKey} workingDir={workingDir} />
+      </> : !busy && <p style={{ marginBlock: 12 }}>可以先梳理一个基准版本，再选目标版本查看流程变化。</p>}
     </section>
   </div></AppModalPortal>;
 };

@@ -5,7 +5,7 @@ import { SpeechDictation } from './SpeechDictation';
 import { TextAttachmentPreview } from './TextAttachmentPreview';
 import { ComposerEditor, ComposerTransformUndo } from './ComposerEditor';
 import { composerDrafts, validateComposerMeta } from '../utils/composerDrafts';
-import { registerWalkthroughComposer } from '../utils/walkthroughQuestion';
+import { registerWalkthroughComposer, type WalkthroughMessage } from '../utils/walkthroughQuestion';
 import { samePreviewIdentity } from '../utils/previewLifecycle';
 import { useClipboardImage } from '../hooks/useClipboardImage';
 import { useFollowupSuggestion } from '../hooks/useFollowupSuggestion';
@@ -170,6 +170,7 @@ interface Props {
   historySeed?: readonly string[];
   workingDir?: string;
   acceptsWalkthroughQuestions?: boolean;
+  walkthroughMessages?: readonly WalkthroughMessage[];
   skipPermissions?: boolean;
   onSkipPermissionsChange?: (enabled: boolean) => void;
   isMobile?: boolean;
@@ -254,7 +255,7 @@ const ToolbarBtn: React.FC<ToolbarBtnProps> = ({ icon, title, active, onClick, l
 };
 
 const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
-  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, extraTools, isStreaming, backends, activeBackendId, sessionId, workingDir, acceptsWalkthroughQuestions = false, historyKey = null, historySeed,
+  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, extraTools, isStreaming, backends, activeBackendId, sessionId, workingDir, acceptsWalkthroughQuestions = false, walkthroughMessages, historyKey = null, historySeed,
   skipPermissions = true, onSkipPermissionsChange,
   isMobile = false,
   onQueueTask, seqCount = 0, canSteer = false, steerAttachments = false,
@@ -606,11 +607,19 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     textareaHeightCappedRef.current = false; scheduleTextareaResize(true);
   }, [scheduleTextareaResize]);
 
+  const activeBackend = useMemo(() => backends.find(b => b.id === activeBackendId), [backends, activeBackendId]);
+  const walkRuntime = [activeBackend?.label || activeBackend?.name || activeBackendId,
+    activeBackend && formatRuntimeLabel(activeBackend, sessionRuntime)].filter(Boolean).join(' · ');
   useLayoutEffect(() => {
     if (!acceptsWalkthroughQuestions || !isVisible || !isFocused || workbenchFrozen || !sessionId || !execKey || !workingDir) return;
     let owner: ReturnType<typeof getPreviewIdentity>;
     try { owner = getPreviewIdentity(); } catch { return; }
-    return registerWalkthroughComposer({ sessionId, execKey, workingDir, append(evidence) {
+    const current = () => {
+      try { return draftKey === draftKeyRef.current && samePreviewIdentity(owner, getPreviewIdentity()); }
+      catch { return false; }
+    };
+    return registerWalkthroughComposer({ sessionId, execKey, workingDir, messages: () => current() ? walkthroughMessages : undefined,
+      runtimeLabel: () => current() ? walkRuntime : '', append(evidence) {
       const el = ref.current;
       let currentOwner: typeof owner;
       try { currentOwner = getPreviewIdentity(); } catch { return { ok: false, reason: '当前用户身份无法确认。' }; }
@@ -628,7 +637,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
       return { ok: true };
     } });
   }, [acceptsWalkthroughQuestions, isVisible, isFocused, workbenchFrozen, sessionId, execKey, workingDir,
-    draftKey, saveSessionDraft, scheduleTextareaResize]);
+    draftKey, saveSessionDraft, scheduleTextareaResize, walkthroughMessages, walkRuntime]);
 
   const openComposer = useCallback((id = 'main') => {
     saveSessionDraft(ref.current?.value || '');
@@ -934,7 +943,6 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   // ═══════════════════════════════════════
   //  ★ 图像尺寸选择器（DashScope 图像 backend）
   // ═══════════════════════════════════════
-  const activeBackend = useMemo(() => backends.find(b => b.id === activeBackendId), [backends, activeBackendId]);
   const isImageBackend = activeBackend?.type === 'dashscope-image';
   const runtimeConfigurable = isRuntimeConfigurableBackend(activeBackend);
   const [showRuntimePicker, setShowRuntimePicker] = useState(false);

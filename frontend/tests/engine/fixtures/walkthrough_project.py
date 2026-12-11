@@ -13,7 +13,7 @@ from src.backend.engine_workbench import WorkspaceIdentity
 from src.backend.workspace_walkthrough import walkthrough_sources
 
 
-def create_project(directory: Path) -> dict:
+def create_project(directory: Path, include_pipeline: bool = False) -> dict:
     directory.mkdir(parents=True, exist_ok=False)
 
     def git(*args: str) -> str:
@@ -37,10 +37,20 @@ def create_project(directory: Path) -> dict:
            '    boolean retry() {\n        return false;\n    }\n\n'
            '    boolean runRetryQueue() {\n        return retry();\n    }\n}\n')
     processing.write_text(old, encoding='utf-8')
+    pipeline = source / 'ImportService.java'
+    baseline_pipeline = ('package orders;\nclass ImportService {\n'
+                         '    void publish(boolean sch) {\n        validate();\n        save();\n'
+                         '        lock();\n    }\n    void validate() {}\n    void save() {}\n'
+                         '    void lock() {}\n}\n')
+    if include_pipeline:
+        pipeline.write_text(baseline_pipeline, encoding='utf-8')
     git('add', 'src')
     git('commit', '-qm', '普通入口检查冲突')
     base = git('rev-parse', 'HEAD')
     processing.write_text(old.replace('return false;', 'return ledger.hasConflict();'), encoding='utf-8')
+    if include_pipeline:
+        pipeline.write_text(baseline_pipeline.replace('validate();\n        save();', 'save();\n        validate();')
+                            .replace('        lock();', '        if (sch) lock();'), encoding='utf-8')
     git('add', 'src')
     git('commit', '-qm', '重试入口也检查冲突')
     head = git('rev-parse', 'HEAD')
@@ -50,4 +60,4 @@ def create_project(directory: Path) -> dict:
 
 
 if __name__ == '__main__':
-    print(json.dumps(create_project(Path(sys.argv[1]).resolve()), ensure_ascii=True))
+    print(json.dumps(create_project(Path(sys.argv[1]).resolve(), '--pipeline' in sys.argv[2:]), ensure_ascii=True))

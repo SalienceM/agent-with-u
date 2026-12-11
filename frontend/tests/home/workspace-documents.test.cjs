@@ -17,6 +17,31 @@ const save = () => ({ requestId: 'save-1', relativePath: 'a.py', baseVersion: ve
 const receipt = (status = 'succeeded') => ({ status, requestId: 'save-1', workspace: identity,
   relativePath: 'a.py', bufferRevision: 7, document: doc, version });
 
+test('paired Java collection negotiates a version and validates absence evidence', async () => {
+  const ref = 'a'.repeat(40);
+  for (const supported of [false, true]) {
+    let args;
+    let absent = ['Gone.java'];
+    const client = await WorkspaceDocuments.connect(target, async (_node, method, params) => {
+      if (method === 'sessionWorkbenchCapabilities') {
+        const cap = capabilities();
+        if (supported) cap.capabilities.walkthroughComparison = 1;
+        return cap;
+      }
+      args = params;
+      return { status: 'ok', requestId: 'walk', workspace: identity, kind: 'commit', version: ref, complete: false,
+        warnings: [], files: [{ path: 'Keep.java', text: 'class Keep {}' }], absentPaths: absent };
+    }, () => true);
+    const result = await client.walkthroughSources(ref, 'walk', '', 'WORKTREE');
+    assert.deepEqual(args.slice(2), supported ? ['walk', ref, '', 'WORKTREE'] : ['walk', ref, '']);
+    assert.deepEqual(result.absentPaths, supported ? ['Gone.java'] : undefined);
+    if (supported) {
+      absent = ['Keep.java'];
+      await assert.rejects(client.walkthroughSources(ref, 'walk', '', 'WORKTREE'), /invalid_walkthrough_response/);
+    }
+  }
+});
+
 test('unsupported/old and future document protocols stay read-only with zero write calls', async () => {
   for (const capability of [null, { ...capabilities(), capabilities: { ...capabilities().capabilities, documents: 0 } },
     { ...capabilities(), capabilities: { ...capabilities().capabilities, documents: 2 } }]) {

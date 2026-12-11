@@ -13,6 +13,11 @@
   },
   "include": [
     "src/utils/javaWalkthrough.ts",
+    "src/utils/javaFlow.ts",
+    "src/utils/walkthroughCoverage.ts",
+    "src/utils/walkthroughMainPaths.ts",
+    "src/utils/walkthroughNarrative.ts",
+    "src/utils/walkthroughQuestion.ts",
     "src/utils/nodeUpdateObservation.ts",
     "src/utils/previewLifecycle.ts",
     "src/utils/harnessImageSubmission.ts",

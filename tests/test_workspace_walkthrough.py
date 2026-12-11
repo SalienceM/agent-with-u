@@ -11,7 +11,7 @@ from unittest.mock import patch
 from src.backend.bridge_ws import BridgeWS, _REQUEST_OWNER_ID
 from src.backend.engine_workbench import WorkbenchError, WorkspaceIdentity, canonical_workspace
 from src.backend.workspace_walkthrough import (
-    FILE_LIMIT, READ_ERROR, SIZE_LIMIT, TOTAL_LIMIT, WORKTREE_CHANGED, walkthrough_sources,
+    FILE_LIMIT, INDEX_LIMIT, READ_ERROR, SIZE_LIMIT, TOTAL_LIMIT, WORKTREE_CHANGED, walkthrough_sources,
 )
 from tests.engine_workbench_fixtures import EngineFixture
 
@@ -33,6 +33,8 @@ class WalkthroughRPCTests(unittest.IsolatedAsyncioTestCase):
                 for ref in ('HEAD', 'a' * 39, 'b' * 41, '--all', 123):
                     result = json.loads(await rpc(session.id, encoded, 'req', ref))
                     self.assertEqual(result['reasonCode'], 'invalid_request')
+                    result = json.loads(await rpc(session.id, encoded, 'req', 'WORKTREE', '', ref))
+                    self.assertEqual(result['reasonCode'], 'invalid_request')
                 for scope in ('../sibling', '/outside', 'C:/outside', '.git/objects', 'dir//sub',
                               'dir/.', ':(glob)*', 'dir\\other', None):
                     result = json.loads(await rpc(session.id, encoded, 'req', 'WORKTREE', scope))
@@ -44,6 +46,7 @@ class WalkthroughRPCTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result['requestId'], 'req')
                 self.assertEqual(result['workspace'], identity.to_dict())
                 self.assertEqual(result['files'], [])
+                self.assertNotIn('absentPaths', result)
                 self.assertTrue(result['complete'])
                 token = _REQUEST_OWNER_ID.set('another-owner')
                 try:
@@ -101,8 +104,71 @@ class WalkthroughNativeTests(unittest.TestCase):
         return subprocess.run(['git', '-C', str(self.repo), *args], input=input_data,
                               capture_output=True, env=env, check=True, timeout=8).stdout
 
-    def read(self, ref='WORKTREE', scope=''):
-        return walkthrough_sources(self.identity, ref, threading.Event(), scope_path=scope)
+    def read(self, ref='WORKTREE', scope='', peer=''):
+        return walkthrough_sources(self.identity, ref, threading.Event(), scope_path=scope, comparison_ref=peer)
+
+    def test_changed_production_paths_share_the_budget_before_tests_and_unchanged_files(self):
+        for name in ('AAA.java', 'BBB.java', 'ZZZ.java', 'test/AAA.java'):
+            target = self.scope / name
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes(b'class Initial {}')
+            self.git('add', 'Application/' + name)
+        self.git('commit', '-qm', 'more baseline files')
+        base = self.git('rev-parse', 'HEAD').decode().strip()
+        self.git('add', 'Application/Edited.java')
+        (self.scope / 'ZZZ.java').write_bytes(b'class UnstagedChange {}')
+        (self.scope / 'test/AAA.java').write_bytes(b'class TestChanged {}')
+        with patch('src.backend.workspace_walkthrough.MAX_FILES', 4):
+            for peer in ('WORKTREE', 'next commit'):
+                if peer == 'next commit':
+                    self.git('add', 'Application/Edited.java', 'Application/New.java',
+                             'Application/Removed.java', 'Application/test/AAA.java', 'Application/ZZZ.java')
+                    self.git('commit', '-qm', 'actual changes')
+                    peer = self.git('rev-parse', 'HEAD').decode().strip()
+                before = self.read(base, peer=peer)
+                after = self.read(peer, peer=base)
+                self.assertEqual([row['path'] for row in before['files']], ['Edited.java', 'Removed.java', 'ZZZ.java'])
+                self.assertEqual([row['path'] for row in after['files']], ['Edited.java', 'New.java', 'ZZZ.java'])
+                self.assertEqual(before['absentPaths'], ['New.java'])
+                self.assertEqual(after['absentPaths'], ['Removed.java'])
+                self.assertIn(FILE_LIMIT, before['warnings'])
+                self.assertIn(FILE_LIMIT, after['warnings'])
+
+    def test_skipped_bytes_and_racing_removal_do_not_prove_absence(self):
+        from src.backend.workspace_walkthrough import _index_files
+        (self.scope / 'Edited.java').write_bytes(b'\x00\xff')
+        with patch('src.backend.workspace_walkthrough.MAX_FILE_BYTES', 12):
+            current = self.read(peer=self.commit)
+            self.assertIn(READ_ERROR, current['warnings'])
+            self.assertIn(SIZE_LIMIT, current['warnings'])
+            self.assertEqual(current['absentPaths'], ['Removed.java'])
+        calls = 0
+
+        def recreate(*args):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                (self.scope / 'Removed.java').write_bytes(b'class Recreated {}')
+            return _index_files(*args)
+
+        with patch('src.backend.workspace_walkthrough._index_files', side_effect=recreate):
+            current = self.read(peer=self.commit)
+        self.assertIn(WORKTREE_CHANGED, current['warnings'])
+        self.assertEqual(current['absentPaths'], [])
+
+    def test_unrecognized_git_stat_format_keeps_bounded_pair_with_warning(self):
+        from src.backend.workspace_walkthrough import _git_capture
+
+        def capture(root, command, budget, **kwargs):
+            data = _git_capture(root, command, budget, **kwargs)
+            return data.replace(b'  ctime:', b'  timestamp:') if '--debug' in command else data
+
+        with patch('src.backend.workspace_walkthrough._git_capture', side_effect=capture):
+            current = self.read(peer=self.commit)
+        self.assertIn(INDEX_LIMIT, current['warnings'])
+        self.assertFalse(current['complete'])
+        self.assertEqual(current['absentPaths'], ['Removed.java'])
+        self.assertIn('Edited.java', [row['path'] for row in current['files']])
 
     def test_selected_commit_and_worktree_include_unchanged_scope_only(self):
         head = (self.repo / '.git/HEAD').read_bytes()

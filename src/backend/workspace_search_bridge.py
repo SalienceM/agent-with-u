@@ -61,12 +61,14 @@ class WorkspaceSearchBridge:
             return self._search_error(error)
 
     async def _rpc_workspaceWalkthroughSources(self, session_id: str, identity_json: str,
-                                               request_id: str, ref: str, scope_path: str = '') -> str:
+                                               request_id: str, ref: str, scope_path: str = '',
+                                               comparison_ref: str = '') -> str:
         self._require_session_access(session_id)
         try:
             identity = self._search_identity(session_id, identity_json, request_id)
             authority = self._task_git_authority(session_id)
-            collect = partial(walkthrough_sources, managed=authority, scope_path=scope_path)
+            collect = partial(walkthrough_sources, managed=authority, scope_path=scope_path,
+                              comparison_ref=comparison_ref)
             return await self._search_owned(identity, request_id, collect, ref)
         except (ValueError, TypeError, OSError) as error:
             return self._search_error(error)

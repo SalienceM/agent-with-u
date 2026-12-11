@@ -1,5 +1,7 @@
 import type { SyntaxNode } from '@lezer/common';
 import { parser } from '@lezer/java';
+import { JavaFlowCollector } from './javaFlowExtract';
+import type { IndexedJavaFlow } from './javaFlowTypes';
 
 export interface WalkSource { path: string; text: string }
 export interface WalkMethod {
@@ -11,9 +13,9 @@ export interface WalkCall {
   expression: string; certainty: 'direct' | 'candidate'; guard?: string;
   expressionHash?: string; guardHash?: string; relativeLine?: number; siteContext?: string;
 }
-export interface JavaAnalysis { methods: WalkMethod[]; calls: WalkCall[]; warnings: string[] }
-export interface WalkCallDelta { status: 'added' | 'removed' | 'unchanged' | 'modified'; base?: WalkCall; head?: WalkCall }
-export interface WalkMethodDelta { id: string; base?: WalkMethod; head?: WalkMethod; incoming: WalkCallDelta[]; changed: boolean }
+export interface JavaAnalysis { methods: WalkMethod[]; calls: WalkCall[]; warnings: string[]; flow?: IndexedJavaFlow }
+export interface WalkCallDelta { status: 'added' | 'removed' | 'unchanged' | 'modified' | 'unverified'; base?: WalkCall; head?: WalkCall }
+export interface WalkMethodDelta { id: string; base?: WalkMethod; head?: WalkMethod; incoming: WalkCallDelta[]; changed: boolean; sampleOnly?: boolean }
 
 const limits = { files: 256, fileChars: 512 * 1024, totalChars: 2 * 1024 * 1024, methods: 3000, calls: 10000, depth: 100 };
 const typeDeclarations = new Set(['ClassDeclaration', 'InterfaceDeclaration', 'EnumDeclaration']);
@@ -242,6 +244,7 @@ export function analyzeJava(sources: WalkSource[]): JavaAnalysis {
   }
   for (const owner of owners.values()) addMembers(owner, owner.body);
   let visitedCalls = 0;
+  const flow = new JavaFlowCollector();
   function scan(decl: Decl): void {
     if (!decl.body) return;
     const owner = decl.owner, file = owner.file;
@@ -373,7 +376,14 @@ export function analyzeJava(sources: WalkSource[]): JavaAnalysis {
       }
       if (scope) scopes.pop();
     }
+    const start = calls.length;
     visit(decl.body, '', '', 0);
+    const modifiers = decl.body.parent?.getChild('Modifiers');
+    // 仅允许同类的 private void 零参数、无注解和无同步语义的方法参与提取折叠。
+    const helper = !!modifiers && [...children(modifiers)].every(n => n.name === 'private') &&
+      file.text(decl.body.parent?.getChild('void') ?? decl.body.parent?.getChild('VoidType') ?? null) === 'void' &&
+      decl.arity === 0;
+    flow.method(file, decl.method, decl.body, calls.slice(start), helper);
   }
   for (const decl of declarations) scan(decl);
   const warnings = [...notices];
@@ -383,7 +393,7 @@ export function analyzeJava(sources: WalkSource[]): JavaAnalysis {
   if (unresolved) warnings.push(unresolved + ' 处调用无法绑定到所选源码中的声明，首处位于 ' + unresolvedExample + '。');
   if (ambiguous) warnings.push(ambiguous + ' 处调用存在重载、继承或接收类型歧义，列为候选。');
   if (omittedScopes) warnings.push('已略过 ' + omittedScopes + ' 处初始化、延迟执行或局部类型等范围。');
-  return { methods, calls, warnings };
+  return { methods, calls, warnings, flow: flow.data };
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {

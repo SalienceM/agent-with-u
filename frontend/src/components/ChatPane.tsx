@@ -1319,6 +1319,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         speechPanelHost={speechPanelHost}
         isVisible={isVisible}
         acceptsWalkthroughQuestions={activeSession?.sessionType === 'normal'}
+        walkthroughMessages={chat.hydratedSessionId === sessionId && !chat.isStreaming ? chat.messages : undefined}
         extraTools={sessionId ? <>
           {/* 定时指令：常驻输入工具栏，和附件/模型/更多同一行，不占用聊天区顶部。 */}
           {activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review' && !activeSession?.isTrashed && !activeSession?.isArchived &&

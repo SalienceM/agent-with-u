@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WalkReport } from '../utils/codeWalkthrough';
+import { isBaselineWalk } from '../utils/walkthroughStore';
 import type { WalkCallDelta, WalkMethodDelta } from '../utils/javaWalkthrough';
+import type { FlowDelta } from '../utils/javaFlow';
 import { calculateReviewDiff } from '../utils/syncReviewDiff';
 
 const rowHeight = 22;
@@ -10,6 +12,7 @@ interface SourceProps {
   report: WalkReport;
   method: WalkMethodDelta;
   call?: WalkCallDelta;
+  flow?: { site: FlowDelta; branch: string };
   scroll: SourceScroll;
   onAppend: (text: string) => { ok: true } | { ok: false; reason: string };
 }
@@ -21,7 +24,7 @@ interface FileSideProps {
   line?: number;
   column?: number;
   expression?: string;
-  isCall: boolean;
+  locationKind: string;
   changed: ReadonlySet<number>;
   scroll: SourceScroll;
 }
@@ -29,7 +32,7 @@ const mutedStyle: React.CSSProperties = { color: 'var(--theme-text-muted)', font
 const evidenceButton: React.CSSProperties = { color: 'var(--theme-text)', background: 'var(--theme-bg-secondary)', border: '1px solid var(--theme-border)',
   borderRadius: 'var(--ui-radius-sm, 2px)', font: 'inherit', padding: '4px 8px', minHeight: 30, cursor: 'pointer' };
 
-const FileSide: React.FC<FileSideProps> = ({ side, text, path, version, line, column, expression, changed, scroll, isCall }) => {
+const FileSide: React.FC<FileSideProps> = ({ side, text, path, version, line, column, expression, changed, scroll, locationKind }) => {
   const viewport = useRef<HTMLDivElement>(null);
   const showColumn = useRef(!scroll[side]);
   const lines = useMemo(() => text?.replace(/\r\n|\r/g, '\n').split('\n') ?? [], [text]);
@@ -56,7 +59,7 @@ const FileSide: React.FC<FileSideProps> = ({ side, text, path, version, line, co
     border: '1px solid var(--theme-border)', background: 'var(--theme-bg)' }}>
     <header style={{ padding: '8px 12px', borderBottom: '1px solid var(--theme-border)', overflowWrap: 'anywhere' }}>
       <strong>{label} · {version}</strong>
-      <div style={mutedStyle}>{path}{line ? ` · ${isCall ? '调用' : '定义'} L${line}${column ? ':' + column : ''}` : isCall ? ' · 此侧无匹配调用点' : ' · 此侧无匹配定义'}</div>
+      <div style={mutedStyle}>{path}{line ? ` · ${locationKind} L${line}${column ? ':' + column : ''}` : ' · 此侧无匹配' + locationKind}</div>
     </header>
     {text === undefined ? <p style={{ ...mutedStyle, margin: 12 }}>此版本的快照未收录此文件。</p>
       : <div ref={viewport} tabIndex={0} aria-label={label + '完整文件'} onScroll={event => {
@@ -86,32 +89,37 @@ const FileSide: React.FC<FileSideProps> = ({ side, text, path, version, line, co
   </section>;
 };
 
-export const WalkthroughSource: React.FC<SourceProps> = ({ report, method, call, scroll, onAppend }) => {
+export const WalkthroughSource: React.FC<SourceProps> = ({ report, method, call, flow, scroll, onAppend }) => {
   const [feedback, setFeedback] = useState(''), [manualCopy, setManualCopy] = useState('');
+  const locationKind = flow ? '流程现场' : call ? '调用点' : '定义';
   const fileSide = (side: Side) => {
-    const location = call ? call[side] : method[side];
+    const point = flow ? flow.site[side] : call?.[side];
+    const location = flow || call ? point : method[side];
     const path = location?.path ?? method[side]?.path ?? (method.head || method.base)!.path;
     const version = report[side];
     return { side, path, text: version.files.find(file => file.path === path)?.text, line: location?.line,
-      column: call?.[side]?.column, expression: call?.[side]?.expression,
+      column: point?.column, expression: point?.expression,
       version: version.kind === 'worktree' ? '工作区快照' : version.version.slice(0, 12) };
   };
   const base = fileSide('base'), head = fileSide('head');
+  const baselineOnly = isBaselineWalk(report);
   const evidence = () => {
     const site = call?.head || call?.base;
-    const parts = ['Java 代码走查', site ? `被调用方法 ${site.calleeId}\n调用方 ${site.callerId}` : `方法 ${method.id}`];
+    const parts = ['Java 代码走查', flow ? '流程分支 ' + flow.branch : site ? `被调用方法 ${site.calleeId}\n调用方 ${site.callerId}` : `方法 ${method.id}`];
     if (report.scopePath) parts.push('分析子目录 ' + report.scopePath);
-    for (const file of [base, head]) {
-      const version = report[file.side], anchor = file.line ?? method[file.side]?.line;
+    for (const file of baselineOnly ? [base] : [base, head]) {
+      const version = report[file.side], anchor = file.line ?? (flow ? undefined : method[file.side]?.line);
       parts.push('', (file.side === 'base' ? '基准' : '目标') + (version.kind === 'worktree' ? '工作区快照 ' : '提交 ') + version.version,
         file.path + (file.line ? ':' + file.line + (file.column ? ':' + file.column : '') : ''));
-      if (!file.line) parts.push(call ? '此侧无匹配调用点。' : '此侧无匹配方法定义。');
-      const found = call?.[file.side];
+      if (!file.line) parts.push('此侧无匹配' + locationKind + '。');
+      const step = flow?.site[file.side];
+      if (step) parts.push('方法 ' + step.methodId, '动作 ' + step.label);
+      const found = step ?? call?.[file.side];
       if (found) parts.push((found.certainty === 'candidate' ? '候选匹配' : '静态匹配') + (found.guard ? ' · 条件 ' + found.guard : ''));
       if (!anchor || file.text === undefined) continue;
       const lines = file.text.replace(/\r\n|\r/g, '\n').split('\n');
       const first = Math.max(1, anchor - 2), last = Math.min(lines.length, anchor + 2);
-      parts.push(`${file.line && call ? '调用现场' : '方法定义附近'} L${first}–L${last}`);
+      parts.push(`${flow ? '流程现场' : file.line && call ? '调用现场' : '方法定义附近'} L${first}–L${last}`);
       for (let i = first; i <= last; i++) {
         const line = lines[i - 1];
         // 长行保留实际调用列附近的字符；显式标出省略，避免把拼接显示当成原文。
@@ -152,8 +160,8 @@ export const WalkthroughSource: React.FC<SourceProps> = ({ report, method, call,
     {highlights.skipped && <p style={mutedStyle}>此文件超出行差异计算范围，仍可浏览两侧完整源码。</p>}
     <div style={{ display: 'grid', gap: 8, flex: 1, minHeight: 0, gridAutoRows: 'minmax(185px, 1fr)',
       gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))' }}>
-      <FileSide {...base} changed={highlights.left} scroll={scroll} isCall={!!call} />
-      <FileSide {...head} changed={highlights.right} scroll={scroll} isCall={!!call} />
+      <FileSide {...base} changed={highlights.left} scroll={scroll} locationKind={locationKind} />
+      {!baselineOnly && <FileSide {...head} changed={highlights.right} scroll={scroll} locationKind={locationKind} />}
     </div>
   </>;
 };
