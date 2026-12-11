@@ -13,6 +13,16 @@ type Wake = { kind: 'hello' | 'ready' | 'offer' | 'ack' | 'changed' | 'focus' | 
 interface Runtime { client: WindowOwnershipClient; controller: SessionWindowHandoff; send: (msg: Omit<Wake, 'from'>) => void;
   wait: (kind: Wake['kind'], from: string, request?: string) => Promise<void>; dispose: () => void }
 
+/** 窗口协议的错误码不能直接铺在界面上；映射成可操作说明，内部码仍留在控制台。 */
+function windowErrorMessage(text: string): string {
+  if (text === 'window_metadata_required') return '窗口身份未就绪，已重新建立但没有生效；不会重发命令。请稍后重试或刷新窗口。';
+  if (text === 'window_lease_required' || text === 'stale_window_generation') return '窗口归属已变化；请核对窗口归属后再发送或保存。';
+  if (text === 'window_connection_exists') return '同一窗口已在另一个连接中打开；请关闭重复窗口后重试。';
+  if (text === 'window_connection_identity_changed') return '连接上的窗口身份已变化；请重新加载窗口。';
+  if (text === '执行端尚不支持安全窗口交接') return '当前执行节点尚不支持安全窗口交接；本窗口可继续使用，但不会创建副本。';
+  return text;
+}
+
 /** 通道只传标识和唤醒；可写性来自服务器回执，正文来自有界恢复 journal。 */
 export function useSessionWindow(user: string, executor: string, session: string, workingDir: string, ready: boolean) {
   const scope = handoffScope(user, executor, session, workingDir), scopeRef = useRef(scope); scopeRef.current = scope;
@@ -48,7 +58,7 @@ export function useSessionWindow(user: string, executor: string, session: string
     let alive = true, cleanup: (() => void) | undefined;
     const current = () => alive && scopeRef.current === scope && getCurrentUserProfile().userId === user;
     setAvailable(false);
-    void (async () => {
+    const start = async () => {
       const client = await api.workbenchWindows(session, executor, workingDir, current);
       const state = await client.register(); if (!current()) return;
       if (typeof BroadcastChannel === 'undefined') throw new Error('当前环境不支持安全的窗口唤醒通道');
@@ -145,7 +155,27 @@ export function useSessionWindow(user: string, executor: string, session: string
           }
         }
       }
-    })().catch(error => { if (current()) setProgress({ phase: 'idle', message: error instanceof Error ? error.message : String(error) }); });
+    };
+    // 身份切换/重连的瞬间可能还没有窗口 metadata，服务端会拒绝一次；自动重建
+    // 窗口身份后重试，不把内部错误码留给用户。
+    const retryable = new Set(['window_metadata_required', 'window_lease_required',
+      'stale_window_generation', 'window_connection_exists']);
+    const run = async (attempt: number): Promise<void> => {
+      try { await start(); }
+      catch (error) {
+        if (!current()) return;
+        const text = error instanceof Error ? error.message : String(error);
+        if (attempt < 2 && retryable.has(text)) {
+          cleanup?.(); cleanup = undefined; runtime.current = undefined;
+          setAvailable(false);
+          setProgress({ phase: 'idle', message: '窗口身份正在重新建立…' });
+          window.setTimeout(() => { if (current()) void run(attempt + 1); }, 400 * (attempt + 1));
+          return;
+        }
+        setProgress({ phase: 'idle', message: windowErrorMessage(text) });
+      }
+    };
+    void run(0);
     return () => { alive = false; cleanup?.(); };
   }, [scope, ready]);
   const row = windowTransport.get(executor, session), ours = row?.state.windowId === windowTransport.identity?.windowId;
