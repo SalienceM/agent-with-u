@@ -60,10 +60,32 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             await runner.run({}, 'read')
         self.assertEqual(self.outputs, [])
 
-    async def test_correction_counts_toward_rounds_and_no_unlimited_calls(self):
-        packets = [{'type': 'query', 'queries': [{'operation': 'runtime_status'}]}] * 4 + [{'type': 'answer', 'text': 'limited'}]
+    async def test_keeps_following_new_evidence_past_four_rounds(self):
+        read = {'operation': 'read_text', 'arguments': {'path': 'a.txt'}}
+        packets = [{'type': 'query', 'queries': [read, read]}]
+        for i in range(6):
+            (self.root / f'{i}.txt').write_text(str(i))
+            packets.append({'type': 'query', 'queries': [read, {'operation': 'read_text',
+                            'arguments': {'path': f'{i}.txt'}}]})
+        packets.append({'type': 'answer', 'text': '完整回答'})
+        self.assertEqual(await self.runner(packets).run({}, 'read'), '完整回答')
+        self.assertEqual(self.queries.budget.used_operations, 7)
+        self.assertEqual(len(self.prompts[-1]['queryResults']), 7)
+        self.assertNotIn('finishReason', self.prompts[-1])
+
+    async def test_repeated_batch_warns_then_finishes_without_rereading(self):
+        packets = [{'type': 'query', 'queries': [{'operation': 'runtime_status'}]}] * 3 + [{'type': 'answer', 'text': 'limited'}]
         await self.runner(packets).run({}, 'read')
-        self.assertEqual(len(self.prompts), 5)
+        self.assertIn('queryHint', self.prompts[-2])
+        self.assertEqual(self.prompts[-1]['finishReason'], 'no_progress')
+        self.assertEqual(self.queries.budget.used_operations, 1)
+
+    async def test_different_misses_and_same_results_do_not_keep_discovery_alive(self):
+        for args in ([{'path': str(i)} for i in range(3)],
+                     [{'path': 'a.txt', 'limit': i} for i in range(100, 104)]):
+            packets = [{'type': 'query', 'queries': [{'operation': 'read_text', 'arguments': arg}]} for arg in args]
+            await self.runner(packets + [{'type': 'answer', 'text': 'done'}]).run({}, 'read')
+            self.assertEqual(self.prompts[-1]['finishReason'], 'no_progress')
 
     async def test_model_timeout_retains_unconfirmed_cleanup_and_discards_late_text(self):
         release = asyncio.Event()

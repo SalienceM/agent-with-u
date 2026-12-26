@@ -1,0 +1,31 @@
+{
+  "schema": "review/1",
+  "id": "demo-128-r1",
+  "project": "flight-service",
+  "baseline": "1.12",
+  "base": "94f866ded74d4dea3a9319178d16057e740a5f339943a29101f20197ea5710d5",
+  "head": "7a0f349e9bcaac7d99c7981fc774495588ed9057eb5a16ae243f9996afa8f0c0",
+  "overlayDigest": "311f0a4a884d60bd94598c1e394aad0f3e2f0d2f58110e732c22a8cab31b0aa6",
+  "deltaDigest": "e36c51ab6dfb44c8eff7db7af75e956ee70146c668328a932e11438f7531bba8",
+  "findingDigest": "a6654a2792f7dff996ee7505c693943698474c7594e9b6c5d35b7c8ebf752e63",
+  "tool": "probe/1",
+  "policy": "demo-policy/1",
+  "scope": "demo-static-methods-only",
+  "unknowns": [
+    "没有运行时轨迹",
+    "无匹配测试报告",
+    "未验证真实数据库行为"
+  ],
+  "tests": "NO_REPORT",
+  "ruleResults": {
+    "R01": "BLOCK",
+    "R02": "PASS",
+    "R03": "UNKNOWN"
+  },
+  "intent": {
+    "source": "PR_TITLE",
+    "text": "为航班查询增加缓存",
+    "confirmed": false
+  },
+  "verdict": "PENDING"
+}

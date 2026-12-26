@@ -20,13 +20,13 @@ const paperStyle: React.CSSProperties = { display: 'flex', flexDirection: 'colum
 const paperHeaderStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 18px', borderBottom: border, fontSize: 12, flexShrink: 0 };
 
 export const ComposerTransformUndo: React.FC<{ scope: string; onChange: () => void }> = ({ scope, onChange }) => {
-  useSyncExternalStore(composerDrafts.subscribe, composerDrafts.snapshot);
-  if (!composerDrafts.canUndoTransform(scope)) return null;
+  const canUndo = useSyncExternalStore(composerDrafts.subscribe, () => composerDrafts.canUndoTransform(scope));
+  if (!canUndo) return null;
   return <WorkflowButton onClick={() => { if (composerDrafts.undoTransform(scope)) onChange(); }}>撤销文本收纳 / 恢复</WorkflowButton>;
 };
 export const ComposerEditor: React.FC<Props> = ({ scope, onChange, onClose, onSend, menu, onInput, onMenuKey }) => {
-  useSyncExternalStore(composerDrafts.subscribe, composerDrafts.snapshot);
-  const draft = composerDrafts.ensure(scope), block = draft.textAttachments.find(x => x.id === draft.activeBlock);
+  const draft = useSyncExternalStore(composerDrafts.subscribe, () => composerDrafts.get(scope)) ?? composerDrafts.ensure(scope);
+  const block = draft.textAttachments.find(x => x.id === draft.activeBlock);
   const active = block?.id || 'main', content = block?.content ?? draft.text;
   const viewport = usePreviewViewport(true), narrow = viewport.width < 760;
   const [mode, setMode] = useState<EditorMode>('edit');

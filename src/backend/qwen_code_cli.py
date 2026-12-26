@@ -290,6 +290,14 @@ class QwenCodeSdkBackend(ModelBackend):
             if not isinstance(model_cfg, dict):
                 model_cfg = {}
                 data["model"] = model_cfg
+            # Qwen owns the native summary. Leave any explicit project threshold intact.
+            compression = model_cfg.setdefault("chatCompression", {})
+            if isinstance(compression, dict):
+                threshold = 0.70
+                if context_window_size:
+                    threshold = min(threshold, 0.95 * (context_window_size - max_output_tokens) / context_window_size)
+                if threshold > 0:
+                    compression.setdefault("contextPercentageThreshold", threshold)
             generation_cfg = model_cfg.setdefault("generationConfig", {})
             if not isinstance(generation_cfg, dict):
                 generation_cfg = {}

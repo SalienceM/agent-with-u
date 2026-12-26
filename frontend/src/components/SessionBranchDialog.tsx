@@ -24,7 +24,8 @@ export const SessionBranchDialog: React.FC<{ session: BranchSession; action: 'cr
   if (backends) return <ProjectTasksPanel session={session.id} executor={executor} backendId={session.backendId} backends={backends}
     sessionTitle={session.title} sessionRole={session.relationKind === 'task' ? '分支' : session.relationKind === 'integration' ? '处理空间' : !session.parentSessionId ? '主干' : '会话'}
     initialAction={action} workspaceId={session.workspaceId} initialOperation={initialOperation || session.mergeLink?.operationId} mergeTarget={session.relationKind === 'task' ? session.parentSessionId : undefined}
-    canCreate={!session.parentSessionId && !session.relationKind && !session.workspaceId} onClose={onClose} onOpenSession={onOpenSession} />;
+    canCreate={!session.parentSessionId && !session.relationKind && !session.workspaceId}
+    onClose={destination => { if (destination === 'review') returnFocus.current = null; onClose(); }} onOpenSession={onOpenSession} />;
   return <AppModalPortal><div style={{ position: 'fixed', inset: 0, zIndex: 31100, display: 'grid', placeItems: 'center', padding: 12, background: '#0007' }}>
     <div role="dialog" aria-modal="true" aria-label="分支副本" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
       style={{ ...workflowDialogStyle, padding: 24, maxWidth: '100%', overflowWrap: 'anywhere' }}>

@@ -1,6 +1,7 @@
 import type { OpinionReference } from '../types/sessionCollaboration';
 
 export function roleQueryAt(text: string, cursor: number): { start: number; query: string } | null {
+  if (!text.slice(Math.max(0, cursor - 81), cursor).includes('#')) return null;
   const before = text.slice(0, cursor), lines = before.split('\n'), line = lines[lines.length - 1];
   if (lines.filter(value => /^\s*(```|~~~)/.test(value)).length % 2 || /^\s{4}/.test(line) || /^\s*#+\s/.test(line)) return null;
   if ((line.match(/`/g)?.length || 0) % 2) return null;

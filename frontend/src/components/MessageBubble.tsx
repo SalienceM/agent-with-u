@@ -19,6 +19,8 @@ import { AppModalPortal } from './AppModalPortal';
 import { citationRelativePath, resolveFileLink, type FileCitationLocation, type ResolvedFileLink } from '../utils/fileFocus';
 import { loadWorkspaceImageDataUrl, workspaceImageTarget } from '../utils/workspaceImages';
 import { VisualizeCard } from './VisualizeCard';
+import { trialDelivery } from '../utils/developmentTrial';
+import { DevelopmentTrialAction } from './DevelopmentTrials';
 import {
   TTS_STATE_EVENT,
   toggleSpeech,
@@ -1810,9 +1812,15 @@ function MessageBubbleInner({
   // 早期历史仅保存完整正文，在最后一个无 text 的文本块展示一次。
   const legacyText = activity.some(block => block.type === 'text' && typeof block.text === 'string')
     ? -1 : activity.reduce((last, block, i) => block.type === 'text' ? i : last, -1);
-  const renderText = (text: string, key?: string) => !isUser && view === 'source'
-    ? text && <pre key={key} className="message-source">{text}</pre>
-    : <MessageText key={key} text={text} markdown={!isUser && view === 'preview'} assistant={!isUser} execKey={node} onClick={handleContentClick} />;
+  const renderText = (text: string, key?: string, last = true) => {
+    if (!isUser && view === 'source') return text && <pre key={key} className="message-source">{text}</pre>;
+    const delivery = last && message.role === 'assistant' && !message.streaming && !message.error
+      ? trialDelivery(text) : null;
+    return <React.Fragment key={key}>
+      <MessageText text={delivery?.body ?? text} markdown={!isUser && view === 'preview'} assistant={!isUser} execKey={node} onClick={handleContentClick} />
+      {delivery && <DevelopmentTrialAction request={delivery.request} />}
+    </React.Fragment>;
+  };
   const renderActivity = (block: ActivityBlock, i: number) => {
     const tools = message.toolCalls;
     if (block.type === 'group' && tools) {
@@ -1829,7 +1837,7 @@ function MessageBubbleInner({
       return <ThinkingBlock key={`thinking-${i}`} content={thinkingContent} isThinking={isThinkingPhase} />;
     }
     if (block.type === 'text') return renderText(
-      typeof block.text === 'string' ? block.text : i === legacyText ? message.content : '', `text-${i}`);
+      typeof block.text === 'string' ? block.text : i === legacyText ? message.content : '', `text-${i}`, i === activity.length - 1);
     return null;
   };
 

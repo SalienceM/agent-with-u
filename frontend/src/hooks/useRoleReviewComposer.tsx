@@ -8,8 +8,9 @@ import type { CollaborationSummary, ReviewSnapshot } from '../types/sessionColla
 
 interface Props { session: string; executor: string; scope: string; textarea: React.RefObject<HTMLTextAreaElement>; changed: () => void; onSubmitted?: (id: string) => void; onManageRoles?: () => void }
 export function useRoleReviewComposer({ session, executor, scope, textarea, changed, onSubmitted, onManageRoles }: Props) {
-  useSyncExternalStore(composerDrafts.subscribe, composerDrafts.snapshot);
-  const review = composerDrafts.ensure(scope).review;
+  // 只在本输入框的评议选择变化时刷新。正文每次按键都更新草稿版本。
+  const review = useSyncExternalStore(composerDrafts.subscribe, () => composerDrafts.get(scope)?.review)
+    ?? composerDrafts.ensure(scope).review;
   const [query, setQuery] = useState<string | null>(null), [roles, setRoles] = useState<CollaborationSummary[]>([]), [index, setIndex] = useState(0);
   const [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [targetsOpen, setTargetsOpen] = useState(false);
   const [targets, setTargets] = useState<Array<{ id: string; text: string; characters: number }>>([]);

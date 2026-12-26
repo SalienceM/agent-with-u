@@ -2,6 +2,7 @@ import React from 'react';
 
 interface Props {
   children: React.ReactNode;
+  onRenderFailure?: () => void;
 }
 
 interface State {
@@ -25,6 +26,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    this.props.onRenderFailure?.();
     console.error('[ErrorBoundary] React render error:', error, errorInfo);
     this.setState({ errorInfo });
   }

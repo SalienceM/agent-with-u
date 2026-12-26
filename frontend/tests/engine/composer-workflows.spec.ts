@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function mount(page: Page, width = 1300) {
+async function mount(page: Page, width = 1300, profile?: 'tabs' | 'thoughts') {
   await page.setViewportSize({ width, height: 900 });
   await page.routeWebSocket(/.*/, socket => socket.close());
   await page.route('**/*', route => {
@@ -12,66 +12,92 @@ async function mount(page: Page, width = 1300) {
   });
   await page.goto('/');
   await page.waitForFunction(() => (window as any).__vite_plugin_react_preamble_installed__);
-  await page.evaluate(async () => {
-    const { React, createRoot, ChatInput, api, composerSubmissions, harnessImageScope, appendWalkthroughQuestion } = await import('/tests/engine/chat-kit-feedback-harness.ts');
+  await page.evaluate(async profile => {
+    const { React, createRoot, ChatInput, api, composerSubmissions, harnessImageScope } = await import('/tests/engine/chat-kit-feedback-harness.ts');
     api.listSessionSkillCommands = async () => ({ status: 'ok', commands: [] } as any);
     api.listSessions = async () => [];
     const root = createRoot(document.getElementById('root')!);
-    const fixture = { sent: [] as any[], sessionId: 'editor-fixture', render: () => {}, receipts: false, requests: [] as any[], reply: (_state: string, _index = 0) => {}, walkthroughProps: {}, append: appendWalkthroughQuestion };
+    const fixture = { sent: [] as any[], sessionId: 'editor-fixture', render: () => {}, receipts: false, requests: [] as any[], reply: (_state: string, _index = 0) => {} };
     (composerSubmissions as any).io.write = async (_scope: any, payload: any) => {
       fixture.requests.push(payload); return { ...payload, revision: 1, state: 'preparing' };
     };
     fixture.reply = (state, index = 0) => composerSubmissions.observe(harnessImageScope(fixture.sessionId), { ...fixture.requests[index], state, revision: 2 });
     fixture.render = () => root.render(React.createElement(ChatInput, { sessionId: fixture.sessionId, historyKey: fixture.sessionId,
-      isStreaming: false, activeBackendId: 'api', backends: [{ id: 'api', type: 'openai-compatible' }], ...fixture.walkthroughProps,
+      isStreaming: false, activeBackendId: 'api', backends: [{ id: 'api', type: 'openai-compatible' }],
       onAbort: () => {}, onSend: (...args: any[]) => { fixture.sent.push(args);
         if (fixture.receipts) return api.composerSend({ sessionId: fixture.sessionId, backendId: 'api', content: args[0], images: args[1], textAttachments: args[2], kitApprovalDelegation: args[3] }, false, args[5]);
       } }));
-    (window as any).composerFixture = fixture; fixture.render();
-  });
+    (window as any).composerFixture = fixture;
+    if (!profile) return fixture.render();
+    const counts = (window as any).renders = { current: 0, background: 0, historyReads: 0, duration: 0 };
+    const onRender = (id: string, _: string, duration: number) => {
+      if (id === 'active') counts.current++; else counts.background++;
+      counts.duration += duration;
+    };
+    if (profile === 'tabs') {
+      root.render(Array.from({ length: 8 }, (_, i) => {
+        const sessionId = 'input-' + i;
+        return React.createElement('div', { key: i, hidden: !!i }, React.createElement(React.Profiler,
+          { id: i ? sessionId : 'active', onRender }, React.createElement(ChatInput, {
+            sessionId, historyKey: sessionId, isStreaming: false, activeBackendId: 'api',
+            backends: [{ id: 'api', type: 'openai-compatible' }], onAbort() {}, onSend() {},
+          })));
+      }));
+    } else {
+      const { ThoughtsAssistant } = await import('/src/components/ThoughtsAssistant.tsx');
+      api.chatAsideList = async () => ({ status: 'ok', asides: Array.from({ length: 60 }, (_, i) => ({
+        id: String(i), question: '第 ' + i + ' 个问题', status: 'done', contextKey: 'session',
+        get answer() {
+          counts.historyReads++;
+          return '分析结果 **示例**\n\n```java\npublic int getId() { return ' + i + '; }\n```';
+        },
+      })) });
+      root.render(React.createElement(React.Profiler, { id: 'active', onRender }, React.createElement(ThoughtsAssistant, {
+        open: true, session: { id: 'notes' }, attention: { key: 'session', label: '当前 Session', kind: 'session' },
+        backends: [], onClose() {},
+      })));
+    }
+  }, profile);
 }
 
-test('walkthrough evidence appends only to the visible matching ordinary draft', async ({ page }) => {
-  await mount(page);
-  await page.evaluate(() => {
-    const f = (window as any).composerFixture;
-    f.walkthroughProps = { acceptsWalkthroughQuestions: true, sessionId: 'editor-fixture', execKey: 'node-A', workingDir: '/project' };
-    f.render();
-  });
-  const input = page.locator('.chat-textarea');
-  await input.fill('已有问题');
-  await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('existing attachment') });
-  await expect(page.getByText('notes.txt', { exact: true })).toBeVisible();
-  const evidence = '目标版本 ' + 'b'.repeat(40) + '\nsrc/Example.java:11\nreturn ledger.hasConflict();';
-  const check = await page.evaluate(text => {
-    const f = (window as any).composerFixture;
-    const button = document.createElement('button'); document.body.append(button); button.focus();
-    const rejected = [
-      f.append('sibling', 'node-A', '/project', text), f.append('editor-fixture', 'node-B', '/project', text),
-      f.append('editor-fixture', 'node-A', '/other', text),
-    ];
-    return { rejected, result: f.append('editor-fixture', 'node-A', '/project', text), keptFocus: document.activeElement === button };
-  }, evidence);
-  expect(check.rejected.every(result => !result.ok && result.reason)).toBe(true);
-  expect(check.result.ok && check.keptFocus).toBe(true);
-  await expect(input).toHaveValue('已有问题\n\n' + evidence);
-  await expect(page.getByText('notes.txt', { exact: true })).toBeVisible();
-  for (const disabled of [{ isFocused: false }, { isVisible: false }, { acceptsWalkthroughQuestions: false }]) {
-    await page.evaluate(values => {
-      const f = (window as any).composerFixture;
-      f.walkthroughProps = { ...f.walkthroughProps, isFocused: true, isVisible: true, acceptsWalkthroughQuestions: true, ...values };
-      f.render();
-    }, disabled);
-    await expect.poll(() => page.evaluate(() => {
-      const f = (window as any).composerFixture;
-      return f.append('editor-fixture', 'node-A', '/project', '').reason;
-    })).toContain('普通对话输入框');
-    expect(await page.evaluate(() => {
-      const f = (window as any).composerFixture;
-      return f.append('editor-fixture', 'node-A', '/project', 'hidden').ok;
-    })).toBe(false);
+for (const profile of ['tabs', 'thoughts'] as const) test('typing keeps unrelated content stable in ' + profile, async ({ page }) => {
+  await mount(page, 1300, profile);
+  const input = page.locator('textarea:visible').first();
+  if (profile === 'thoughts') {
+    await expect(page.locator('article')).toHaveCount(60);
+    await expect(page.getByText(/仅为本条添加资料/)).toHaveCount(0);
   }
-  await expect(input).toHaveValue('已有问题\n\n' + evidence);
+  await input.focus();
+  await page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    Object.assign((window as any).renders, { current: 0, background: 0, historyReads: 0, duration: 0 });
+  });
+  const text = 'helloJava走查输入123';
+  for (const ch of text) await page.keyboard.insertText(ch);
+  await expect(input).toHaveValue(text);
+  const counts = await page.evaluate(() => (window as any).renders);
+  console.log(profile, text.length, counts);
+  expect(counts.background).toBe(0);
+  expect(counts.historyReads).toBe(0);
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+test('IME keeps unfinished reference text untouched and the composer grows and shrinks with the draft', async ({ page }) => {
+  await mount(page);
+  const input = page.locator('.chat-textarea');
+  await input.fill('中文');
+  const height = () => input.evaluate(el => el.clientHeight);
+  const oneLine = await height();
+  await input.dispatchEvent('compositionstart');
+  await page.keyboard.insertText(' @SE');
+  await expect(input).toHaveValue('中文 @SE');
+  await input.dispatchEvent('compositionend');
+  await expect(input).toHaveValue('中文 @SESSION:');
+  await input.fill('中文输入\n'.repeat(30));
+  await expect.poll(height).toBeGreaterThan(oneLine);
+  expect(await height()).toBeLessThanOrEqual(200);
+  await input.fill('中文');
+  await expect.poll(height).toBe(oneLine);
   expect(await page.evaluate(() => (window as any).composerFixture.sent)).toEqual([]);
 });
 

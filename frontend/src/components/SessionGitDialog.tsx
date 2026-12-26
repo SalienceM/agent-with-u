@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { AppModalPortal } from './AppModalPortal';
 import { FileTreePanel } from './FileTreePanel';
+import { ReviewWorkspaceContext } from './javaReview/ReviewWorkspaceContext';
 
 interface GitSession {
   id: string; title: string; workingDir: string; backendId: string;
@@ -14,6 +15,7 @@ export const SessionGitDialog: React.FC<{ session: GitSession; focusTarget?: HTM
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const returnFocus = useRef(focusTarget);
+  const openReview = React.useContext(ReviewWorkspaceContext);
   useEffect(() => () => { requestAnimationFrame(() => { if (returnFocus.current?.isConnected) returnFocus.current.focus(); }); }, []);
   useEffect(() => {
     let live = true;
@@ -50,7 +52,13 @@ export const SessionGitDialog: React.FC<{ session: GitSession; focusTarget?: HTM
       </header>
       {target ? <><div style={{ fontSize: 11, color: 'var(--theme-text-muted)', overflowWrap: 'anywhere', marginBottom: 12 }}>
         {target.execLabel || target.execKey} · {target.workingDir}</div>
-        <FileTreePanel gitOnly sessionId={target.id} workingDir={target.workingDir} execKey={target.execKey} execLabel={target.execLabel} execMode={target.execMode} backendId={target.backendId} /></>
+        <ReviewWorkspaceContext.Provider value={openReview && (review => {
+          returnFocus.current = undefined;
+          onClose();
+          openReview(review);
+        })}>
+          <FileTreePanel gitOnly sessionId={target.id} workingDir={target.workingDir} execKey={target.execKey} execLabel={target.execLabel} execMode={target.execMode} backendId={target.backendId} />
+        </ReviewWorkspaceContext.Provider></>
         : <div role="status">{error || '正在读取会话工作区…'}{error && <button onClick={() => setRevision(value => value + 1)} style={{ marginLeft: 8 }}>重试</button>}</div>}
     </section>
   </div></AppModalPortal>;

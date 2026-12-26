@@ -80,6 +80,16 @@ test('visibility and navigation projection preserve raw members, panes and order
   assert.equal(v.sessionVisibility({id:'not-loaded'}),'unknown'); assert.equal(v.sessionVisibility({title:'legacy'}),'public');
   assert.equal(v.canNotifySession(meta('secret')),false); assert.equal(v.canNotifySession(null),false);
 });
+test('review tabs respect private visibility, pending metadata and trash without taking focus on reveal', () => {
+  const state = { tabs: ['chat', 'review:public', 'review:secret', 'review:unknown', 'review:trashed'], active: 'review:secret' };
+  const meta = id => ({ id, title: id, isPrivate: id === 'secret', privacyKnown: id !== 'unknown', isTrashed: id === 'trashed' });
+  const view = (show, suppress) => v.projectSessionNavigation(state, [], meta, show, suppress).workbench;
+  assert.deepEqual(view(false), { tabs: ['chat', 'review:public'], active: 'chat' });
+  assert.deepEqual(view(true, new Set(['secret'])), { tabs: ['chat', 'review:public', 'review:secret'], active: 'chat' });
+  assert.deepEqual(view(true), { tabs: ['chat', 'review:public', 'review:secret'], active: 'review:secret' });
+  assert.equal(state.tabs.length, 5);
+  assert.equal(state.active, 'review:secret');
+});
 test('reveal is ephemeral, subscribable and never writes or broadcasts', () => {
   let changes=0; const off=v.subscribeSessionVisibility(()=>changes++);
   global.localStorage={setItem(){throw Error('unexpected persistent reveal');}};

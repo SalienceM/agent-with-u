@@ -4,6 +4,7 @@ import type { ProjectBranchGraphData } from '../types/taskWorkspaces';
 import { branchMembership, layoutBranchGraph } from '../utils/branchGraph';
 import { WorkflowButton, workflowNoticeStyle } from './WorkflowControls';
 import { DiffViewer } from './DiffViewer';
+import { ProjectReviewButton } from './javaReview/ProjectReviewButton';
 
 const colors = ['#5199ed', '#b78bea', '#38ad8c', '#dc9c42', '#e47d9b', '#56aaba'];
 interface Props { session: string; executor: string; onOpenSession?: (id: string) => void; onOpenMerge?: (source: string, parent: string) => void }
@@ -89,6 +90,9 @@ export const ProjectBranchGraph: React.FC<Props> = ({ session, executor, onOpenS
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <WorkflowButton disabled={!onOpenSession} onClick={() => onOpenSession?.(focused.sessionId)}>打开对话</WorkflowButton>
+            <ProjectReviewButton session={session} executor={executor} head={focused.head}
+              origin={'分支快照 · ' + focused.title + ' · 两侧均为同一已提交版本'}
+              disabled={busy || changed || !!error || focused.state !== 'known'} />
             {!focused.main && main && <WorkflowButton tone="primary" disabled={busy || !!error || focused.state !== 'known' || !onOpenMerge} onClick={() => onOpenMerge?.(focused.sessionId, main.sessionId)}>查看合并请求</WorkflowButton>}
           </div>
         </div>

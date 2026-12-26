@@ -42,6 +42,7 @@ class HarnessProjection:
         self.tools: dict[tuple[str, str], dict[str, Any]] = {}
         self.usage_totals = {"inputTokens": 0, "outputTokens": 0, "cachedInputTokens": 0,
                              "reasoningOutputTokens": 0}
+        self.context_compacted = False
         self.usage_count = 0
         self.missing_usage = False
         self.text_chars = 0
@@ -192,6 +193,8 @@ class HarnessProjection:
         data, kind = event.get("data"), event.get("type")
         if not isinstance(data, dict):
             raise ValueError("Harness 事件 data 无效")
+        if sid == self.native and kind == "compaction/prune":
+            self.context_compacted = True
         if _is_surface_replacement(event):
             # 压缩可重发本次提交前的 tool/result，甚至发生在首个模型请求前。
             # 原始结果和使用量仍保留；不要求本轮有历史 call，也不重新展示或累加用量。
@@ -268,4 +271,5 @@ class HarnessProjection:
             return None  # 由现有 Bridge 的显式 estimated 路径处理。
         return {**self.usage_totals, "reported": True, "usageSource": "harness-committed-turn",
                 "usageEventCount": self.usage_count, "contextId": self.native,
+                **({"contextCompacted": True} if self.context_compacted else {}),
                 **({"contextTokens": self.last_root_input} if self.last_root_input is not None else {})}

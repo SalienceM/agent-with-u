@@ -194,6 +194,34 @@ class CodexOfficeBackend(ModelBackend):
         # enqueue control requests here; the active turn drains them serially.
         self._active_app_turns: dict[str, _ActiveAppTurn] = {}
 
+    def _app_connection(self, remote_host: str, connection_class=None):
+        if remote_host:
+            return CodexAppServerProcess(remote_host, self.config.get_env(
+                "AGENTWITHU_CODEX_REMOTE_COMMAND") or "codex app-server --listen stdio://")
+        return (connection_class or CodexAppServerProcess)(
+            launch_command=local_app_server_command(
+                resolve_codex_cli(self.config.cli_path),
+                (["--enable", "respect_system_proxy"] if self._system_proxy_enabled() else [])
+                + self._http_provider_args(),
+            ), env=self._build_env(),
+        )
+
+    async def compact_context(self, session) -> None:
+        from .codex_app_server import compact_thread
+        remote = session.codex_connection_mode == "ssh"
+        if remote and not session.codex_remote_host:
+            raise ValueError("缺少 SSH 主机，未执行本地压缩")
+        if not session.agent_session_id:
+            raise ValueError("还没有可压缩的 Codex 原生线程")
+        conn = self._app_connection(session.codex_remote_host if remote else "")
+        try:
+            await asyncio.wait_for(compact_thread(
+                conn, session.agent_session_id, session.working_dir or self.config.working_dir,
+                session.model_override or self.config.model or self.get_env("OPENAI_MODEL"),
+            ), timeout=420)
+        finally:
+            await conn.close()
+
     def app_server_default_enabled(self) -> bool:
         value = str(self.config.get_env("AGENTWITHU_CODEX_APP_SERVER", "true") or "true")
         return value.strip().lower() not in {"0", "false", "no", "off"}
@@ -847,6 +875,9 @@ class CodexOfficeBackend(ModelBackend):
                     return
                 failure = kwargs.get('error') or 'Codex 运行失败'
             if delta_type in {'done', 'error'} or not self.is_cancelled(session_id):
+                # 仅新工具卡改变正文顺序。重复开始和原位回填已有工具结果都不会新增内容块。
+                if delta_type == 'tool_start':
+                    text_projection.tool_boundary()
                 on_delta(StreamDelta(session_id, message_id, delta_type, **kwargs))
 
         model = (model_override or "").strip() or self.config.model or self.get_env("OPENAI_MODEL") or ""
@@ -858,26 +889,12 @@ class CodexOfficeBackend(ModelBackend):
             include_history=not bool(agent_session_id),
             include_constraints=not bool(agent_session_id),
         )
-        remote_command = self.config.get_env(
-            "AGENTWITHU_CODEX_REMOTE_COMMAND", "codex app-server --listen stdio://",
-        ) or "codex app-server --listen stdio://"
-        if remote_host:
-            conn = CodexAppServerProcess(remote_host, remote_command)
-        else:
-            codex_cli = resolve_codex_cli(self.config.cli_path)
-            from .codex_environment import ProbeAppServerProcess
-            connection_class = ProbeAppServerProcess if environment_gate else CodexAppServerProcess
-            conn = connection_class(
-                launch_command=local_app_server_command(
-                    codex_cli,
-                    (["--enable", "respect_system_proxy"] if self._system_proxy_enabled() else [])
-                    + self._http_provider_args(),
-                ),
-                env=self._build_env(),
-            )
+        from .codex_environment import ProbeAppServerProcess
+        conn = self._app_connection(remote_host, ProbeAppServerProcess if environment_gate else None)
         thread_id = agent_session_id
         turn_id = ""
         final_usage: Optional[dict] = None
+        context_compacted = False
         text_projection = RootTextProjection()
         collaboration = CodexCollaboration()
         scope: RootEventScope | None = None
@@ -933,7 +950,9 @@ class CodexOfficeBackend(ModelBackend):
             if model:
                 thread_params["model"] = model
             if thread_id:
+                # The model still resumes its native context. We only need the identity.
                 thread_params["threadId"] = thread_id
+                thread_params["excludeTurns"] = True
                 try:
                     bootstrap = await conn.request("thread/resume", thread_params, timeout=45)
                 except CodexThreadWriterBusy:
@@ -1111,7 +1130,9 @@ class CodexOfficeBackend(ModelBackend):
                     if not item_type:
                         raise CodexProtocolError('missing_item_type')
                     completed = method == "item/completed"
-                    if item_type == "agentMessage":
+                    if item_type == "contextCompaction" and completed:
+                        context_compacted = True
+                    elif item_type == "agentMessage":
                         if completed:
                             text = text_projection.complete(item_id, item.get('text'))
                             if text:
@@ -1119,7 +1140,6 @@ class CodexOfficeBackend(ModelBackend):
                         else:
                             text_projection.start(item_id)
                     elif item_type == "commandExecution":
-                        text_projection.tool_boundary()
                         normalized = {
                             "id": item_id,
                             "command": item.get("command") or "",
@@ -1140,7 +1160,6 @@ class CodexOfficeBackend(ModelBackend):
                             if environment_observer:
                                 environment_observer('commandExecution', item)
                     elif item_type in {"mcpToolCall", "dynamicToolCall", "fileChange", "webSearch"}:
-                        text_projection.tool_boundary()
                         from .computer_use_media import project_tool_result
                         name = item.get("tool") or item.get("query") or item_type
                         tool_input = item.get('arguments') if item_type in {'mcpToolCall', 'dynamicToolCall'} else item
@@ -1163,8 +1182,6 @@ class CodexOfficeBackend(ModelBackend):
                             evidence = active_turn.assignments.setdefault(child, Assignment())
                             evidence.observe(item, child)
                         for event, data in events:
-                            if event == 'tool_start':
-                                text_projection.tool_boundary()
                             if event.startswith('subagent_'):
                                 emit(event, subagent=data)
                             else:
@@ -1234,7 +1251,10 @@ class CodexOfficeBackend(ModelBackend):
             if isinstance(exc, CodexProtocolError):
                 if scope:
                     scope.note(method, str(exc))
-                emit('error', error=f'Codex 协议异常（{exc}），回复可能不完整。')
+                if str(exc) == 'text_order_conflict':
+                    emit('error', error='Codex 回复顺序异常，已保留显示的内容。部分操作可能已执行，可发送“先核对进度，再继续”。（text_order_conflict）')
+                else:
+                    emit('error', error=f'Codex 协议异常（{exc}），回复可能不完整。')
             else:
                 emit("error", error=_exc_msg(exc))
         finally:
@@ -1259,6 +1279,8 @@ class CodexOfficeBackend(ModelBackend):
                 if environment_observer:
                     environment_observer('cleanup', {'quiesced': quiesced, 'connection': conn})
             if model_requested:
+                if context_compacted:
+                    final_usage = {**(final_usage or {}), "contextCompacted": True}
                 emit("done", **({"usage": final_usage} if final_usage else {}))
             if scope and scope.counts:
                 print('[CodexOffice][event-isolation] ' + json.dumps(scope.summary(), ensure_ascii=False),

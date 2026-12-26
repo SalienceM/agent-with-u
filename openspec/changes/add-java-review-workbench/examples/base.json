@@ -1,0 +1,238 @@
+{
+  "blobs": {
+    "demo/CacheDao.java": "5b709f01fe9e98d7f1e5aba87a161a331a246de5997be2f84f1a5daff1694dae",
+    "demo/Contract.java": "14726ee9e11cc734fd5d6fae02b3b3ea9c7d49fdf6408778beb789066d1e63c3",
+    "demo/ExportApi.java": "80b865ceefd33379343adb896a24d93729da48055ff4b1e460e1f9ccfeed2bbd",
+    "demo/FlightApi.java": "232ea405251654e1544c651784215dcbcbd46a84166b7e2d0b2e3bb99c4f4e2e",
+    "demo/FlightDao.java": "b92b367bad1649a4848202b1b91793156f8d23b510af6d65a76f28daca5c4edd",
+    "demo/FlightService.java": "877e5be744ad26c0e6ab1b6de8080f26d414869b4a5f7bf86f59674f46d4f8db",
+    "demo/SyncJob.java": "1134a3a17e658a1f9ee9de22643efe670894bd30c6949495b6be3f39d14ad3b6",
+    "demo/SyncService.java": "b5c80137fb688a3eefeda84b9792713b8fe297b6940e3302b9d5f53bd504b6cb"
+  },
+  "calls": {
+    "C-0951202bc19a": {
+      "evidence": {
+        "blob": "877e5be744ad26c0e6ab1b6de8080f26d414869b4a5f7bf86f59674f46d4f8db",
+        "end": 5,
+        "file": "demo/FlightService.java",
+        "start": 5
+      },
+      "from": "demo.FlightService#find(java.lang.String)",
+      "id": "C-0951202bc19a",
+      "to": "demo.FlightDao#select(java.lang.String)"
+    },
+    "C-0eecbfc6ba0c": {
+      "evidence": {
+        "blob": "1134a3a17e658a1f9ee9de22643efe670894bd30c6949495b6be3f39d14ad3b6",
+        "end": 6,
+        "file": "demo/SyncJob.java",
+        "start": 6
+      },
+      "from": "demo.SyncJob#run()",
+      "id": "C-0eecbfc6ba0c",
+      "to": "demo.SyncService#save(demo.Flight)"
+    },
+    "C-189478592843": {
+      "evidence": {
+        "blob": "232ea405251654e1544c651784215dcbcbd46a84166b7e2d0b2e3bb99c4f4e2e",
+        "end": 6,
+        "file": "demo/FlightApi.java",
+        "start": 6
+      },
+      "from": "demo.FlightApi#get(java.lang.String)",
+      "id": "C-189478592843",
+      "to": "demo.FlightService#find(java.lang.String)"
+    },
+    "C-35a7cf1e82d4": {
+      "evidence": {
+        "blob": "80b865ceefd33379343adb896a24d93729da48055ff4b1e460e1f9ccfeed2bbd",
+        "end": 6,
+        "file": "demo/ExportApi.java",
+        "start": 6
+      },
+      "from": "demo.ExportApi#csv(java.lang.String)",
+      "id": "C-35a7cf1e82d4",
+      "to": "demo.FlightService#find(java.lang.String)"
+    },
+    "C-8ab635eb3c78": {
+      "evidence": {
+        "blob": "b5c80137fb688a3eefeda84b9792713b8fe297b6940e3302b9d5f53bd504b6cb",
+        "end": 5,
+        "file": "demo/SyncService.java",
+        "start": 5
+      },
+      "from": "demo.SyncService#save(demo.Flight)",
+      "id": "C-8ab635eb3c78",
+      "to": "demo.FlightDao#upsert(demo.Flight)"
+    }
+  },
+  "effects": {
+    "demo.CacheDao#get(java.lang.String)": {
+      "evidence": {
+        "blob": "5b709f01fe9e98d7f1e5aba87a161a331a246de5997be2f84f1a5daff1694dae",
+        "end": 4,
+        "file": "demo/CacheDao.java",
+        "start": 4
+      },
+      "mode": "R",
+      "resource": "flight_cache",
+      "symbol": "demo.CacheDao#get(java.lang.String)"
+    },
+    "demo.CacheDao#put(demo.Flight)": {
+      "evidence": {
+        "blob": "5b709f01fe9e98d7f1e5aba87a161a331a246de5997be2f84f1a5daff1694dae",
+        "end": 9,
+        "file": "demo/CacheDao.java",
+        "start": 9
+      },
+      "mode": "W",
+      "resource": "flight_cache",
+      "symbol": "demo.CacheDao#put(demo.Flight)"
+    },
+    "demo.FlightDao#select(java.lang.String)": {
+      "evidence": {
+        "blob": "b92b367bad1649a4848202b1b91793156f8d23b510af6d65a76f28daca5c4edd",
+        "end": 4,
+        "file": "demo/FlightDao.java",
+        "start": 4
+      },
+      "mode": "R",
+      "resource": "flight",
+      "symbol": "demo.FlightDao#select(java.lang.String)"
+    },
+    "demo.FlightDao#upsert(demo.Flight)": {
+      "evidence": {
+        "blob": "b92b367bad1649a4848202b1b91793156f8d23b510af6d65a76f28daca5c4edd",
+        "end": 9,
+        "file": "demo/FlightDao.java",
+        "start": 9
+      },
+      "mode": "W",
+      "resource": "flight",
+      "symbol": "demo.FlightDao#upsert(demo.Flight)"
+    }
+  },
+  "entries": {
+    "demo.ExportApi#csv(java.lang.String)": {
+      "evidence": {
+        "blob": "80b865ceefd33379343adb896a24d93729da48055ff4b1e460e1f9ccfeed2bbd",
+        "end": 4,
+        "file": "demo/ExportApi.java",
+        "start": 4
+      },
+      "pattern": "/exports/{id}",
+      "symbol": "demo.ExportApi#csv(java.lang.String)",
+      "trigger": "GET"
+    },
+    "demo.FlightApi#get(java.lang.String)": {
+      "evidence": {
+        "blob": "232ea405251654e1544c651784215dcbcbd46a84166b7e2d0b2e3bb99c4f4e2e",
+        "end": 4,
+        "file": "demo/FlightApi.java",
+        "start": 4
+      },
+      "pattern": "/flights/{id}",
+      "symbol": "demo.FlightApi#get(java.lang.String)",
+      "trigger": "GET"
+    },
+    "demo.SyncJob#run()": {
+      "evidence": {
+        "blob": "1134a3a17e658a1f9ee9de22643efe670894bd30c6949495b6be3f39d14ad3b6",
+        "end": 4,
+        "file": "demo/SyncJob.java",
+        "start": 4
+      },
+      "pattern": "0 */5 * * * *",
+      "symbol": "demo.SyncJob#run()",
+      "trigger": "CRON"
+    }
+  },
+  "extractor": "probe/1",
+  "factId": "94f866ded74d4dea3a9319178d16057e740a5f339943a29101f20197ea5710d5",
+  "nodes": {
+    "demo.CacheDao#get(java.lang.String)": {
+      "evidence": {
+        "blob": "5b709f01fe9e98d7f1e5aba87a161a331a246de5997be2f84f1a5daff1694dae",
+        "end": 7,
+        "file": "demo/CacheDao.java",
+        "start": 4
+      },
+      "symbol": "demo.CacheDao#get(java.lang.String)"
+    },
+    "demo.CacheDao#put(demo.Flight)": {
+      "evidence": {
+        "blob": "5b709f01fe9e98d7f1e5aba87a161a331a246de5997be2f84f1a5daff1694dae",
+        "end": 12,
+        "file": "demo/CacheDao.java",
+        "start": 9
+      },
+      "symbol": "demo.CacheDao#put(demo.Flight)"
+    },
+    "demo.ExportApi#csv(java.lang.String)": {
+      "evidence": {
+        "blob": "80b865ceefd33379343adb896a24d93729da48055ff4b1e460e1f9ccfeed2bbd",
+        "end": 8,
+        "file": "demo/ExportApi.java",
+        "start": 4
+      },
+      "symbol": "demo.ExportApi#csv(java.lang.String)"
+    },
+    "demo.FlightApi#get(java.lang.String)": {
+      "evidence": {
+        "blob": "232ea405251654e1544c651784215dcbcbd46a84166b7e2d0b2e3bb99c4f4e2e",
+        "end": 7,
+        "file": "demo/FlightApi.java",
+        "start": 4
+      },
+      "symbol": "demo.FlightApi#get(java.lang.String)"
+    },
+    "demo.FlightDao#select(java.lang.String)": {
+      "evidence": {
+        "blob": "b92b367bad1649a4848202b1b91793156f8d23b510af6d65a76f28daca5c4edd",
+        "end": 7,
+        "file": "demo/FlightDao.java",
+        "start": 4
+      },
+      "symbol": "demo.FlightDao#select(java.lang.String)"
+    },
+    "demo.FlightDao#upsert(demo.Flight)": {
+      "evidence": {
+        "blob": "b92b367bad1649a4848202b1b91793156f8d23b510af6d65a76f28daca5c4edd",
+        "end": 12,
+        "file": "demo/FlightDao.java",
+        "start": 9
+      },
+      "symbol": "demo.FlightDao#upsert(demo.Flight)"
+    },
+    "demo.FlightService#find(java.lang.String)": {
+      "evidence": {
+        "blob": "877e5be744ad26c0e6ab1b6de8080f26d414869b4a5f7bf86f59674f46d4f8db",
+        "end": 6,
+        "file": "demo/FlightService.java",
+        "start": 4
+      },
+      "symbol": "demo.FlightService#find(java.lang.String)"
+    },
+    "demo.SyncJob#run()": {
+      "evidence": {
+        "blob": "1134a3a17e658a1f9ee9de22643efe670894bd30c6949495b6be3f39d14ad3b6",
+        "end": 7,
+        "file": "demo/SyncJob.java",
+        "start": 4
+      },
+      "symbol": "demo.SyncJob#run()"
+    },
+    "demo.SyncService#save(demo.Flight)": {
+      "evidence": {
+        "blob": "b5c80137fb688a3eefeda84b9792713b8fe297b6940e3302b9d5f53bd504b6cb",
+        "end": 6,
+        "file": "demo/SyncService.java",
+        "start": 4
+      },
+      "symbol": "demo.SyncService#save(demo.Flight)"
+    }
+  },
+  "schema": "fact/1",
+  "scope": "demo-static-methods-only",
+  "source": "1c2ced52ba8bd3e22a40e3574aef3029c6d384fc23fed231561f3bab6508805c"
+}

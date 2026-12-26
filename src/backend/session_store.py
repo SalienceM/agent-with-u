@@ -562,6 +562,7 @@ class SessionStore:
                 auto_commit_push=data.get("autoCommitPush", False),
                 auto_commit_backend_id=data.get("autoCommitBackendId"),
                 token_usage=dict(data.get("tokenUsage") or {}),
+                history_compact_through=data.get("historyCompactThrough"),
                 parent_session_id=data.get("parentSessionId"),
                 relation_kind=data.get("relationKind"),
                 project_group_id=data.get("projectGroupId"),

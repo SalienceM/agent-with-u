@@ -430,7 +430,10 @@ class ClaudeCodeOfficialBackend(ModelBackend):
             nonlocal _new_agent_sid, _usage
             msg_type = obj.get("type", "")
 
-            if msg_type == "system" and obj.get("subtype") == "init":
+            if msg_type == "system" and obj.get("subtype") == "compact_boundary":
+                if not obj.get("parent_tool_use_id") and obj.get("session_id") == _new_agent_sid:
+                    turn_usage.compacted = True
+            elif msg_type == "system" and obj.get("subtype") == "init":
                 _new_agent_sid = obj.get("session_id", _new_agent_sid)
                 print(f"[OfficialBackend] session init: {_new_agent_sid}", file=sys.stderr, flush=True)
 

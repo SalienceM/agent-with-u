@@ -12,6 +12,14 @@ use tauri_plugin_shell::process::CommandChild;
 mod hacker_mode;
 mod kit_update;
 mod kit_desktop;
+mod desktop_assets;
+mod desktop_trial;
+mod trial_instance;
+
+pub(crate) fn is_desktop_trial() -> bool {
+    trial_instance::current().is_some()
+}
+
 static KIT_DESKTOP_PROOF: Mutex<Option<String>> = Mutex::new(None);
 
 fn kit_desktop_proof() -> Result<String, String> {
@@ -21,6 +29,7 @@ fn kit_desktop_proof() -> Result<String, String> {
 
 #[tauri::command]
 fn get_kit_update_identity(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    if is_desktop_trial() { return Err("开发版不参与安装更新".into()); }
     if window.label() != "main" { return Err("main desktop connection required".into()); }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.canonicalize().map_err(|e| e.to_string())?;
     let exe = PathBuf::from(exe.to_string_lossy().trim_start_matches("\\\\?\\"));
@@ -39,6 +48,9 @@ static APP_EXITING: AtomicBool = AtomicBool::new(false);
 static DESKTOP_LOG_LOCK: Mutex<()> = Mutex::new(());
 
 fn desktop_log_path() -> PathBuf {
+    if let Some(trial) = trial_instance::current() {
+        return trial.root.join("logs").join("desktop.log");
+    }
     if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
@@ -235,7 +247,11 @@ fn quit_app_completely(app: &tauri::AppHandle) {
     if APP_EXITING.swap(true, Ordering::SeqCst) {
         return;
     }
-    stop_backend_child(app);
+    // 试用服务由监督进程持有。开发版绝不能读取正式版的 PID 文件或结束它的执行端。
+    if !is_desktop_trial() {
+        desktop_trial::shutdown(app);
+        stop_backend_child(app);
+    }
     app.exit(0);
 
     // The tray action explicitly means force quit.  If a plugin or native
@@ -366,6 +382,7 @@ fn write_update_result(plan: &UpdateInstallPlan, ok: bool, error: &str, exit_cod
 /// It intentionally performs no shell parsing: the signed/checksummed plan is
 /// an argv vector, so paths and arbitrary installer formats remain unambiguous.
 pub fn run_update_helper(plan_path: &str) -> i32 {
+    if trial_instance::trial_helper_forbidden() { return 1; }
     if let Ok(raw) = std::fs::read_to_string(plan_path) {
         if let Ok(plan) = serde_json::from_str::<serde_json::Value>(&raw) {
             if plan.get("kitUpdate").is_some() {
@@ -616,6 +633,7 @@ fn install_kit_update(app: &tauri::AppHandle, root: &std::path::Path, plan_path:
     // 新协议不借用全局 PID 文件兜底。只关闭此壳持有的 sidecar；失去句柄时
     // 助手会因绑定 PID 未退出而失败，不猜测/结束其他实例。
     if !APP_EXITING.swap(true, Ordering::SeqCst) {
+        desktop_trial::shutdown(app);
         let child = app.state::<BackendProcess>().0.lock().ok().and_then(|mut guard| guard.take());
         if let Some(child) = child {
             #[cfg(windows)] {
@@ -630,6 +648,7 @@ fn install_kit_update(app: &tauri::AppHandle, root: &std::path::Path, plan_path:
 
 #[tauri::command]
 fn install_staged_update(app: tauri::AppHandle, plan_path: String) -> Result<(), String> {
+    if is_desktop_trial() { return Err("开发版不支持安装更新".into()); }
     let root = update_root();
     let root = std::fs::canonicalize(&root).map_err(|error| error.to_string())?;
     let plan_path = std::fs::canonicalize(PathBuf::from(plan_path))
@@ -705,7 +724,7 @@ fn install_staged_update(app: tauri::AppHandle, plan_path: String) -> Result<(),
 
 #[tauri::command]
 fn get_ws_port() -> u16 {
-    WS_PORT
+    trial_instance::current().map_or(WS_PORT, |trial| trial.port)
 }
 
 fn local_device_id_path() -> Option<PathBuf> {
@@ -714,6 +733,9 @@ fn local_device_id_path() -> Option<PathBuf> {
 
 /// 返回与 Python sidecar/Relay 注册一致的稳定物理设备 ID。
 fn load_or_create_local_device_id() -> Result<String, String> {
+    if let Some(trial) = trial_instance::current() {
+        return Ok(trial.device_id.clone());
+    }
     if let Ok(explicit) = std::env::var("AGENT_WITH_U_DEVICE_ID") {
         let value = explicit.trim();
         if !value.is_empty() {
@@ -750,6 +772,9 @@ fn local_identity_token_path() -> Option<PathBuf> {
 /// Relay 用户 UUID 只有在同时携带这枚本机密钥时才会被 sidecar 接受，避免
 /// 普通网页、LAN 客户端或受信反代仅凭 URL 参数冒充另一个用户。
 fn load_or_create_local_identity_token() -> Result<String, String> {
+    if let Some(trial) = trial_instance::current() {
+        return Ok(trial.token.clone());
+    }
     let path = local_identity_token_path().ok_or("cannot resolve home dir")?;
     if let Ok(existing) = std::fs::read_to_string(&path) {
         let token = existing.trim();
@@ -810,6 +835,9 @@ impl Default for DesktopConfig {
 }
 
 fn desktop_config_path() -> Option<PathBuf> {
+    if let Some(trial) = trial_instance::current() {
+        return Some(trial.root.join("desktop.json"));
+    }
     dirs::home_dir().map(|h| h.join(".agent-with-u").join("desktop.json"))
 }
 
@@ -938,7 +966,9 @@ struct ClipboardImage {
 #[tauri::command]
 fn open_log_viewer(_app: tauri::AppHandle) -> Result<(), String> {
     // 获取日志文件路径
-    let log_path = if cfg!(target_os = "windows") {
+    let log_path = if let Some(trial) = trial_instance::current() {
+        trial.root.join("logs").join("backend.log").to_string_lossy().into_owned()
+    } else if cfg!(target_os = "windows") {
         let app_data = std::env::var("APPDATA").unwrap_or_else(|_| {
             dirs::data_local_dir()
                 .unwrap_or_else(|| dirs::home_dir().unwrap_or_default())
@@ -1783,8 +1813,16 @@ async fn dir_sync_delete_entry(dir: String, rel: String, directory: bool) -> Res
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 在建立单实例锁、WebView 数据目录和任何本机连接之前核对编译身份。
+    let mut context = tauri::generate_context!();
+    context.assets = desktop_assets::wrap(context.assets);
+    if let Err(error) = trial_instance::initialize(&context.config().identifier, context.config().build.dev_url.as_ref()) {
+        eprintln!("[desktop trial] {error}");
+        std::process::exit(1);
+    }
     tauri::Builder::default()
         .manage(session_windows::WindowExitStates::default())
+        .manage(desktop_trial::TrialManager::default())
         // Register this first: launching the desktop shortcut while the main
         // window is hidden in the tray must reveal the existing process, not
         // start a second frontend/backend pair.
@@ -1806,6 +1844,13 @@ pub fn run() {
                 "[startup] app setup started; version={}",
                 app.package_info().version
             ));
+            // 试用窗口关闭即退出，不创建第二个正式版托盘图标。
+            if is_desktop_trial() {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.set_title("AgentWithU · 隔离测试")?;
+                }
+                return Ok(());
+            }
             // Close-to-tray keeps Smooth and background answers alive.  The
             // explicit tray Quit action is the only full application exit.
             use tauri::menu::{Menu, MenuItem};
@@ -1963,13 +2008,24 @@ pub fn run() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     if !APP_EXITING.load(Ordering::SeqCst) {
                         api.prevent_close();
-                        let _ = window.hide();
+                        if is_desktop_trial() {
+                            trial_instance::confirm_exit(window.app_handle());
+                        } else {
+                            let _ = window.hide();
+                        }
                     }
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_ws_port,
+            desktop_trial::desktop_trial_status,
+            desktop_trial::desktop_trial_choose,
+            desktop_trial::desktop_trial_prepare,
+            desktop_trial::desktop_trial_switch,
+            desktop_trial::desktop_trial_boot,
+            desktop_trial::desktop_trial_done,
+            trial_instance::desktop_trial_ready,
             session_windows::open_session_browser_window,
             session_windows::close_session_window,
             session_windows::report_workbench_exit_state,
@@ -2017,6 +2073,6 @@ pub fn run() {
             dir_sync_delete_file,
             dir_sync_delete_entry
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running AgentWithU");
 }

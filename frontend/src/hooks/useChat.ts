@@ -126,7 +126,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: '/help',          description: '显示可用命令列表',                     shortDesc: '帮助' },
   { name: '/new',           description: '保留旧记录，沿用目录与设置开启新会话', shortDesc: '新会话 · 同目录' },
   { name: '/clear',         description: '清空当前对话历史',                     shortDesc: '清空' },
-  { name: '/compact',       description: '压缩早期消息以节省上下文窗口',         shortDesc: '压缩' },
+  { name: '/compact',       description: '按后端能力压缩上下文，保留聊天记录',         shortDesc: '压缩' },
   { name: '/cost',          description: '显示本次会话的 Token 用量与估算费用',  shortDesc: '费用' },
   { name: '/status',        description: '显示当前会话状态信息',                 shortDesc: '状态' },
   { name: '/continue',      description: '让 Claude 从上次停止处继续',           shortDesc: '继续' },
@@ -146,7 +146,7 @@ const HELP_TEXT = `📋 **可用命令：**
 | \`/help\` | 显示此帮助信息 |
 | \`/skill 技能名 参数\` | 调用当前 Session 已安装且启用的 Skill；输入 / 查看快捷入口 |
 | \`/clear\` | 清空对话历史 |
-| \`/compact\` | 压缩早期消息节省上下文 |
+| \`/compact\` | 按后端能力压缩上下文，保留聊天记录 |
 | \`/cost\` | 显示 Token 用量 |
 | \`/status\` | 显示会话状态 |
 | \`/continue\` | 让 Claude 继续上次回复 |
@@ -551,6 +551,10 @@ export function useChat(
           ...previous,
           ...started.filter((message: ChatMessage) => !previous.some((item) => item.id === message.id)),
         ]);
+      } else if (data.historyPreserved && ['context_compaction_failed', 'context_compaction_skipped',
+        'session_compacted'].includes(data.type)) {
+        setMessages(prev => [...prev, { id: uuid(), role: 'system', timestamp: Date.now() / 1000,
+          content: (data.type === 'session_compacted' ? '✅ ' : 'ℹ️ ') + data.message }]);
       } else if (data.type === 'session_compacted') {
         const session = await api.loadSession(sessionId);
         if (session?.messages) {
@@ -1074,34 +1078,10 @@ export function useChat(
 
         // ── 压缩 ──
         case '/compact': {
-          const msgs = messagesRef.current;
-          if (msgs.length <= 6) {
-            sys('ℹ️ 消息数量较少，无需压缩。');
-            break;
-          }
-          sys('⏳ 正在压缩对话...');
-          const result = await api.executeCommand({
-            command: 'compact',
-            sessionId,
-            backendId,
-          });
-          if (result?.status === 'ok') {
-            // ★ 直接从后端重载消息，不依赖 sessionUpdated 事件
-            const session = await api.loadSession(sessionId);
-            if (session?.messages) {
-              const reloaded = normalizeMessages(session.messages);
-              // 追加一条系统消息告知用户
-              const sysMsg: ChatMessage = {
-                id: uuid(),
-                role: 'system' as const,
-                content: `✅ 已压缩 ${result.removed} 条早期消息，保留最近 ${result.remaining} 条。`,
-                timestamp: Date.now() / 1000,
-              };
-              setMessages([...reloaded, sysMsg]);
-            }
-          } else {
-            sys(`ℹ️ ${result?.message || '压缩未执行'}`);
-          }
+          // Old executors treat 'compact' as deletion. Never fall back to it.
+          const result = await api.executeCommand({ command: 'compact_context', sessionId, backendId });
+          const message = result?.message || '未确认压缩状态，请检查执行端连接和版本。';
+          sys(result?.status === 'started' ? '⏳ ' + message : 'ℹ️ ' + message);
           break;
         }
 

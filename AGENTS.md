@@ -323,12 +323,18 @@ App-server sessions do not spawn `codex exec`. `CodexOfficeBackend` starts
 then talks JSON-RPC over the process's stdin/stdout (directly for `node`, through SSH for
 `ssh`). `session.agent_session_id` is the native Codex
 thread id, so a newly created thread or an attached existing thread can be resumed.
-Because `thread/read`, reasoning and command-output events can each arrive as one
-large JSONL line, both the app-server reader and ordinary `codex exec --json`
-reader share a 128MiB line limit instead of asyncio's small default. AgentWithU
-mirrors only the latest 200 visible user/assistant messages and at most roughly
-4 million characters into its own session/Relay response; this does not truncate
-the native Codex thread or its resumed context.
+Resume sends `excludeTurns: true` so the model retains its native context without
+returning the entire transcript. Takeover/sync reads metadata and descending pages
+of four turns, retaining only visible items (200 messages / about 4M characters).
+Legacy method-not-found alone allows full thread/read. Keep the 128 MiB JSONL frame
+guard for both app-server and exec. Model compaction does not shrink rollout history.
+
+`/compact` preserves AWU history. The frontend uses `compact_context` to avoid
+older executors' destructive command. Direct and queued actions share the chat turn
+registry. Codex requires a matching compact item and completed turn, Claude requires
+a compact boundary and successful result. Qwen and Harness compact automatically.
+API history is projected once, with bounded recent text and earlier excerpts.
+Do not replay user prompts on compaction failure or confuse submission with success.
 
 The New Session dialog exposes only normal creation and takeover of a thread on
 the selected AgentWithU executor. `codexLocalThreads` lists those threads. The
@@ -391,6 +397,15 @@ DSH serializes consecutive steer deliveries in admission order like Codex's cont
 queue, rechecking turn/stop before each write; its SDK reader continues draining
 notifications independently. UI differences are capability-driven (DSH text only,
 Codex text/images), not a separate DSH interaction mode.
+
+**In-app development trials.** For a UI change with a verified trial, put the trial link
+on a separate final line of the assistant reply. Use `[试用新版](#awu-trial/java-review)`
+for the built-in read-only comparison of the current Session's Java reports. For a
+self-contained offline page use `[试用新版](trial-previews/demo.awu-trial.html)` with
+the actual generated path. An optional `[对比原版](trial-previews/before.awu-trial.html)`
+can follow on that same line. Only offer files present in the current workspace.
+Label sample data clearly. Keep real Session data and AWU APIs out of offline pages.
+See `docs/development-trials.md` for generation, validation and compatibility.
 
 **Codex inline visualizations.** Codex's `visualize` plugin emits an inline marker in
 assistant text: `\uE200visualize\uE202{"path":...,"title":...}\uE201`. The frontend parses
@@ -684,8 +699,13 @@ rejecting links/reparse points, out-of-root/device/UNC/ADS paths, known credenti
 binary files. File I/O and explicit Skill reference reads run as owned async workers;
 cancelled waiters cannot release an unconfirmed read/model reservation. This reservation
 belongs only to the aside, never the main LOOP or other Sessions. Questions have 180s,
-4 decision rounds + 1 final answer, 24 read operations, 256 KiB/file, 1 MiB total disk
-reads and 64K project-evidence characters. Discovery (including reference preparation)
+24 read operations, 256 KiB/file, 1 MiB of workspace reads and extracted report data,
+and 64K project-evidence characters. Skip duplicate queries and finalize after two
+duplicate-only batches or three batches without new evidence. A Java review focus
+binds one executor-verified frozen report to the turn. Its change inventory and line
+diffs use one operation and at most 56K evidence characters. Keep live queries separate
+from snapshot coverage and persist only bounded counts and path labels.
+Discovery (including reference preparation)
 ends at 120s, reserving the final 60s for one evidence-only answer; search consumes at
 most 512 KiB within the same total read budget, leaving room for targeted reads.
 Reads reserve bytes before I/O; cached revisions do not consume disk bytes twice.
@@ -1760,7 +1780,7 @@ Frontend handles these slash commands in `useChat.ts`:
 |---------|-------------|
 | `/help` | Show available commands |
 | `/clear` | Clear conversation history |
-| `/compact` | Compress early messages to save context |
+| `/compact` | Compact backend context and retain AWU history |
 | `/cost` | Show token usage and estimated cost |
 | `/status` | Display current session state |
 | `/continue` | Ask Codex to continue from last position |

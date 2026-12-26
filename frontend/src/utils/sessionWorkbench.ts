@@ -59,7 +59,7 @@ export interface ResourceIdentity {
 export interface WorkbenchCapabilities {
   status: 'ok' | 'unsupported';
   identity?: WorkspaceIdentity;
-  capabilities: { viewMode: number; windowHandoff: number; documents: number; languageServices: number; terminal: number; walkthroughComparison?: 1 };
+  capabilities: { viewMode: number; windowHandoff: number; documents: number; languageServices: number; terminal: number; javaReview?: 1 };
 }
 
 const capabilityNames = ['viewMode', 'windowHandoff', 'documents', 'languageServices', 'terminal'] as const;
@@ -107,6 +107,6 @@ export async function readWorkbenchCapabilities(
   }
   // 未知的未来版本不能当作当前版本支持，读到的协议不等于任何运行授权。
   const capabilities = Object.fromEntries(capabilityNames.map(name => [name, versions[name] === 1 ? 1 : 0])) as WorkbenchCapabilities['capabilities'];
-  if (versions.walkthroughComparison === 1) capabilities.walkthroughComparison = 1;
+  if (versions.javaReview === 1) capabilities.javaReview = 1;
   return { status: 'ok', identity, capabilities };
 }

@@ -21,6 +21,9 @@ export class ComposerSubmissions {
   snapshot = (): number => this.version;
   private changed(): void { this.version++; this.listeners.forEach(fn => fn()); }
   list(scope: ImageScope): ComposerAttempt[] { return this.slots.get(scope.key) || []; }
+  hasUnconfirmed(): boolean {
+    return [...this.slots.values()].some(rows => rows.some(row => ['preparing', 'unknown'].includes(row.receipt.state)));
+  }
   clear(): void { this.slots.clear(); this.changed(); }
   observe(scope: ImageScope, value: unknown): void {
     if (!this.io.current(scope) || !value || typeof value !== 'object') return;

@@ -1,4 +1,4 @@
-import { workbenchSessionId, type WorkbenchState } from './workbench';
+import { workbenchReviewId, workbenchSessionId, type WorkbenchState } from './workbench';
 
 export type SessionVisibility = 'public' | 'private' | 'unknown';
 /** null 表示尚未取得元数据；旧节点完整元数据没有私密字段时兼容为公开。 */
@@ -25,8 +25,14 @@ export function subscribeSessionVisibility(listener: () => void): () => void {
 }
 export function projectSessionNavigation(state: WorkbenchState, panes: (string | null)[],
   metadata: (id: string) => any, reveal: boolean, suppressed: ReadonlySet<string> = new Set()) {
-  const tabs = state.tabs.filter(tab => { const id = workbenchSessionId(tab); return !id || canShowSession(metadata(id), reveal); });
-  const activeId = workbenchSessionId(state.active);
+  const tabs = state.tabs.filter(tab => {
+    const review = workbenchReviewId(tab);
+    const id = review || workbenchSessionId(tab);
+    if (!id) return true;
+    const meta = metadata(id);
+    return canShowSession(meta, reveal) && (!review || !meta.isTrashed);
+  });
+  const activeId = workbenchSessionId(state.active) || workbenchReviewId(state.active);
   const active = tabs.includes(state.active) && !(activeId && suppressed.has(activeId)) ? state.active : 'chat';
   return { workbench: { tabs, active } as WorkbenchState,
     panes: panes.map(id => id && canShowSession(metadata(id), reveal) && !suppressed.has(id) ? id : null) };

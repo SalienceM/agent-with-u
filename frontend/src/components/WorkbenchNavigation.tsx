@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { isConversationTab, workbenchSessionId, type SidebarView, type WorkbenchTab, type WorkbenchState } from '../utils/workbench';
+import { isConversationTab, workbenchReviewId, workbenchSessionId, type SidebarView, type WorkbenchTab, type WorkbenchState } from '../utils/workbench';
 import { getSessionExecKey } from '../api';
 import { isDesktopWindow } from '../utils/detachedWindow';
 import { beginSessionDrag, readSessionDrag, SESSION_DRAG_TYPE } from '../utils/sessionWindowDrag';
@@ -9,6 +9,10 @@ const destinations: { id: SidebarView; label: string; path: React.ReactNode }[] 
   { id: 'sessions', label: 'Session 会话', path: <path d="M4 4h16v12H9l-5 4V4Z" /> },
   { id: 'files', label: '文件目录（本地 ⇄ 远端）', path: <><path d="M8 3h9l4 4v14H8Z" /><path d="M8 7H3v14M16 3v5h5" /></> },
   { id: 'extensions', label: '扩展', path: <><path d="M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7z" /><path d="m17 2 5 5-5 5-5-5Z" /></> },
+  { id: 'reviews', label: '走查', path: <>
+    <path d="M10 19H3V3h17v7M11.5 3v9M5 8h4m5 0h4m-2-2v4" />
+    <circle cx="16" cy="16" r="4" /><path d="m19 19 3 3" />
+  </> },
 ];
 export const ActivityBar: React.FC<{
   view: SidebarView; collapsed?: boolean; pendingCount: number; onSelect: (view: SidebarView) => void;
@@ -22,7 +26,8 @@ export const ActivityBar: React.FC<{
         border: 0, borderLeft: `2px solid ${!collapsed && view === item.id ? 'var(--theme-accent)' : 'transparent'}`,
         background: !collapsed && view === item.id ? 'var(--theme-accent-bg)' : 'transparent',
         color: !collapsed && view === item.id ? 'var(--theme-accent)' : 'var(--theme-text-muted)',
-      }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">{item.path}</svg>
+      }}><svg width="22" height={item.id === 'reviews' ? 19 : 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">{item.path}</svg>
+      {item.id === 'reviews' && <span style={{ fontSize: 11, lineHeight: 1, whiteSpace: 'nowrap' }}>走查</span>}
       {item.id === 'sessions' && pendingCount > 0 && <span style={{ position: 'absolute', right: 2, bottom: 4,
         padding: '0 4px', borderRadius: 'var(--ui-radius-sm, 2px)', background: 'var(--theme-accent)', color: '#fff', fontSize: 10 }}>
         {pendingCount > 9 ? '9+' : pendingCount}</span>}
@@ -50,10 +55,11 @@ export const WorkbenchTabs: React.FC<{
     else if (bounds.right > viewport.right) bar.scrollLeft += bounds.right - viewport.right;
   }, [state.active, state.tabs.length]);
   const byId = new Map(sessions.map(session => [session.id, session]));
-  return <div ref={barRef} className="awu-session-tabs" role="tablist" aria-label="工作区标签页"
-    onDragOver={event => { if (isDesktopWindow() && event.dataTransfer.types.includes(SESSION_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }}
+  const reviewing = !!workbenchReviewId(state.tabs[0] || 'chat');
+  return <div ref={barRef} className="awu-session-tabs" role="tablist" aria-label={reviewing ? '走查标签页' : '工作区标签页'}
+    onDragOver={event => { if (!reviewing && isDesktopWindow() && event.dataTransfer.types.includes(SESSION_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }}
     onDrop={event => {
-      if (!isDesktopWindow()) return;
+      if (reviewing || !isDesktopWindow()) return;
       const drag = readSessionDrag(event.dataTransfer.getData(SESSION_DRAG_TYPE)); if (!drag) return;
       event.preventDefault(); window.dispatchEvent(new CustomEvent('awu-session-window-command', { detail: { session: drag.session, action: 'drop', drag } }));
     }} style={{ display: 'flex', overflowX: 'auto', minWidth: 0, flexShrink: 0,
@@ -61,12 +67,15 @@ export const WorkbenchTabs: React.FC<{
     <WorkbenchChromeStyles />
     {state.tabs.map(tab => {
       const sid = workbenchSessionId(tab);
-      const session = sid ? byId.get(sid) : undefined;
-      const label = sid ? session?.title || `Session ${sid.slice(0, 8)}` : labels[tab as keyof typeof labels];
+      const review = workbenchReviewId(tab);
+      const owner = sid || review;
+      const session = owner ? byId.get(owner) : undefined;
+      const title = owner ? session?.title || `Session ${owner.slice(0, 8)}` : labels[tab as keyof typeof labels];
+      const label = review ? `走查 · ${title}` : title;
       const streaming = !!sid && streamingSessions.has(sid);
       const completed = !!sid && completedSessions.has(sid);
       const tooltip = [label, session?.execLabel, streaming ? '正在运行' : completed ? '已完成，待查看' : '', sid ? '关闭标签不会删除会话或停止当前任务' : ''].filter(Boolean).join(' · ');
-      return <div key={tab} className="awu-session-tab" data-active={state.active === tab} style={{ display: 'flex', flexShrink: 0, maxWidth: sid ? 240 : undefined,
+      return <div key={tab} className="awu-session-tab" data-active={state.active === tab} style={{ display: 'flex', flexShrink: 0, maxWidth: owner ? 240 : undefined,
       borderRight: '1px solid var(--theme-border)', borderTop: `2px solid ${state.active === tab ? 'var(--theme-accent)' : 'transparent'}`,
       background: state.active === tab ? 'var(--theme-bg)' : 'transparent' }}>
       <button id={`workbench-tab-${tab}`} role="tab" title={tooltip} aria-label={label}
@@ -94,6 +103,7 @@ export const WorkbenchTabs: React.FC<{
           if (next >= 0) { event.preventDefault(); onSelect(state.tabs[next]); document.getElementById(`workbench-tab-${state.tabs[next]}`)?.focus(); }
         }} style={{ border: 0, background: 'transparent', color: state.active === tab ? 'var(--theme-text)' : 'var(--theme-text-muted)', fontWeight: state.active === tab ? 500 : 400, padding: 'var(--ui-tab-padding, 9px 12px)', minHeight: 'var(--ui-tab-height, 40px)',
           cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 12, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+        {review && <WorkbenchIcon name="diff" size={14} />}
         {sid && <span aria-hidden="true" style={{ color: streaming ? 'var(--theme-accent)' : completed ? '#56d364' : 'var(--theme-text-muted)' }}>
           {streaming ? '◌' : completed ? '●' : <WorkbenchIcon name={session?.sessionType === 'loop' ? 'restore' : 'chat'} size={14} />}
         </span>}

@@ -1,0 +1,106 @@
+{
+  "added": [
+    "C-471ac19d9b18",
+    "C-5eaf2fdda171",
+    "C-f4e3304ffec1",
+    "C-fc9361f43559"
+  ],
+  "base": "94f866ded74d4dea3a9319178d16057e740a5f339943a29101f20197ea5710d5",
+  "head": "7a0f349e9bcaac7d99c7981fc774495588ed9057eb5a16ae243f9996afa8f0c0",
+  "impacts": {
+    "demo.ExportApi#csv(java.lang.String)": {
+      "after": [
+        {
+          "calls": [
+            "C-35a7cf1e82d4",
+            "C-f4e3304ffec1",
+            "C-5eaf2fdda171"
+          ],
+          "mode": "R",
+          "resource": "flight_cache",
+          "sink": "demo.CacheDao#get(java.lang.String)"
+        },
+        {
+          "calls": [
+            "C-35a7cf1e82d4",
+            "C-f4e3304ffec1",
+            "C-471ac19d9b18"
+          ],
+          "mode": "W",
+          "resource": "flight_cache",
+          "sink": "demo.CacheDao#put(demo.Flight)"
+        },
+        {
+          "calls": [
+            "C-35a7cf1e82d4",
+            "C-f4e3304ffec1",
+            "C-fc9361f43559"
+          ],
+          "mode": "R",
+          "resource": "flight",
+          "sink": "demo.FlightDao#select(java.lang.String)"
+        }
+      ],
+      "before": [
+        {
+          "calls": [
+            "C-35a7cf1e82d4",
+            "C-0951202bc19a"
+          ],
+          "mode": "R",
+          "resource": "flight",
+          "sink": "demo.FlightDao#select(java.lang.String)"
+        }
+      ]
+    },
+    "demo.FlightApi#get(java.lang.String)": {
+      "after": [
+        {
+          "calls": [
+            "C-189478592843",
+            "C-f4e3304ffec1",
+            "C-5eaf2fdda171"
+          ],
+          "mode": "R",
+          "resource": "flight_cache",
+          "sink": "demo.CacheDao#get(java.lang.String)"
+        },
+        {
+          "calls": [
+            "C-189478592843",
+            "C-f4e3304ffec1",
+            "C-471ac19d9b18"
+          ],
+          "mode": "W",
+          "resource": "flight_cache",
+          "sink": "demo.CacheDao#put(demo.Flight)"
+        },
+        {
+          "calls": [
+            "C-189478592843",
+            "C-f4e3304ffec1",
+            "C-fc9361f43559"
+          ],
+          "mode": "R",
+          "resource": "flight",
+          "sink": "demo.FlightDao#select(java.lang.String)"
+        }
+      ],
+      "before": [
+        {
+          "calls": [
+            "C-189478592843",
+            "C-0951202bc19a"
+          ],
+          "mode": "R",
+          "resource": "flight",
+          "sink": "demo.FlightDao#select(java.lang.String)"
+        }
+      ]
+    }
+  },
+  "removed": [
+    "C-0951202bc19a"
+  ],
+  "schema": "delta/1"
+}

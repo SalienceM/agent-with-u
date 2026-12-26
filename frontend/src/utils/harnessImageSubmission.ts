@@ -74,6 +74,9 @@ export class HarnessImageSubmissions {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private emit() { this.listeners.forEach(listener => listener()); }
   get(scope: ImageScope): Readonly<Slot> | undefined { return this.slots.get(scope.key); }
+  hasUnconfirmed(): boolean {
+    return [...this.slots.values()].some(slot => unresolved(slot.current) || unresolved(slot.recovery));
+  }
   clear() { this.slots.clear(); this.flights.clear(); this.reads.clear(); this.emit(); }
   private live(scope: ImageScope, slot: Slot) { return this.slots.get(scope.key) === slot && this.io.current(scope); }
   private local(a: ImageAttempt, state: ImageState, reason: string) {

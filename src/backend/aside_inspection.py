@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 import threading
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ LIMIT_REASONS = {
     'context_chars': '项目证据上下文已达上限，本结果未完整带入。',
     'operations': '本次只读操作次数已达上限。',
     'rounds': '查询轮数已达上限。',
+    'no_progress': '连续查询没有取得新证据，已停止继续读取。',
     'answer_reserve': '查询发现阶段已结束，剩余时间用于整理已有证据。',
     'directory_page': '目录分页范围已达上限。',
     'search_scope': '搜索文件、目录或匹配数量已达上限。',
@@ -239,4 +241,19 @@ def clean_inspection(raw: Any) -> dict:
         sources.append(source)
     if sources:
         out['sources'] = sources
+    coverage = raw.get('reviewCoverage')
+    if isinstance(coverage, dict):
+        counts = {key: coverage.get(key) for key in ('total', 'provided', 'partial')}
+        if (all(type(value) is int for value in counts.values()) and
+                0 <= counts['partial'] <= counts['provided'] <= counts['total'] <= 40_000):
+            safe: dict = dict(counts)
+            for key, maximum in (('partialPaths', counts['partial']),
+                                 ('missingPaths', counts['total'] - counts['provided'])):
+                paths = coverage.get(key)
+                if isinstance(paths, list):
+                    safe[key] = [name if len(name) <= 240 else '…' + name[-239:]
+                                 for name in paths[:min(32, maximum)]
+                                 if isinstance(name, str) and name and not re.search(r'[\x00-\x1f\\:]', name)
+                                 and not {'.', '..', ''}.intersection(name.split('/'))]
+            out['reviewCoverage'] = safe
     return out

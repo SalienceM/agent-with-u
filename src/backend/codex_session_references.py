@@ -10,7 +10,7 @@ from typing import AsyncIterator
 
 from ..types import BackendType, Session
 from .codex_app_server import (ATTACHABLE_THREAD_SOURCE_KINDS, CodexAppServerProcess,
-                               CodexRequestRejected, local_app_server_command)
+                               CodexRequestRejected, local_app_server_command, visible_turns)
 from .codex_office import OFFICIAL_CODEX_BACKEND_ID, CodexOfficeBackend, resolve_codex_cli
 from .session_collaboration_context import CONTROL_PREFIXES, visible_text
 
@@ -189,14 +189,15 @@ class CodexSessionReferenceBridge:
             async with self._codex_reference_connection(session) as conn:
                 for thread_id in ids[:5]:
                     try:
-                        for turns in (False, True):
-                            result = await conn.request('thread/read', {'threadId': thread_id, 'includeTurns': turns})
-                            thread = result.get('thread') or {}
-                            if (thread.get('id') != thread_id or thread.get('source') not in ATTACHABLE_THREAD_SOURCE_KINDS
-                                    or not self._codex_reference_scope().allows(thread, True)):
-                                break
-                            if turns:
-                                blocks.append(thread_context(thread))
+                        result = await conn.request('thread/read', {'threadId': thread_id, 'includeTurns': False})
+                        thread = result.get('thread') or {}
+                        if (thread.get('id') != thread_id or thread.get('source') not in ATTACHABLE_THREAD_SOURCE_KINDS
+                                or not self._codex_reference_scope().allows(thread, True)):
+                            continue
+                        thread = await visible_turns(conn, thread, max_items=12)
+                        if (thread.get('id') == thread_id and thread.get('source') in ATTACHABLE_THREAD_SOURCE_KINDS
+                                and self._codex_reference_scope().allows(thread, True)):
+                            blocks.append(thread_context(thread))
                     except CodexRequestRejected:
                         continue
         try:

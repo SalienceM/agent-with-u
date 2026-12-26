@@ -1,8 +1,10 @@
 import { navigationScope, navigationWindowId, isDetachedNavigation, readNavigation, writeNavigation, type NavigationIdentity } from './clientNavigation';
-export type SidebarView = 'sessions' | 'files' | 'extensions';
-export type WorkbenchTab = 'chat' | 'library' | 'market' | `session:${string}`;
+export type SidebarView = 'sessions' | 'files' | 'extensions' | 'reviews';
+export type WorkbenchTab = 'chat' | 'library' | 'market' | `session:${string}` | `review:${string}`;
 export interface WorkbenchState { tabs: WorkbenchTab[]; active: WorkbenchTab }
-export type WorkbenchAction = { type: 'open' | 'close'; tab: WorkbenchTab } | { type: 'reset' }
+type CloseContext = { visible?: WorkbenchTab[]; returnTo?: WorkbenchTab };
+export type WorkbenchAction = { type: 'open'; tab: WorkbenchTab } | ({ type: 'close'; tab: WorkbenchTab } & CloseContext) | { type: 'reset' }
+  | ({ type: 'deleteSession'; session: string } & CloseContext)
   | { type: 'restore'; state: WorkbenchState }
   | { type: 'syncSessions'; sessionIds: (string | null)[]; focusedSessionId: string | null }
   | { type: 'migrateSessions'; ids: Record<string, string> }
@@ -10,7 +12,13 @@ export type WorkbenchAction = { type: 'open' | 'close'; tab: WorkbenchTab } | { 
 export const initialWorkbench: WorkbenchState = { tabs: ['chat'], active: 'chat' };
 export const sessionWorkbenchTab = (id: string): WorkbenchTab => `session:${id}`;
 export const workbenchSessionId = (tab: WorkbenchTab): string | null => tab.startsWith('session:') ? tab.slice(8) : null;
+// 走查绑定原会话，但不占用聊天分屏，也不随「新会话 · 同目录」跳到另一份上下文。
+export const reviewWorkbenchTab = (id: string): WorkbenchTab => `review:${id}`;
+export const workbenchReviewId = (tab: WorkbenchTab): string | null => tab.startsWith('review:') ? tab.slice(7) : null;
 export const isConversationTab = (tab: WorkbenchTab): boolean => tab === 'chat' || !!workbenchSessionId(tab);
+// 保留窗口的完整标签账本，渲染、键盘导航和关闭后的选中范围只取当前空间。
+export const spaceTabs = (tabs: WorkbenchTab[], reviews: boolean) =>
+  tabs.filter(tab => !!workbenchReviewId(tab) === reviews);
 
 /** 一个 Session 只拥有一个渲染实例；已在分屏中可见时聚焦它，不复制到另一个格子。 */
 export function selectSessionPane(panes: (string | null)[], id: string | null, focused: number, slots: number) {
@@ -23,6 +31,10 @@ export function selectSessionPane(panes: (string | null)[], id: string | null, f
 export function workbenchReducer(state: WorkbenchState, action: WorkbenchAction): WorkbenchState {
   if (action.type === 'reset') return initialWorkbench;
   if (action.type === 'restore') return action.state;
+  if (action.type === 'deleteSession') {
+    const withoutReview = workbenchReducer(state, { ...action, type: 'close', tab: reviewWorkbenchTab(action.session) });
+    return workbenchReducer(withoutReview, { ...action, type: 'close', tab: sessionWorkbenchTab(action.session) });
+  }
   if (action.type === 'renewSession') {
     const previous = sessionWorkbenchTab(action.source), next = sessionWorkbenchTab(action.session);
     const tabs = [...new Set(state.tabs.map(tab => tab === previous ? next : tab))];
@@ -40,8 +52,10 @@ export function workbenchReducer(state: WorkbenchState, action: WorkbenchAction)
   }
   if (action.type === 'migrateSessions') {
     const remap = (tab: WorkbenchTab): WorkbenchTab => {
-      const id = workbenchSessionId(tab);
-      return id && action.ids[id] ? sessionWorkbenchTab(action.ids[id]) : tab;
+      const review = workbenchReviewId(tab);
+      const id = review || workbenchSessionId(tab);
+      if (!id || !Object.hasOwn(action.ids, id) || !action.ids[id]) return tab;
+      return review ? reviewWorkbenchTab(action.ids[id]) : sessionWorkbenchTab(action.ids[id]);
     };
     return { tabs: [...new Set(state.tabs.map(remap))], active: remap(state.active) };
   }
@@ -50,14 +64,19 @@ export function workbenchReducer(state: WorkbenchState, action: WorkbenchAction)
     tabs: state.tabs.includes(action.tab) ? state.tabs : [...state.tabs, action.tab], active: action.tab,
   };
   if (action.tab === 'chat' || !state.tabs.includes(action.tab)) return state;
-  const index = state.tabs.indexOf(action.tab);
   const tabs = state.tabs.filter(tab => tab !== action.tab);
-  return { tabs, active: state.active === action.tab ? tabs[Math.max(0, index - 1)] : state.active };
+  if (state.active !== action.tab) return { tabs, active: state.active };
+  const group = spaceTabs(action.visible ?? state.tabs, !!workbenchReviewId(action.tab));
+  const index = group.indexOf(action.tab);
+  const neighbor = group[index - 1] ?? group[index + 1];
+  const fallback = action.returnTo && tabs.includes(action.returnTo) ? action.returnTo : 'chat';
+  return { tabs, active: neighbor && tabs.includes(neighbor) ? neighbor : fallback };
 }
 
 export interface WorkbenchSnapshot {
   version: 1;
   workbench: WorkbenchState;
+  lastReview?: string;
   panes: (string | null)[];
   focused: number;
   layout: '1x1' | '1x2' | '2x2';
@@ -90,7 +109,8 @@ export function scopedWorkbenchStorageKey(identity: WorkbenchIdentity): string {
 export function normalizeWorkbenchSnapshot(value: any): WorkbenchSnapshot {
   const validId = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
   const validTab = (tab: unknown): tab is WorkbenchTab => typeof tab === 'string'
-    && (['chat', 'library', 'market'].includes(tab) || (tab.startsWith('session:') && validId(tab.slice(8))));
+    && (['chat', 'library', 'market'].includes(tab) || (tab.startsWith('session:') && validId(tab.slice(8)))
+      || (tab.startsWith('review:') && validId(tab.slice(7))));
   const source = value?.version === 1 ? value : {};
   const tabs: WorkbenchTab[] = ['chat'];
   for (const tab of Array.isArray(source.workbench?.tabs) ? source.workbench.tabs.slice(0, 1000) : []) {
@@ -113,7 +133,9 @@ export function normalizeWorkbenchSnapshot(value: any): WorkbenchSnapshot {
     panes.splice(0, panes.length, ...selected.panes);
     focused = selected.focused;
   }
-  return { version: 1, workbench: { tabs, active }, panes, focused, layout };
+  const lastReview = source.lastReview;
+  return { version: 1, workbench: { tabs, active }, panes, focused, layout,
+    ...(validId(lastReview) && tabs.includes(reviewWorkbenchTab(lastReview)) ? { lastReview } : {}) };
 }
 
 export function loadWorkbenchSnapshot(identity: WorkbenchIdentity): WorkbenchSnapshot {

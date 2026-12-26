@@ -37,7 +37,7 @@ import { WorkspaceDocuments, sameWorkspace } from './utils/workspaceDocuments';
 import { documentStore } from './utils/documentStore';
 import { WorkbenchStreamGate, type StreamTransfer } from './utils/workbenchStream';
 import { getStreamState, restoreStreamState, clearAllStreamStates, configureStreamIdentity } from './hooks/useStreamState';
-import { WindowOwnershipClient, loadWindowNavigation, windowTransport, windowMutations } from './utils/workbenchWindows';
+import { WindowOwnershipClient, loadWindowNavigation, windowTransport, needsWindowLease } from './utils/workbenchWindows';
 import { AuthoritativeReadGate } from './utils/authoritativeReadGate';
 import { WorkspaceTerminals, terminalResources } from './utils/workspaceTerminals';
 import { WorkspaceLanguages, languageResources } from './utils/workspaceLanguages';
@@ -380,6 +380,7 @@ export interface SkillInfo {
 }
 
 const configuredWsPort = Number(import.meta.env.VITE_AGENT_WITH_U_WS_PORT);
+const desktopTrial = import.meta.env.VITE_AWU_DESKTOP_TRIAL === '1';
 const WS_PORT_DEFAULT = Number.isInteger(configuredWsPort) && configuredWsPort > 0
   ? configuredWsPort
   : 44321;
@@ -889,7 +890,18 @@ export function updateRelayUserProfile(
  */
 async function getLocalWsUrl(user?: RelayUserProfile): Promise<string> {
   let value: string;
-  if (isTauri()) {
+  if (desktopTrial) {
+    // 仅允许本次启动的桌面壳连接配套执行端。原生桥缺失或端口不一致时绝不回退正式端。
+    const port = isTauri() ? await tauriInvoke<number>('get_ws_port') : null;
+    if (!port || port !== configuredWsPort || port < 1024 || port >= 65535 || (port >= 44319 && port <= 44322)) {
+      throw new Error('开发版执行端端口未确认');
+    }
+    const token = await getLocalIdentityToken();
+    if (!token) throw new Error('开发版桌面身份未确认');
+    const url = new URL(`ws://127.0.0.1:${port}`);
+    url.searchParams.set('localIdentityToken', token);
+    value = url.toString();
+  } else if (isTauri()) {
     const port = await getWsPort();
     value = `ws://127.0.0.1:${port}`;
   } else if (import.meta.env.DEV) {
@@ -1362,7 +1374,12 @@ class Conn {
       this.settleReady();
       reportProjectBuffers(true);
       if (this.key === 'local') {
-        if (isTauri()) {
+        if (desktopTrial) {
+          // 只有真实桌面窗口和独立执行端完成往返后，启动器才显示“运行中”。
+          void this.request('ping', [], 10_000).then(reply => {
+            if (reply === 'pong' && !this.disposed && this.ws === socket) return tauriInvoke('desktop_trial_ready');
+          }).catch(() => { /* 断开重连后重新核对 */ });
+        } else if (isTauri()) {
           void import('@tauri-apps/api/core').then(({ invoke }) => invoke('get_kit_update_identity'))
             .then(identity => this.request('kitDesktopReady', [JSON.stringify(identity)], 5_000))
             .catch(() => { /* 旧端/源码不支持新交接协议，不降级或重试安装。 */ });
@@ -1802,7 +1819,7 @@ async function handleWorkspaceToolRequest(data: WorkspaceToolRequest, source: Co
 
 const windowMutationChecks = new Map<string, Promise<void>>();
 async function ensureWindowMutation(conn: Conn, method: string, params: any[]): Promise<void> {
-  if (!windowMutations.has(method)) return;
+  if (!needsWindowLease(method, params)) return;
   // 文件窗口只使用已有文件权限，绝不注册/抢占整个 Session 的写租约。
   // 带独立窗口元数据的业务请求仍由服务端 _window_guard 权威校验。
   if (new URLSearchParams(window.location.search).has('filePreview')) {
@@ -2987,17 +3004,14 @@ export const api = {
     const requestEpoch = relayIdentityEpoch;
     // 所有已配置节点都参与合并；离线节点直接使用最后一次成功结果。
     // 在线但连接假死的节点最多等待 3 秒，不能无限拖住整条侧栏。
-    const conns = sessionListConnections();
-    const results = await Promise.all(conns.map(async (c) => {
-      if (!c.isOpen) return {
-        c, list: sessionListCache.get(c.key) || [], stale: requestEpoch !== relayIdentityEpoch,
-      };
+    const queried = new Set<Conn>();
+    const refresh = async (c: Conn) => {
+      if (!c.isOpen) return;
+      queried.add(c);
       try {
         const interactionRevision = interactionIndex.snapshot();
         const r = await c.request('listSessions', [], LIST_SESSIONS_TIMEOUT_MS);
-        if (requestEpoch !== relayIdentityEpoch || pool.get(c.key) !== c) {
-          return { c, list: [], stale: true };
-        }
+        if (requestEpoch !== relayIdentityEpoch || pool.get(c.key) !== c) return;
         if (typeof r !== 'string') throw new Error('invalid listSessions response');
         const list = JSON.parse(r) || [];
         const normalized = Array.isArray(list) ? list.filter(row => row?.id
@@ -3006,18 +3020,22 @@ export const api = {
         interactionIndex.replaceSessions(c.key, normalized, interactionRevision);
         sessionListCache.set(c.key, normalized.map(row => mergeSessionFlags(findCachedSession(previous, row.id), row)));
         persistSessionListCache();
-        return { c, list: normalized, stale: false };
       } catch (error) {
         console.warn(`[api] listSessions failed (${c.key}), using cache`, error);
-        return { c, list: sessionListCache.get(c.key) || [], stale: requestEpoch !== relayIdentityEpoch };
       }
-    }));
+    };
+    await Promise.all(sessionListConnections().map(refresh));
+    if (requestEpoch !== relayIdentityEpoch) return [];
+    // 本机列表尚在读取时 Relay 可能才握手成功。此时侧栏的刷新会复用本轮请求，
+    // 合并前补读一次刚上线的节点，否则关联会话要到下一次窗口聚焦才会出现。
+    const late = sessionListConnections().filter(c => c.isOpen && !queried.has(c));
+    if (late.length) await Promise.all(late.map(refresh));
+    if (requestEpoch !== relayIdentityEpoch) return [];
     const batches: Parameters<typeof mergeExecutorSessionBatches>[0] = [];
-    for (const { c, list, stale } of results) {
-      if (stale || requestEpoch !== relayIdentityEpoch || pool.get(c.key) !== c) continue;
+    for (const c of sessionListConnections()) {
       // 等待其它节点期间可能收到更新事件；事件已把 cache 推到更新版本，
       // 因此合并时再次取 cache，不能使用本轮早先捕获的旧数组。
-      const latestList = sessionListCache.get(c.key) || list;
+      const latestList = sessionListCache.get(c.key) || [];
       batches.push({
         execKey: c.key,
         execLabel: c.label,
@@ -3266,6 +3284,13 @@ export const api = {
       sessionRoutingCache.update(sessionId, result.summary);
     }
     return result;
+  },
+
+  async javaReview(sessionId: string, execKey: string, workingDir: string, isCurrent: () => boolean) {
+    const user = getCurrentUserProfile().userId, epoch = relayIdentityEpoch;
+    const { JavaReviewClient } = await import('./utils/javaReview');
+    return JavaReviewClient.connect({ user, executor: execKey, session: sessionId, workingDir }, callOnStrict,
+      () => user === getCurrentUserProfile().userId && epoch === relayIdentityEpoch && isCurrent());
   },
 
   async syncReview(sessionId: string, execKey: string, workingDir: string, isCurrent: () => boolean) {

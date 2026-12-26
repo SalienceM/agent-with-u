@@ -119,6 +119,8 @@ def validate_ssh_host(host: str) -> str:
 class CodexRequestRejected(RuntimeError):
     """原生服务明确返回 JSON-RPC error，与发出后丢失回执区分。"""
 
+    code: int | None = None
+
 
 class CodexThreadWriterBusy(CodexRequestRejected):
     """其他 Codex 连接仍持有本次要恢复的线程。"""
@@ -231,8 +233,8 @@ class CodexAppServerProcess:
         except (ValueError, asyncio.LimitOverrunError) as exc:
             raise RuntimeError(
                 "Codex app-server 返回的单条 JSON 事件超过安全上限（128 MiB）。"
-                "通常是单次命令输出或 thread 历史过大；请缩小输出、压缩 thread，"
-                "或新建会话后重试。"
+                "请缩小单次工具输出。若恢复或同步时报错，请检查执行端与 Codex 的分页支持。"
+                "上下文压缩不会缩小已保存的历史记录。"
             ) from exc
         if not raw:
             rc = await self.proc.wait()
@@ -264,7 +266,9 @@ class CodexAppServerProcess:
                             "请等原窗口的任务结束，再从原客户端退出该会话。"
                             "然后回到当前 AWU 会话，重新发送刚才的消息即可接着聊。"
                         )
-                    raise CodexRequestRejected(f"Codex app-server {method} 失败：{message or err}")
+                    rejected = CodexRequestRejected(f"Codex app-server {method} 失败：{message or err}")
+                    rejected.code = err.get("code") if isinstance(err, dict) else None
+                    raise rejected
                 return msg.get("result")
             self._queued.append(msg)
 
@@ -355,18 +359,111 @@ async def list_local_threads(codex_cli: str, env: Optional[dict[str, str]] = Non
         await conn.close()
 
 
+async def compact_thread(conn: CodexAppServerProcess, thread_id: str, cwd: str | None,
+                         model: str | None) -> None:
+    """One exclusive reader. The empty compact/start result only acknowledges submission."""
+    await conn.start()
+    params = {"threadId": thread_id, "excludeTurns": True}
+    if cwd:
+        params["cwd"] = cwd
+    if model:
+        params["model"] = model
+    result = await conn.request("thread/resume", params, timeout=90)
+    thread = result["thread"]
+    if thread["id"] != thread_id or thread.get("status", {}).get("type") != "idle":
+        raise ValueError("Codex 线程不匹配或仍在运行")
+    await conn.request("thread/compact/start", {"threadId": thread_id}, timeout=45)
+    turn_id = None
+    confirmed = False
+    while True:
+        msg = await conn.next_message()
+        method, data = msg.get("method"), msg.get("params") or {}
+        if "id" in msg and method:
+            await conn.respond(msg["id"], error={"code": -32601, "message": "Compaction only"})
+            continue
+        if data.get("threadId") != thread_id:
+            continue
+        turn = data.get("turn") or {}
+        if method == "turn/started" and not turn_id:
+            turn_id = turn.get("id")
+        if not turn_id:
+            continue
+        if data.get("turnId") == turn_id:
+            if method == "item/completed" and (data.get("item") or {}).get("type") == "contextCompaction":
+                confirmed = True
+            elif method == "thread/compacted":
+                confirmed = True
+            elif method == "error" and not data.get("willRetry"):
+                raise ValueError("Codex 压缩失败，请检查网络和模型连接")
+        if method == "turn/completed" and turn.get("id") == turn_id:
+            if turn.get("status") != "completed" or not confirmed or turn.get("error"):
+                raise ValueError("Codex 没有确认本次上下文压缩")
+            return
+
+
+async def read_visible_thread(conn: CodexAppServerProcess, thread_id: str) -> dict:
+    """Bound the takeover mirror before JSONL hydration, including on remote nodes."""
+    meta = await conn.request("thread/read", {"threadId": thread_id, "includeTurns": False}, timeout=45)
+    thread = meta["thread"]
+    if thread.get("id") != thread_id:
+        raise ValueError("Codex 线程标识不匹配")
+    return await visible_turns(conn, thread)
+
+
+async def visible_turns(conn: CodexAppServerProcess, thread: dict, *, max_items: int = 200) -> dict:
+    """Call only after metadata identity and any reference access checks."""
+    thread_id = thread["id"]
+    params = {"threadId": thread_id, "limit": 4, "itemsView": "full", "sortDirection": "desc"}
+    turns = []
+    count = chars = 0
+    seen = set()
+    for _ in range(50):
+        try:
+            page = await conn.request("thread/turns/list", params.copy(), timeout=45)
+        except CodexRequestRejected as exc:
+            # Only a legacy method-not-found can fall back. Never retry a failed stream.
+            if seen or exc.code != -32601:
+                raise
+            result = await conn.request("thread/read", {"threadId": thread_id, "includeTurns": True}, timeout=45)
+            if result["thread"].get("id") != thread_id:
+                raise ValueError("Codex 线程标识不匹配")
+            return result["thread"]
+        for turn in page["data"]:
+            if turn.get("status") == "inProgress":
+                continue
+            items = []
+            for item in turn["items"]:
+                if item.get("type") == "userMessage":
+                    content = item.get("content") or []
+                    if isinstance(content, list):
+                        content = [p if p.get("type") == "text" else {"type": p.get("type")}
+                                   for p in content if isinstance(p, dict)]
+                    item = {"id": item.get("id"), "type": "userMessage", "content": content}
+                    chars += (sum(len(p.get("text") or "") for p in content)
+                              if isinstance(content, list) else len(str(content)))
+                elif item.get("type") == "agentMessage":
+                    chars += len(item.get("text") or "")
+                else:
+                    continue
+                items.append(item)
+                count += 1
+            turns.append({key: turn.get(key) for key in ("id", "status", "startedAt", "completedAt")} | {"items": items})
+            if count >= max_items or chars >= 4_000_000:
+                break
+        cursor = page.get("nextCursor")
+        if not cursor or cursor in seen or count >= max_items or chars >= 4_000_000:
+            break
+        seen.add(cursor)
+        params["cursor"] = cursor
+    return {**thread, "turns": list(reversed(turns)), "_historyTruncated": bool(cursor or count >= max_items or chars >= 4_000_000)}
+
+
 async def read_remote_thread(host: str, thread_id: str, command: str = "") -> dict[str, Any]:
     """Read the persisted, user-visible history for one remote thread."""
     conn = CodexAppServerProcess(host, command or "codex app-server --listen stdio://")
     await conn.start()
     try:
-        result = await conn.request("thread/read", {
-            "threadId": str(thread_id), "includeTurns": True,
-        }, timeout=45)
-        thread = result.get("thread", {}) if isinstance(result, dict) else {}
-        if not isinstance(thread, dict) or not thread.get("id"):
-            raise RuntimeError("远端 Codex 未返回 thread 内容")
-        return thread
+        return await asyncio.wait_for(read_visible_thread(conn, str(thread_id)), timeout=90)
     finally:
         await conn.close()
 
@@ -379,12 +476,6 @@ async def read_local_thread(codex_cli: str, thread_id: str,
     )
     await conn.start()
     try:
-        result = await conn.request("thread/read", {
-            "threadId": str(thread_id), "includeTurns": True,
-        }, timeout=45)
-        thread = result.get("thread", {}) if isinstance(result, dict) else {}
-        if not isinstance(thread, dict) or not thread.get("id"):
-            raise RuntimeError("本节点 Codex 未返回 thread 内容")
-        return thread
+        return await asyncio.wait_for(read_visible_thread(conn, str(thread_id)), timeout=90)
     finally:
         await conn.close()

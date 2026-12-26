@@ -323,6 +323,7 @@ class Session:
     # 会话级 Token 台账：累计值、最近趋势和上下文变化。单轮 usage 仍保留在消息上；
     # 这里保证分页、手动压缩及无聊天气泡的 LOOP 不会丢失总体统计。
     token_usage: dict = field(default_factory=dict)
+    history_compact_through: Optional[str] = field(default=None, kw_only=True)
     # 仅影响展示，不转换普通/LOOP 类型，也不更改执行或控制权。
     view_mode: SessionViewMode = "chat"
     # 组织关系不是原生线程/权限继承；缺失字段保持普通会话行为。
@@ -422,6 +423,7 @@ class Session:
             "autoCommitPush": self.auto_commit_push,
             "autoCommitBackendId": self.auto_commit_backend_id,
             "tokenUsage": self.token_usage or {},
+            "historyCompactThrough": self.history_compact_through,
             "historyRootId": self.history_root_id,
             "historySourceId": self.history_source_id,
             "historyRequestId": self.history_request_id,

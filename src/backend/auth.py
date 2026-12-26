@@ -60,6 +60,7 @@ class AuthConfig:
     trusted_proxies: list[str] = field(default_factory=list)
     device_auth: Optional[Any] = None
     local_identity_token: Optional[str] = None
+    require_local_identity_token: bool = False
 
     def mode(self) -> str:
         if self.trust_forward_auth:
@@ -234,7 +235,7 @@ class AuthGuard:
             )
 
         local_user_id = self._get_query_param(request, "localUserId")
-        if local_user_id:
+        if local_user_id or self.config.require_local_identity_token:
             # localUserId 只用于 Tauri WebView -> 本机 sidecar。即使管理员把
             # 某段 Docker/LAN 地址加入 trusted_proxies，也不能让这些地址借此
             # 声明任意 Relay 用户；同时用桌面壳持有的随机密钥证明请求来源。
@@ -246,7 +247,7 @@ class AuthGuard:
                 )
             configured_token = (self.config.local_identity_token or "").strip()
             supplied_token = self._get_query_param(request, "localIdentityToken") or ""
-            if not configured_token or not secrets.compare_digest(
+            if not configured_token or not supplied_token.isascii() or not secrets.compare_digest(
                 supplied_token, configured_token
             ):
                 log.warning("[auth] reject %s: bad/missing local identity token", peer)
@@ -254,6 +255,7 @@ class AuthGuard:
                     http.HTTPStatus.UNAUTHORIZED,
                     "unauthorized: bad local identity token\n",
                 )
+        if local_user_id:
             try:
                 # Relay 管理用户的稳定 ID 当前统一为 UUID。拒绝任意字符串，避免
                 # 本机 URL 参数意外制造无穷 owner 命名空间。

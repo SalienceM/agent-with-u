@@ -94,6 +94,7 @@ class RequestUsage:
 class ClaudeTurnUsage:
     """Result usage is turn-wide; completed root assistant usage is last-request context."""
     def __init__(self) -> None:
+        self.compacted = False
         self.last_input: int | None = None
         self.last_model = ""
 
@@ -116,6 +117,8 @@ class ClaudeTurnUsage:
         if value is None:
             return None
         result = {**value, "reported": True, "usageSource": "claude-turn-result", "contextId": native_id or ""}
+        if self.compacted:
+            result["contextCompacted"] = True
         if self.last_input is not None:
             result["contextTokens"] = self.last_input
         models = model_usage if isinstance(model_usage, dict) else {}

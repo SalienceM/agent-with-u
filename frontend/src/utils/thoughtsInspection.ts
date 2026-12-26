@@ -17,6 +17,14 @@ export interface InspectionSource {
   matchCount?: number;
 }
 
+export interface ReviewCoverage {
+  total: number;
+  provided: number;
+  partial: number;
+  partialPaths?: string[];
+  missingPaths?: string[];
+}
+
 export interface ThoughtsInspection {
   requestId?: string;
   phase?: string;
@@ -26,6 +34,7 @@ export interface ThoughtsInspection {
   sampledAt?: number;
   updatedAt?: number;
   sources?: InspectionSource[];
+  reviewCoverage?: ReviewCoverage;
 }
 
 const phases: Record<string, string> = {
@@ -43,6 +52,7 @@ const limits: Record<string, string> = {
   file_bytes: '单文件超过 256 KiB', total_bytes: '累计读取额度已用尽',
   search_bytes: '搜索读取额度已用尽，可定向读取文件', context_chars: '项目证据上下文已满',
   operations: '查询操作次数已用尽', rounds: '查询轮数已用尽',
+  no_progress: '连续查询没有新证据',
   answer_reserve: '已进入回答预留时间', directory_page: '目录分页范围受限',
   search_scope: '搜索数量范围受限', unreadable_files: '部分搜索目标不可读或不支持',
 };

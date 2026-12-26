@@ -28,6 +28,16 @@ export const windowMutations = new Set(['sendMessage', 'executeCommand', 'worksp
   'sessionBrowser', 'codexChildControl', 'steerMessage', 'redirectMessage', 'steerSeqTask', 'seqtaskAdd', 'seqtaskEdit', 'seqtaskRemove', 'seqtaskReorder',
   'seqtaskSetAuto', 'seqtaskTakeNext', 'seqtaskClear', 'abortMessage', 'grantPermission', 'loopControlRequest', 'loopTakeover', 'loopRelease']);
 
+/** 走查读写共用一个 RPC。只读历史不应引起窗口注册，启动、取消和行评须携带租约。 */
+export function needsWindowLease(method: string, params: unknown[]): boolean {
+  if (method !== 'javaReview') return windowMutations.has(method);
+  const request = typeof params[2] === 'string' ? JSON.parse(params[2]) : null;
+  if (request?.action === 'assistant') return !['options', 'preview', 'history', 'status'].includes(request.op);
+  if (request?.action === 'features') return !['state', 'project'].includes(request.op);
+  if (request?.action === 'governance') return request.op !== 'get';
+  return !['list', 'get', 'status', 'source', 'comments'].includes(request?.action);
+}
+
 /** 只存无授权效力的客户端/窗口标识。认证仍由原 WebSocket/Relay 路径完成。 */
 const fallbackNavigation = new Map<string, WindowNavigation>();
 export function loadWindowNavigation(user: string, local: Pick<Storage, 'getItem' | 'setItem'>,
@@ -64,6 +74,13 @@ export class WindowTransport {
   clear() { this.navigation = null; this.documentId = uuid(); this.states.clear(); this.localHolds.clear(); this.changed(); }
   hold(executor: string, session: string, held: boolean) { const id = key(executor, session); held ? this.localHolds.add(id) : this.localHolds.delete(id); this.changed(); }
   held(executor: string, session: string) { return this.localHolds.has(key(executor, session)); }
+  hasPendingHandoff(): boolean {
+    const windowId = this.navigation?.windowId;
+    // 收回窗口时，未核对的原归属仍可能指向其他窗口。
+    return this.localHolds.size > 0 || [...this.states.values()].some(({ state, unknown }) =>
+      unknown || state.frozen && (state.windowId === windowId
+        || state.pending?.sourceWindow === windowId || state.pending?.targetWindow === windowId));
+  }
   observe(executor: string, state: WindowOwnership): void {
     const previous = this.states.get(key(executor, state.workspace.sessionId));
     if (previous && sameWorkspace(previous.state.workspace, state.workspace) && previous.state.revision > state.revision) return;
@@ -76,7 +93,7 @@ export class WindowTransport {
   metadata(executor: string, method: string, params: unknown[]): object | undefined {
     if (!this.navigation) return undefined;
     const navigation = { ...this.navigation, documentId: this.documentId };
-    if (!windowMutations.has(method)) return navigation;
+    if (!needsWindowLease(method, params)) return navigation;
     let session = typeof params[0] === 'string' ? params[0] : '';
     if (method === 'sendMessage' || method === 'executeCommand') {
       const payload = typeof params[0] === 'string' ? JSON.parse(params[0]) : params[0]; session = (payload as any)?.sessionId || '';

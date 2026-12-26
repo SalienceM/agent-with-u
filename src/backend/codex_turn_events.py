@@ -72,6 +72,7 @@ class RootEventScope:
 
 @dataclass
 class _TextItem:
+    index: int
     parts: list[str] = field(default_factory=list)
     length: int = 0
     completed: str | None = None
@@ -80,17 +81,23 @@ class _TextItem:
 class RootTextProjection:
     def __init__(self) -> None:
         self.items: dict[str, _TextItem] = {}
-        self.boundary: str | None = None
+        self._first_appendable = 0
 
     def start(self, item_id: str) -> _TextItem:
         require_id(item_id)
         if item_id not in self.items:
-            self.items[item_id] = _TextItem()
-            self.boundary = item_id
+            # 先按声明顺序占位。仅收到 started 或空片段时，正文位置尚未推进。
+            self.items[item_id] = _TextItem(index=len(self.items))
         return self.items[item_id]
 
     def tool_boundary(self) -> None:
-        self.boundary = None
+        # 新工具卡占用当前正文位置，之前已声明的条目都不能越过它补写。
+        self._first_appendable = len(self.items)
+
+    def _advance(self, item: _TextItem) -> None:
+        if item.index < self._first_appendable:
+            raise CodexProtocolError('text_order_conflict')
+        self._first_appendable = item.index
 
     def delta(self, item_id: str, text: str) -> str:
         text = require_text(text)
@@ -101,8 +108,7 @@ class RootTextProjection:
             raise CodexProtocolError('text_after_completion')
         if not text:
             return ''
-        if self.boundary != item_id:
-            raise CodexProtocolError('text_order_conflict')
+        self._advance(item)
         item.parts.append(text)
         item.length += len(text)
         return text
@@ -118,8 +124,8 @@ class RootTextProjection:
         if not text.startswith(streamed):
             raise CodexProtocolError('completion_conflict')
         suffix = text[item.length:]
-        if suffix and self.boundary != item_id:
-            raise CodexProtocolError('text_order_conflict')
+        if suffix:
+            self._advance(item)
         item.parts.clear()
         item.length = len(text)
         item.completed = text

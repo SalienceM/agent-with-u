@@ -8,7 +8,8 @@ import { mergeAttention } from '../utils/mergeAttention';
 import type { FileFocusRequest } from '../utils/fileFocus';
 import { AppModalPortal } from './AppModalPortal';
 import { ActivityBar } from './WorkbenchNavigation';
-import type { SidebarView, WorkbenchTab } from '../utils/workbench';
+import { workbenchReviewId, type SidebarView, type WorkbenchTab } from '../utils/workbench';
+import { ReviewLinks } from './javaReview/ReviewSpace';
 import type { SessionViewMetadata, SessionViewMode } from '../utils/sessionWorkbench';
 import { WorkbenchIcon } from './WorkbenchChrome';
 import type { SessionDeletionResult } from '../utils/sessionDeletion';
@@ -74,6 +75,7 @@ interface Props {
   onViewChange?: (view: SidebarView) => void;
   onOpenExtension?: (tab: 'library' | 'market') => void;
   activeWorkbenchTab?: WorkbenchTab;
+  reviewHost?: (node: HTMLDivElement | null) => void;
   activeSessionId: string | null;
   onSelectSession: (id: string) => void;
   onSwitchBackend?: (id: string) => void;
@@ -103,7 +105,7 @@ interface Props {
 }
 
 // ★ Wrap with React.memo to prevent unnecessary re-renders when parent updates
-export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onSwitchBackend, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, experimentalProjectTransfers = false, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab }) => {
+export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession, onSwitchBackend, onRequestViewMode, onNewSession, onDeleteSession, onAcknowledgeSession, streamingSessions, completedSessions = new Set(), collapsed, onToggleCollapse, isMobile, width, activeWorkingDir, activeSessionMetaId, activeExecKey, activeExecLabel, activeExecMode, activeBackendId, activeCodexRemoteHost, activeEngineMode, sessionLimit = 25, experimentalProjectTransfers = false, fileFocusRequest, onAttentionChange, view: controlledView, onViewChange, onOpenExtension, activeWorkbenchTab, reviewHost }) => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const revealPrivate = useSessionVisibility();
   const shownSessions = useMemo(() => sessions.filter(row => canShowSession(row, revealPrivate)), [sessions, revealPrivate]);
@@ -779,11 +781,16 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     return null;
   }
 
+  // 只收起目录，保持同一个挂载点，避免走查退回到主区并挤动两栏代码。
+  const directoryHost = !isMobile && <div key="review-directory" ref={reviewHost} hidden={collapsed || view !== 'reviews'}
+    style={{ display: !collapsed && view === 'reviews' ? 'flex' : 'none', flex: 1, overflow: 'hidden', minHeight: 0, minWidth: 0 }} />;
+
   // ★ 折叠状态：只显示窄条 + 展开按钮，有未确认通知时显示角标
   if (collapsed) {
     return (
       <div className="awu-sidebar" style={collapsedSidebarStyle}>
         <ActivityBar view={view} collapsed pendingCount={pendingCount} onSelect={next => { setView(next); onToggleCollapse?.(); }} />
+        {directoryHost}
       </div>
     );
   }
@@ -955,7 +962,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <strong style={{ fontSize: 12, color: 'var(--theme-text)' }}>{view === 'sessions' ? 'SESSION' : view === 'files' ? '文件资源管理器' : '扩展'}</strong>
+        <strong style={{ fontSize: 12, color: 'var(--theme-text)' }}>{view === 'sessions' ? 'SESSION' : view === 'files' ? '文件资源管理器' : view === 'reviews' ? '走查空间' : '扩展'}</strong>
         <div style={{ flex: 1 }} />
         {view === 'sessions' && (
           <button onClick={onNewSession} style={newBtnStyle} title="New session">
@@ -993,7 +1000,9 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
           )}
         </div>
       )}
-      {view === 'extensions' ? (
+      {view === 'reviews' && <ReviewLinks sessions={shownSessions} active={workbenchReviewId(activeWorkbenchTab || 'chat')} />}
+      {directoryHost}
+      {view === 'reviews' ? null : view === 'extensions' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, overflow: 'auto' }}>
           {([['market', '扩展市场', '查找、比较和安装 Agent Skills'], ['library', 'Skills 与 Prompts', '管理已安装技能、提示词与运行环境']] as const).map(([tab, label, detail]) => (
             <button key={tab} onClick={() => onOpenExtension?.(tab)} style={{ textAlign: 'left', padding: 12,
@@ -1925,6 +1934,7 @@ export const Sidebar: React.FC<Props> = memo(({ activeSessionId, onSelectSession
     && prevProps.onViewChange === nextProps.onViewChange
     && prevProps.onOpenExtension === nextProps.onOpenExtension
     && prevProps.activeWorkbenchTab === nextProps.activeWorkbenchTab
+    && prevProps.reviewHost === nextProps.reviewHost
     && prevProps.streamingSessions === nextProps.streamingSessions
     && prevProps.completedSessions === nextProps.completedSessions
     && prevProps.collapsed === nextProps.collapsed

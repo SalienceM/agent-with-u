@@ -504,6 +504,10 @@ class ClaudeAgentBackend(ModelBackend):
                                 break
 
                 elif msg_type == "system":
+                    if getattr(message, "subtype", None) == "compact_boundary":
+                        data = getattr(message, "data", None) or {}
+                        if not data.get("parent_tool_use_id") and data.get("session_id") == agent_sid:
+                            turn_usage.compacted = True
                     if getattr(message, "subtype", None) == "init":
                         agent_sid = getattr(message, "session_id", agent_sid)
                         print(f"[ClaudeAgent] session_id={agent_sid}",

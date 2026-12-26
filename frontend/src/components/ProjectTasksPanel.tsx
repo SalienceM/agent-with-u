@@ -9,10 +9,11 @@ import { useCollaborationRead } from '../hooks/useCollaborationRead';
 import { uuid } from '../utils/uuid';
 import { ProjectMergePanel } from './ProjectMergePanel';
 import { ProjectBranchGraph } from './ProjectBranchGraph';
+import { ReviewWorkspaceContext } from './javaReview/ReviewWorkspaceContext';
 
 interface Props { session: string; executor: string; backendId: string; backends: any[]; onOpenSession?: (id: string) => void;
   sessionTitle?: string; sessionRole?: string;
-  initialAction?: 'create' | 'manage' | 'merge'; workspaceId?: string; mergeTarget?: string; initialOperation?: string; canCreate?: boolean; onClose?: () => void }
+  initialAction?: 'create' | 'manage' | 'merge'; workspaceId?: string; mergeTarget?: string; initialOperation?: string; canCreate?: boolean; onClose?: (destination?: 'review') => void }
 const statusLabel: Record<string, string> = { preview: '待确认创建', creating: '正在创建', ready: '工作区就绪', error: '创建失败', unknown: '结果未知', archived: '已归档', cleaned: '已清理', discarded: '预览已移除' };
 
 export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendId, backends, onOpenSession, sessionTitle, sessionRole, initialAction, workspaceId, mergeTarget, initialOperation, canCreate = true, onClose }) => {
@@ -26,6 +27,8 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
   const [mergeContext, setMergeContext] = useState({ session, operation: initialOperation, target: mergeTarget });
   const current = useRef(`${executor}:${session}`); current.current = `${executor}:${session}`;
   const busyRef = useRef(false), panel = useRef<HTMLDivElement>(null);
+  const openReview = React.useContext(ReviewWorkspaceContext);
+  const leavingForReview = useRef(false);
   const createdHere = useRef(''), viewEpoch = useRef(0);
   const discardedPreviews = useRef(new Set<string>());
   const removePreview = (id: string) => {
@@ -40,7 +43,7 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
     else if (!discardedPreviews.current.has(row.id)) setTask(row);
   };
   const runtimeBackend = backends.find(row => row.id === config.backendId);
-  const close = () => { viewEpoch.current++; createdHere.current = ''; setOpen(false); onClose?.(); };
+  const close = () => { viewEpoch.current++; createdHere.current = ''; setOpen(false); onClose?.(leavingForReview.current ? 'review' : undefined); };
   useEffect(() => { current.current = `${executor}:${session}`; return () => { current.current = ''; }; }, [session, executor]);
   useEffect(() => api.onTaskWorkspaceUpdated((row, node) => {
     if (node !== executor || row.sourceSessionId !== session && row.sessionId !== session) return;
@@ -64,9 +67,10 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
     () => api.taskWorkspaceStatus(session, executor, selected), acceptTask, error => setNotice(String(error)));
   useEffect(() => {
     if (!open) return;
+    leavingForReview.current = false;
     const previous = document.activeElement as HTMLElement;
     panel.current?.querySelector<HTMLElement>('button')?.focus();
-    return () => { previous?.focus(); };
+    return () => { if (!leavingForReview.current) previous?.focus(); };
   }, [open]);
   const act = async (work: () => Promise<void>) => {
     if (busyRef.current) return;
@@ -166,6 +170,11 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
           <WorkflowButton onClick={close}>返回对话</WorkflowButton>
           {sessionTitle && <div aria-label="当前入口" style={{ width: '100%', color: 'var(--theme-text-muted)', fontSize: 12, overflowWrap: 'anywhere' }}>当前入口：{sessionRole || (mergeTarget ? '分支' : '会话')} · {sessionTitle}</div>}
         </header>}
+        <ReviewWorkspaceContext.Provider value={openReview && (target => {
+          leavingForReview.current = true;
+          close();
+          openReview(target);
+        })}>
         {mode === 'graph' ? <ProjectBranchGraph session={session} executor={executor} onOpenSession={id => { onOpenSession?.(id); close(); }}
           onOpenMerge={(source, parent) => { setMergeContext({ session: source, operation: undefined, target: parent }); setMode('merge'); }} /> : mode === 'merge' ? <ProjectMergePanel key={`${executor}:${mergeContext.session}:${mergeContext.target || ''}`} session={mergeContext.session} executor={executor}
           initialOperation={mergeContext.operation} fixedTarget={mergeContext.target}
@@ -209,6 +218,7 @@ export const ProjectTasksPanel: React.FC<Props> = ({ session, executor, backendI
             {notice && <p role="status" style={{ overflowWrap: 'anywhere' }}>{notice}</p>}
           </section>
         </div>}
+        </ReviewWorkspaceContext.Provider>
         {creationView && <footer style={{ flexShrink: 0, padding: '16px 24px', borderTop: '1px solid var(--theme-border, #dce1e8)' }}>
           {!unavailable && <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--theme-text-muted, #687487)' }}>创建后进入新对话，由你发送消息开始。</p>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>

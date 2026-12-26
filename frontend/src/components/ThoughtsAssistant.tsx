@@ -20,7 +20,7 @@ import {
 } from '../utils/thoughtsWindow';
 import { AdvancedPromptTextarea } from './AdvancedPromptTextarea';
 import { SpeechToTextControl } from './SpeechToTextControl';
-import { inspectionLabel, matchesThoughtsScope, mergeAsideTurns, sourceStatus, sourceRange, type ThoughtsInspection } from '../utils/thoughtsInspection';
+import { inspectionLabel, matchesThoughtsScope, mergeAsideTurns, sourceStatus, sourceRange, type ReviewCoverage, type ThoughtsInspection } from '../utils/thoughtsInspection';
 
 interface AsideTurn {
   id: string;
@@ -35,6 +35,82 @@ interface AsideTurn {
   createdAt?: number;
   inspection?: ThoughtsInspection;
 }
+
+function ReviewEvidence({ coverage }: { coverage: ReviewCoverage }) {
+  const { total, provided, partial } = coverage;
+  const missing = total - provided;
+  const title = total ? `已提供 ${provided}/${total} 个文件的差异` : '走查快照中没有变更文件';
+  const paths = (label: string, count: number, names: string[] = []) => count > 0 && <div style={{ marginTop: 4 }}>
+    <strong>{label} · {count} 个</strong>
+    {names.map(name => <div key={name}>{name}</div>)}
+    {count > names.length && <div>另有 {count - names.length} 个文件未列出</div>}
+  </div>;
+  return (
+    <details style={{ margin: '6px 0 0 27px', fontSize: 11, lineHeight: 1.6, overflowWrap: 'anywhere', color: 'var(--theme-text-muted)' }}>
+      <summary style={{ cursor: 'pointer', color: 'var(--theme-text)' }}>
+        {title}{partial > 0 && ` · 其中 ${partial} 个为节选`}{missing > 0 && ` · ${missing} 个未提供`}
+      </summary>
+      <div>按冻结报告中的文件去重统计。完整差异 {provided - partial} 个，仅表示本次回答收到的资料范围。</div>
+      {paths('仅提供节选', partial, coverage.partialPaths)}
+      {paths('未提供差异', missing, coverage.missingPaths)}
+    </details>
+  );
+}
+
+// 输入草稿时复用历史回答，流式更新只刷新对应的问题。
+const ThoughtTurn = React.memo(function ThoughtTurn({ turn, review, live, busy, sessionId, setDraft, setError }: {
+  turn: AsideTurn; review: boolean; live?: string; busy: boolean; sessionId: string;
+  setDraft: (value: string) => void; setError: (value: string) => void;
+}) {
+  const answering = turn.status === 'answering';
+  const answer = answering ? (live || turn.answer || '') : (turn.answer || '');
+  const coverage = turn.inspection?.reviewCoverage;
+  return (
+    <article style={turnStyle}>
+      {review && turn.contextDetail && <div title={turn.contextDetail}
+        style={{ ...attentionDetail, margin: '0 0 5px 27px' }}>{turn.contextDetail}</div>}
+      <div style={questionStyle}>
+        <span style={questionTag}>你</span>
+        <span style={{ whiteSpace: 'pre-wrap' }}>{turn.question}</span>
+        {!!turn.imageCount && <span style={{ color: 'var(--theme-text-muted)' }}>🖼️ {turn.imageCount}</span>}
+      </div>
+      <div role="status" aria-live="polite" style={{ margin: '7px 0 0 27px', fontSize: 11, lineHeight: 1.6, color: turn.status === 'error' ? 'var(--theme-error, #ef4444)' : 'var(--theme-text-muted)' }}>
+        {inspectionLabel(turn.status, turn.inspection)}
+        {turn.inspection?.message && <div>{turn.inspection.message}</div>}
+      </div>
+      {coverage && <ReviewEvidence coverage={coverage} />}
+      <div style={answerStyle}>
+        <span style={answerTag}>想</span>
+        {answer ? (
+          <MarkdownBody text={answer} style={{ flex: 1 }}
+            trailing={answering ? <span className="streaming-cursor">▍</span> : undefined} />
+        ) : <span style={{ color: 'var(--theme-text-muted)' }}>{answering ? '问题已接收，进度见上方。' : '本次没有生成回答；问题已保留。'}</span>}
+      </div>
+      {(!coverage || !!turn.inspection?.sources?.length) && <details style={{ margin: '8px 0 0 27px', fontSize: 10.5, color: 'var(--theme-text-muted)', overflowWrap: 'anywhere', lineHeight: 1.6 }}>
+        <summary style={{ cursor: 'pointer' }}>{coverage ? '其他查询来源' : '查询来源'}{turn.inspection?.sources?.length ? ` · ${turn.inspection.sources.length} 项` : ' · 未记录'}</summary>
+        {turn.inspection?.sampledAt && <div>运行状态采样：{new Date(turn.inspection.sampledAt * 1000).toLocaleString()}</div>}
+        {!turn.inspection?.sources?.length && <div>本条未记录项目文件来源，不表示已核验项目。</div>}
+        {turn.inspection?.sources?.map((source, index) => <div key={index} style={{ marginTop: 6 }}>
+          <div>{source.path || source.operation || '运行状态'} · {sourceStatus(source)}</div>
+          {source.change && <div>变更：{source.change}</div>}
+          {source.readAt && <div>读取：{new Date(source.readAt * 1000).toLocaleString()}</div>}
+          {source.revision && <div title={source.revision}>修订：{source.revision.slice(0, 16)}</div>}
+          {sourceRange(source) && <div>{sourceRange(source)}</div>}
+          {source.checked !== undefined && <div>文件勾选：{source.checked}/{source.total}；不等于人工验收</div>}
+        </div>)}
+      </details>}
+      {(turn.status === 'error' || turn.status === 'cancelled') && <div style={actionRow}>
+        <button style={quietButton} disabled={busy} onClick={() => { setDraft(turn.question); setError('原问题已填回，可编辑后发送为新请求；图片请按需重新附加。'); }}>编辑后重新提问</button>
+      </div>}
+      {turn.status === 'done' && turn.answer && (
+        <div style={actionRow}>
+          <button style={quietButton} onClick={() => void api.seqtaskAdd(sessionId, turn.answer)}>→ 加入主流程队列</button>
+          <button style={quietButton} onClick={() => void navigator.clipboard?.writeText(turn.answer)}>复制</button>
+        </div>
+      )}
+    </article>
+  );
+});
 
 interface Props {
   open: boolean;
@@ -301,7 +377,7 @@ export const ThoughtsAssistant: React.FC<Props> = ({
       }
       if (result.turnId) setAsides(previous => previous.some(turn => turn.id === result.turnId) ? previous : [...previous, {
         id: result.turnId!, question: question || '（图片）', answer: '', status: 'answering',
-        contextKey: context.key, contextKind: context.kind, contextLabel: context.label,
+        contextKey: context.key, contextKind: context.kind, contextLabel: context.label, contextDetail: context.detail,
         imageCount: outgoingImages.length,
         inspection: { requestId: result.turnId, phase: 'preparing', sequence: 0, message: '问题已接收，正在准备只读查询' },
       }]);
@@ -393,6 +469,7 @@ export const ThoughtsAssistant: React.FC<Props> = ({
       : { ...floatShell, width };
   const backendLabel = backends.find((item) => item.id === (asideBackendId || session?.backendId))?.label
     || (asideBackendId ? '旁路模型' : '跟随 Session');
+  const review = displayedAttention.key.startsWith('java-review:');
 
   return (
     <aside aria-label="俺寻思注意力助手" style={shellStyle}>
@@ -471,10 +548,19 @@ export const ThoughtsAssistant: React.FC<Props> = ({
           <span>{session ? `Session · ${session.title || session.name || session.id.slice(0, 8)}` : '尚未选择 Session'}</span>
           <span>{displayedAttention.imageAttachments?.length
             ? `已关联 ${displayedAttention.imageAttachments.length} 张框选图 · 发送时自动附带`
+            : review ? '发送时请求变更清单和差异'
             : displayedAttention.content ? '已附界面上下文（辅助理解）' : '当前关注对象已关联'}</span>
         </div>
         <div style={{ fontSize: 10.5, marginTop: 6, color: 'var(--theme-text-muted)', lineHeight: 1.5 }}>
-          可按问题只读查询当前项目与运行进度；不改文件、不控制主线。每次提问重新取证。
+          {review
+            ? <>
+              {displayedAttention.content && <details>
+                <summary style={{ cursor: 'pointer' }}>查看走查片段 · 报告覆盖范围见回答</summary>
+                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '18vh', overflow: 'auto' }}>{displayedAttention.content}</pre>
+              </details>}
+              {!displayedAttention.content && '当前查看历史提问，发送时会重新读取该报告。'}
+            </>
+            : '可按问题只读查询当前项目与运行进度；不改文件、不控制主线。每次提问重新取证。'}
         </div>
         {skillReferences.length > 0 && <div role="group" aria-label="附加 Skill 参考资料" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 11 }}>
           <span style={{ color: 'var(--theme-text-muted)' }}>本条参考资料</span>
@@ -516,55 +602,13 @@ export const ThoughtsAssistant: React.FC<Props> = ({
         {!loading && !sessionId && <div style={emptyStyle}>先选择一个 Session，俺寻思会跟随它以及你在界面里打开的文件和面板。</div>}
         {!loading && sessionId && visibleAsides.length === 0 && (
           <div style={emptyStyle}>
-            现在关注的是“{displayedAttention.label}”。你可以直接问“这个是什么意思”“这里该怎么改”，无需再复述对象。
+            {review && displayedAttention.content
+              ? '可以直接问「这次变更做了什么？」或点行号追问「这里会影响哪些调用方？」'
+              : <>现在关注的是“{displayedAttention.label}”。你可以直接问“这个是什么意思”“这里该怎么改”，无需再复述对象。</>}
           </div>
         )}
-        {visibleAsides.map((turn) => {
-          const answering = turn.status === 'answering';
-          const answer = answering ? (live[turn.id] || turn.answer || '') : (turn.answer || '');
-          return (
-            <article key={turn.id} style={turnStyle}>
-              <div style={questionStyle}>
-                <span style={questionTag}>你</span>
-                <span style={{ whiteSpace: 'pre-wrap' }}>{turn.question}</span>
-                {!!turn.imageCount && <span style={{ color: 'var(--theme-text-muted)' }}>🖼️ {turn.imageCount}</span>}
-              </div>
-              <div role="status" aria-live="polite" style={{ margin: '7px 0 0 27px', fontSize: 11, lineHeight: 1.6, color: turn.status === 'error' ? 'var(--theme-error, #ef4444)' : 'var(--theme-text-muted)' }}>
-                {inspectionLabel(turn.status, turn.inspection)}
-                {turn.inspection?.message && <div>{turn.inspection.message}</div>}
-              </div>
-              <div style={answerStyle}>
-                <span style={answerTag}>想</span>
-                {answer ? (
-                  <MarkdownBody text={answer} style={{ flex: 1 }}
-                    trailing={answering ? <span className="streaming-cursor">▍</span> : undefined} />
-                ) : <span style={{ color: 'var(--theme-text-muted)' }}>{answering ? '问题已接收，进度见上方。' : '本次没有生成回答；问题已保留。'}</span>}
-              </div>
-              <details style={{ margin: '8px 0 0 27px', fontSize: 10.5, color: 'var(--theme-text-muted)', overflowWrap: 'anywhere', lineHeight: 1.6 }}>
-                <summary style={{ cursor: 'pointer' }}>查询来源{turn.inspection?.sources?.length ? ` · ${turn.inspection.sources.length} 项` : ' · 未记录'}</summary>
-                {turn.inspection?.sampledAt && <div>运行状态采样：{new Date(turn.inspection.sampledAt * 1000).toLocaleString()}</div>}
-                {!turn.inspection?.sources?.length && <div>本条未记录项目文件来源，不表示已核验项目。</div>}
-                {turn.inspection?.sources?.map((source, index) => <div key={index} style={{ marginTop: 6 }}>
-                  <div>{source.path || source.operation || '运行状态'} · {sourceStatus(source)}</div>
-                  {source.change && <div>变更：{source.change}</div>}
-                  {source.readAt && <div>读取：{new Date(source.readAt * 1000).toLocaleString()}</div>}
-                  {source.revision && <div title={source.revision}>修订：{source.revision.slice(0, 16)}</div>}
-                  {sourceRange(source) && <div>{sourceRange(source)}</div>}
-                  {source.checked !== undefined && <div>文件勾选：{source.checked}/{source.total}；不等于人工验收</div>}
-                </div>)}
-              </details>
-              {(turn.status === 'error' || turn.status === 'cancelled') && <div style={actionRow}>
-                <button style={quietButton} disabled={busy} onClick={() => { setDraft(turn.question); setError('原问题已填回，可编辑后发送为新请求；图片请按需重新附加。'); }}>编辑后重新提问</button>
-              </div>}
-              {turn.status === 'done' && turn.answer && (
-                <div style={actionRow}>
-                  <button style={quietButton} onClick={() => void api.seqtaskAdd(sessionId, turn.answer)}>→ 加入主流程队列</button>
-                  <button style={quietButton} onClick={() => void navigator.clipboard?.writeText(turn.answer)}>复制</button>
-                </div>
-              )}
-            </article>
-          );
-        })}
+        {visibleAsides.map(turn => <ThoughtTurn key={turn.id} turn={turn} review={review}
+          live={live[turn.id]} busy={busy} sessionId={sessionId} setDraft={setDraft} setError={setError} />)}
         {otherBusy && <div style={backgroundBusy}>另一条注意力线程正在回答，可切回查看进度。</div>}
       </div>
 
@@ -574,9 +618,6 @@ export const ThoughtsAssistant: React.FC<Props> = ({
         {(submitting || submissionUnknown || stopping) && <div role="status" style={{ fontSize: 11, marginBottom: 7, color: 'var(--theme-accent)' }}>
           {stopping ? '正在停止旁路；主线继续运行' : submitting ? '正在提交问题…' : '提交结果待确认，未自动重试'}
         </div>}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 11, marginBottom: 6 }}>
-          <span>围绕当前 Session 提问 · @SKILL 仅为本条添加资料 · 可附截图</span>
-        </div>
         {images.length > 0 && (
           <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 8 }}>
             {images.map((image) => (
@@ -680,7 +721,7 @@ export const ThoughtsAssistantWindow: React.FC = () => {
       if (!cancelled) setSession(null);
     });
     return () => { cancelled = true; };
-  }, [attention.execKey, attention.label, attention.workingDir, sessionId]);
+  }, [attention.execKey, attention.workingDir, sessionId]);
 
   useEffect(() => {
     if (!sessionId || !session) return;
@@ -726,7 +767,8 @@ export const ThoughtsAssistantWindow: React.FC = () => {
         open
         standalone
         onClose={close}
-        session={session}
+        session={session?.id === sessionId && session?.execKey === attention.execKey
+          && (!attention.workingDir || session?.workingDir === attention.workingDir) ? session : null}
         attention={attention}
         backends={backends}
       />

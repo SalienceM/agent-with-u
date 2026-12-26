@@ -9,6 +9,7 @@ from scripts.package_policy import FROZEN_EXCLUDES, validate_analysis
 from src.package_readiness import SCHEDULE_MODULES
 
 datas = [('tools/engine-providers/awu-jdt-diagnostics.jar', 'engine-providers'), ('tools/engine-providers/typescript-diagnostics.cjs', 'engine-providers')]
+datas += [('src/backend/java_review/Analyzer.java', 'src/backend/java_review')]
 binaries = []
 hiddenimports = ['websockets', 'PIL.Image', 'httpx', 'claude_agent_sdk', 'qwen_code_sdk', 'anthropic', 'dashscope', 'edge_tts', 'yaml', 'pydantic_core', 'mcp', 'pathspec', 'tomli']
 _hdata, _hbinary, _himports = collect_harness()

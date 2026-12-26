@@ -203,6 +203,7 @@ async def _codex_text(backend: ModelBackend, content: str, rules: str,
         if context and context.native_id:
             params.pop('ephemeral', None)
             params['threadId'] = context.native_id
+            params['excludeTurns'] = True
         started = await conn.request('thread/resume' if context and context.native_id else 'thread/start', params, timeout=45)
         tid = (started.get("thread") or {}).get("id")
         if not tid:
@@ -446,7 +447,7 @@ async def send_text_only(backend: ModelBackend, *, content: str, constraints: st
         await backend.send_message(messages=[], content=content, images=images or None,
             session_id=session_id, message_id=message_id, on_delta=receive,
             model_override=model_override,
-            constraints=constraints, extra_tools=None, on_tool_call=None)
+            constraints=constraints, extra_tools=None, on_tool_call=None, text_only=True)
         if errors:
             raise RuntimeError(('图片与手册答疑失败，请确认当前模型支持图片。' if images else '文档答疑失败。') + errors[-1][:500])
         return

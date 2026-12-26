@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AWU v2 Java sample evidence bundle",
+  "type": "object",
+  "properties": {
+    "features": {
+      "type": "object",
+      "properties": {
+        "flight": {
+          "$ref": "#/$defs/pair"
+        },
+        "batch": {
+          "$ref": "#/$defs/pair"
+        }
+      },
+      "required": [
+        "flight",
+        "batch"
+      ],
+      "additionalProperties": false
+    },
+    "catalog": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "demo.catalog/1"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "definitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/def"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schema",
+        "version",
+        "definitions"
+      ],
+      "additionalProperties": false
+    },
+    "feature-delta": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "demo.feature-delta/1"
+        },
+        "catalogDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "factsDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "entries": {
+          "type": "object",
+          "properties": {
+            "flight": {
+              "$ref": "#/$defs/group"
+            },
+            "batch": {
+              "$ref": "#/$defs/group"
+            }
+          },
+          "required": [
+            "flight",
+            "batch"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "catalogDigest",
+        "factsDigest",
+        "entries"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "features",
+    "catalog",
+    "feature-delta"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "pair": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/side"
+        },
+        "head": {
+          "$ref": "#/$defs/side"
+        }
+      },
+      "required": [
+        "base",
+        "head"
+      ],
+      "additionalProperties": false
+    },
+    "side": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7}$"
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "nodes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      },
+      "required": [
+        "hash",
+        "files",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PARALLEL",
+                  "LOCK",
+                  "READ",
+                  "WRITE",
+                  "COND",
+                  "CALL",
+                  "LOOP",
+                  "GetMapping",
+                  "Scheduled",
+                  "RETURN"
+                ]
+              },
+              "value": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "kind",
+              "value",
+              "line",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "file",
+        "signature",
+        "start",
+        "end",
+        "facts"
+      ],
+      "additionalProperties": false
+    },
+    "def": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "PARALLEL",
+                "LOCK",
+                "READ",
+                "WRITE",
+                "COND"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "CALL"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "LOOP"
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "kind",
+            "min",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "proof": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "group": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "enum": [
+                "ADDED",
+                "REMOVED",
+                "CHANGED",
+                "KEPT"
+              ]
+            },
+            "before": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/proof"
+              },
+              "minItems": 0
+            },
+            "after": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/proof"
+              },
+              "minItems": 0
+            }
+          },
+          "required": [
+            "state",
+            "before",
+            "after"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

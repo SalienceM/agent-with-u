@@ -127,25 +127,24 @@ class OpenAICompatibleBackend(ModelBackend):
                 if not poe_chat_only:
                     req_json["stream_options"] = {"include_usage": True}
 
-                # ★ DEBUG：打印实际发给模型的完整消息（含约束/提示词），方便排查
-                print(f"\n[OpenAI DEBUG] ===== 发送给模型的消息 (round={_tool_round}) =====",
-                      file=sys.stderr, flush=True)
-                for _i, _m in enumerate(api_messages):
-                    _role = _m.get("role", "?")
-                    _c = _m.get("content", "")
-                    if isinstance(_c, list):
-                        # multimodal content
-                        _text_parts = [p.get("text", "") for p in _c if p.get("type") == "text"]
-                        _c_preview = " ".join(_text_parts)
-                    else:
-                        _c_preview = str(_c) if _c else ""
-                    # 截断太长的内容，只显示前500字
-                    if len(_c_preview) > 500:
-                        _c_preview = _c_preview[:500] + f"... (共{len(_c_preview)}字)"
-                    print(f"[OpenAI DEBUG] [{_i}] role={_role}: {_c_preview!r}",
+                # 受控文本解读不把问题、走查证据和未校验回答写入调试输出或聊天跟踪。
+                if not kwargs.get('text_only'):
+                    print(f"\n[OpenAI DEBUG] ===== 发送给模型的消息 (round={_tool_round}) =====",
                           file=sys.stderr, flush=True)
-                print(f"[OpenAI DEBUG] ===================================================\n",
-                      file=sys.stderr, flush=True)
+                    for _i, _m in enumerate(api_messages):
+                        _role = _m.get("role", "?")
+                        _c = _m.get("content", "")
+                        if isinstance(_c, list):
+                            _text_parts = [p.get("text", "") for p in _c if p.get("type") == "text"]
+                            _c_preview = " ".join(_text_parts)
+                        else:
+                            _c_preview = str(_c) if _c else ""
+                        if len(_c_preview) > 500:
+                            _c_preview = _c_preview[:500] + f"... (共{len(_c_preview)}字)"
+                        print(f"[OpenAI DEBUG] [{_i}] role={_role}: {_c_preview!r}",
+                              file=sys.stderr, flush=True)
+                    print(f"[OpenAI DEBUG] ===================================================\n",
+                          file=sys.stderr, flush=True)
 
                 for attempt in range(_MAX_RETRIES + 1):
                     if self.is_cancelled(session_id):
@@ -164,7 +163,8 @@ class OpenAICompatibleBackend(ModelBackend):
                              "maxAttempts": _MAX_RETRIES + 1,
                              "requestBytes": len(json.dumps(req_json, ensure_ascii=False).encode("utf-8"))})
                         from .call_trace import trace_request, trace_response
-                        trace_request("openai-http-body", req_json, "实际提交给 HTTP 客户端的 JSON 请求体，认证头未保存。")
+                        if not kwargs.get('text_only'):
+                            trace_request("openai-http-body", req_json, "实际提交给 HTTP 客户端的 JSON 请求体，认证头未保存。")
                         async with httpx.AsyncClient(timeout=120.0) as client:
                             async with client.stream(
                                 "POST",
@@ -205,7 +205,8 @@ class OpenAICompatibleBackend(ModelBackend):
                                         break
                                     try:
                                         parsed = json.loads(data)
-                                        trace_response("openai-sse", parsed, "供应商 SSE data JSON（脱敏）。")
+                                        if not kwargs.get('text_only'):
+                                            trace_response("openai-sse", parsed, "供应商 SSE data JSON（脱敏）。")
                                         if not poe_chat_only:
                                             turn_usage.observe(parsed.get("usage"))
                                         choice = (parsed.get("choices") or [{}])[0]

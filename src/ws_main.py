@@ -26,6 +26,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ from typing import Optional
 
 import websockets
 
+from .backend import paths
 from .backend.auth import AuthConfig, AuthGuard
 from .backend.bridge_ws import BridgeWS
 from .backend.clipboard import ClipboardHandler
@@ -53,9 +55,7 @@ def setup_logging() -> Path:
               ~/.agent-with-u/logs/backend.log（其他平台）
     只保留最近 1 MB，超出后轮转 3 份。
     """
-    from .backend import paths as _paths
-
-    log_file = _paths.log_file()
+    log_file = paths.log_file()
     log_file.parent.mkdir(parents=True, exist_ok=True)
 
     from logging.handlers import RotatingFileHandler
@@ -158,10 +158,7 @@ def patch_npm_path():
 
 
 def _get_pid_file(port: int) -> Path:
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA", Path.home())) / "AgentWithU"
-    else:
-        base = Path.home() / ".agent-with-u"
+    base = paths.runtime_root()
     base.mkdir(parents=True, exist_ok=True)
     return base / f"backend_{port}.pid"
 
@@ -241,8 +238,8 @@ def _ensure_single_instance(port: int) -> None:
     import time
 
     from .package_readiness import probe_root
-    if probe_root() is not None:
-        return  # 验证实例从不读取旧 PID 或终止其他实例；端口占用直接绑定失败。
+    if paths.desktop_trial() or probe_root() is not None:
+        return  # 验证和试用实例从不读取旧 PID 或终止其他实例；端口占用直接绑定失败。
 
     pid_file = _get_pid_file(port)
 
@@ -275,8 +272,8 @@ def _envbool(name: str) -> bool:
 def _default_local_identity_token() -> Optional[str]:
     """读取或创建本机身份密钥，兼容先启动 Python 的开发顺序。"""
     explicit = (os.environ.get("AGENT_WITH_U_LOCAL_IDENTITY_TOKEN") or "").strip()
-    if explicit:
-        return explicit
+    if explicit or paths.desktop_trial() or os.environ.get("AGENT_WITH_U_TRIAL_ORIGIN"):
+        return explicit or None
     path = Path.home() / ".agent-with-u" / "local-identity-token"
     try:
         token = path.read_text(encoding="utf-8").strip()
@@ -354,8 +351,6 @@ def resolve_device_identity(args: argparse.Namespace) -> tuple[str, str]:
     远程 UI 才能始终认得同一个节点。
     """
     import socket
-    from .backend import paths
-
     data_root = paths.data_root()
     id_file = data_root / "device-id"
     relay_config_file = data_root / "relay-node.json"
@@ -424,7 +419,30 @@ def build_auth_config(args: argparse.Namespace) -> AuthConfig:
         trust_forward_auth=bool(args.trust_forward_auth),
         trusted_proxies=proxies,
         local_identity_token=args.local_identity_token,
+        require_local_identity_token=paths.desktop_trial(),
     )
+
+
+def _trial_origin(args: argparse.Namespace) -> Optional[str]:
+    """必须在读取任何旧身份、初始化日志或启动自动任务前完成校验。"""
+    if not paths.desktop_trial():
+        if os.environ.get("AGENT_WITH_U_TRIAL_ORIGIN"):
+            raise ValueError("开发版启动标识缺失")
+        return None
+    paths.validate_trial_root()
+    if (args.bind != DEFAULT_HOST or args.web or args.trust_forward_auth or args.auth_token
+            or args.trusted_proxies or args.relay_url or args.relay_token):
+        raise ValueError("开发版仅支持独立的本机直连")
+    token = args.local_identity_token or ""
+    if len(token) < 32 or not token.isascii() or not (args.device_id or "").strip():
+        raise ValueError("开发版缺少独立身份")
+    origin = os.environ.get("AGENT_WITH_U_TRIAL_ORIGIN", "")
+    match = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{3,4})", origin)
+    ports = {args.port, args.port + 1, int(match[1]) if match else 0}
+    if (len(ports) != 3 or min(ports) < 1024 or max(ports) > 65535
+            or ports.intersection({DEFAULT_PORT - 1, DEFAULT_PORT, DEFAULT_PORT + 1})):
+        raise ValueError("开发版前端、执行端和回调需要独立的本机端口")
+    return origin
 
 
 def _portable_runtime_dir() -> Path:
@@ -466,8 +484,12 @@ def _validate_auth_for_bind(cfg: AuthConfig) -> None:
         sys.exit(2)
 
 
-async def main():
+async def main() -> None:
     args = parse_args()
+    try:
+        trial_origin = _trial_origin(args)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     device_auth = None
     if args.web:
         from .backend.device_auth import DeviceAuthStore
@@ -480,6 +502,12 @@ async def main():
         )
     auth_cfg = build_auth_config(args)
     auth_cfg.device_auth = device_auth
+
+    # 开发版用单独的 stdout 行通知监督进程。初次建立配置时，若干 store
+    # 也会向 stdout 写入日志，将这些输出送到原始 stderr，避免混进握手。
+    ready_stream = sys.stdout
+    if trial_origin:
+        sys.stdout = sys.stderr
 
     # 初始化日志系统
     log_file = setup_logging()
@@ -511,7 +539,11 @@ async def main():
     _validate_auth_for_bind(auth_cfg)
 
     patch_npm_path()
-    load_claude_settings()
+    if trial_origin:
+        # 避免共享客户端密钥进入工具进程；也不从用户配置间接注入运行目录和 Relay 参数。
+        os.environ.pop("AGENT_WITH_U_LOCAL_IDENTITY_TOKEN", None)
+    else:
+        load_claude_settings()
 
     # 单实例保证：杀旧实例 → 写 PID → 绑定端口
     _ensure_single_instance(args.port)
@@ -524,12 +556,16 @@ async def main():
     # Keep the historical default (44321 -> 44322) while allowing isolated
     # portable instances and tests to move the complete port triplet together.
     bridge._HTTP_API_PORT = args.port + 1
+    if trial_origin:
+        from .backend.dashscope_image import DashScopeImageBackend
+        DashScopeImageBackend._LOCAL_IMAGE_HTTP_PORT = bridge._HTTP_API_PORT
 
     logging.info(f"[ws_main] Starting WebSocket server on ws://{args.bind}:{args.port}")
     try:
         server = await websockets.serve(
             bridge.handle_client, args.bind, args.port,
             process_request=bridge.process_request,
+            origins=[trial_origin] if trial_origin else None,
             max_size=50 * 1024 * 1024,   # 50MB，支持大图片 base64
             ping_interval=30,             # 每 30 秒发送 ping
             ping_timeout=300,             # 允许 5 分钟无 pong（系统休眠/后台标签页节流）
@@ -553,7 +589,7 @@ async def main():
                 public_ws_url=args.public_ws_url,
             ).start()
     except OSError as e:
-        logging.error(f"[ws_main] Cannot bind {args.bind}:{args.port} even after clearing old instance: {e}")
+        logging.error(f"[ws_main] Cannot bind server: {e}")
         sys.exit(1)
     except RuntimeError as e:
         logging.error("[ws_main] Web UI startup failed: %s", e)
@@ -564,34 +600,39 @@ async def main():
     #   本地 /ws 连接始终保留，不因注册到 Relay 而失去自执行能力。
     from .backend.relay import RelayRuntimeManager
     device_id, device_name = resolve_device_identity(args)
-    relay_manager = RelayRuntimeManager(
-        bridge,
-        device_id=device_id,
-        device_name=device_name,
-        initial_url=args.relay_url or "",
-        initial_token=args.relay_token or "",
-    )
-    bridge.set_relay_runtime_manager(relay_manager)
-    relay_status = await relay_manager.start()
-    if relay_status.get("enabled"):
-        logging.info(
-            "[ws_main] Relay node enabled: device=%s (%s) -> %s; connected=%s",
-            relay_status.get("deviceId"), relay_status.get("deviceName"),
-            relay_status.get("url"), relay_status.get("connected"),
+    relay_manager = None
+    if not trial_origin:
+        relay_manager = RelayRuntimeManager(
+            bridge,
+            device_id=device_id,
+            device_name=device_name,
+            initial_url=args.relay_url or "",
+            initial_token=args.relay_token or "",
         )
-        if relay_status.get("lastError"):
-            logging.error("[ws_main] Relay node pending: %s", relay_status["lastError"])
+        bridge.set_relay_runtime_manager(relay_manager)
+        relay_status = await relay_manager.start()
+        if relay_status.get("enabled"):
+            logging.info(
+                "[ws_main] Relay node enabled: device=%s (%s) -> %s; connected=%s",
+                relay_status.get("deviceId"), relay_status.get("deviceName"),
+                relay_status.get("url"), relay_status.get("connected"),
+            )
+            if relay_status.get("lastError"):
+                logging.error("[ws_main] Relay node pending: %s", relay_status["lastError"])
 
     await bridge._session_prompt_scheduler.start()
     await bridge._sequence_scheduler.start()
     logging.info("[ws_main] Ready.")
+    if trial_origin:
+        print("AWU_TRIAL_READY", file=ready_stream, flush=True)
     try:
         async with server:
             await asyncio.Future()  # 永久运行直到进程被终止
     finally:
         await bridge._sequence_scheduler.stop()
         await bridge._session_prompt_scheduler.stop()
-        await relay_manager.stop()
+        if relay_manager is not None:
+            await relay_manager.stop()
         await asyncio.to_thread(bridge._session_store.close)
 
 

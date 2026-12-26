@@ -1,0 +1,1772 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>AWU 2.2 · Java 架构走查｜维护入口</title><style>*{box-sizing:border-box}html{scroll-padding-top:66px}body{margin:0;background:#f5f7fb;color:#25364d;font:15px/1.8 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}header{height:54px;display:flex;gap:17px;align-items:center;border-bottom:1px solid #dae2ec;background:white;padding:0 max(22px,calc((100% - 1230px)/2));position:sticky;top:0;z-index:4;color:#47566c;font-size:14px}header b{letter-spacing:.4px;color:#4338c0;font-size:19px}header em{margin-left:auto;font-style:normal;font-size:12px;background:#f0edff;color:#5145b7;padding:2px 10px;border-radius:5px}.grid{display:grid;grid-template-columns:216px minmax(0,1fr);gap:32px;max-width:1274px;margin:23px auto;padding:0 22px}nav{position:sticky;top:72px;max-height:calc(100vh - 80px);overflow-y:auto;align-self:start}nav p{margin:13px 9px 7px;font-size:12px;color:#677a92;font-weight:600}nav a{color:#35445f;display:block;padding:6px 9px;border-radius:6px}nav a:hover{background:#e6eafa;text-decoration:none}nav small{font:12px Consolas,monospace;color:#808eaa;margin-right:14px}main{min-width:0}a{color:#423ec0;text-decoration:none}a:hover{text-decoration:underline}section,.intro{background:white;border:1px solid #dde3ee;border-radius:10px;padding:25px 35px;margin-bottom:20px;overflow-wrap:anywhere}section:target{border-color:#9c9be3}.intro{background:#202c4b;color:#d9e4fb;padding:30px 35px}.intro h1{color:#fff;font-size:29px;line-height:1.4;margin:0 0 9px;letter-spacing:.2px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:23px}.actions a{background:#354566;color:white;padding:6px 14px;border-radius:6px;font-size:14px}.actions a:first-child{background:white;color:#302e82;font-weight:bold}.row{display:flex;justify-content:space-between;font-size:13px;color:#657992;padding-bottom:12px;border-bottom:1px solid #edf0f8}.row span{color:#5553bd;font-weight:bold}.back{display:inline-block;font-size:13px;margin-top:13px}h1,h2,h3,h4{line-height:1.5;color:#14233c}h1{font-size:23px;margin:20px 0 10px}h2{font-size:20px;margin:29px 0 10px}h3{font-size:17px;margin:24px 0 9px}h4{font-size:15px;margin:20px 0 7px;color:#4256a4}p{margin:10px 0}li{margin:6px 0}ol,ul{padding-left:1.6em}.tw{overflow-x:auto}table{border-collapse:collapse;min-width:600px;width:100%;font-size:14px;line-height:1.65}th,td{text-align:left;vertical-align:top;padding:10px 11px;border:1px solid #e2e7f1}th{background:#f1f4fa;color:#3c4e6a}td:first-child{min-width:86px;max-width:240px;color:#1e3053;font-weight:600}tr:nth-child(even){background:#fafbff}pre,code{font:13px/1.7 Consolas,"Courier New",monospace}code{background:#eef2fa;padding:2px 5px;border-radius:4px}pre{overflow:auto;background:#1d2740;border-radius:8px;padding:16px;color:#eef3ff}pre code{background:inherit;padding:0}figure{background:#f7f9ff;border-radius:10px;margin:16px auto;text-align:center;padding:17px}figure svg{max-width:100%;width:auto;max-height:620px}.task-list{list-style:none;padding-left:2px}.task{color:#5665b4}
+@media(max-width:840px){.grid{display:flex;flex-direction:column;margin:12px 0;padding:0 11px;gap:12px}nav{position:static;max-height:none;width:100%;display:flex;overflow-x:auto;white-space:nowrap}nav a{background:#e7ebf7;margin-right:6px;padding:5px 10px;font-size:13px}nav p,nav small{display:none}header{padding:0 12px;gap:9px}header span,header em{font-size:12px}body{font-size:14px}section,.intro{padding:17px 16px}h1,.intro h1{font-size:21px}h2{font-size:18px}.actions{gap:8px}.actions a{font-size:12px;padding:5px 8px}header em{padding:3px 6px}}@media print{header,nav,.actions,.back,.row a{display:none}.grid{display:block}section,figure,pre{border:none;break-before:page}pre,figure{break-before:auto;break-inside:avoid}.tw{overflow:visible}body{background:white;font-size:12px}table{min-width:0;font-size:11px}}
+</style></head>
+<body id="top"><header><b>AWU</b><span>AgentWithU　/　工程设计</span><em>V2　·　待实施</em></header>
+<div class="grid"><nav><p>阅读目录　/　Java 走查</p><a href="#start"><small>01</small>接手指南</a><a href="#experience"><small>02</small>架构与交互</a><a href="#proposal"><small>03</small>变更提案</a><a href="#design"><small>04</small>技术设计</a><a href="#tasks"><small>05</small>实施清单</a><a href="#acceptance"><small>06</small>验收矩阵</a><a href="#proof"><small>07</small>样例复现</a><p>OpenSpec　/　7 项能力</p><a href="#java-architecture-baseline"><small>08</small>架构基线</a><a href="#review-path-diff"><small>09</small>路径差异</a><a href="#review-logic-graph"><small>10</small>逻辑图</a><a href="#review-feature-catalog"><small>11</small>特征清单</a><a href="#review-policy-decision"><small>12</small>规则与决策</a><a href="#review-baseline-history"><small>13</small>基线历史</a><a href="#review-assistant"><small>14</small>走查助手</a></nav><main>
+<div class="intro"><h1>Java 架构走查工作台</h1><div class="lead">从完整架构进入，沿受影响的调用链核对分支、读写和并发变化。</div>
+<div class="actions"><a href="#experience">阅读设计</a><a href="../../openspec/changes/add-java-review-workbench/examples/review-128.html">离线样例 #128 ↗</a><a href="https://awu-path-review.swearingenbarbara19.chatgpt.site/">私有交互原型 ↗</a></div></div>
+<section id="start"><div class="row"><span>接手指南</span><a href="../../docs/java-review-workbench/README.md">查看 Markdown ↗</a></div><h1 id="start-agentwithu-维护入口--java-架构走查">AgentWithU 维护入口 · Java 架构走查</h1>
+<p>AWU 2.2　/　工程设计 V2　/　2026-12-12　/　待实施</p>
+<p><a href="#experience">架构与交互</a> · <a href="https://awu-path-review.swearingenbarbara19.chatgpt.site/">在线交互原型</a> · <a href="../../openspec/changes/add-java-review-workbench/examples/review-128.html">PR #128 走查证据</a></p>
+<p><strong>维护会话从这里开始。</strong> 当前变更为 <code>add-java-review-workbench</code>，提案位于 <code>openspec/changes/add-java-review-workbench/</code>。资料包含可复跑的 Java 示例，尚未接入 AWU 的实际工程。打开文档不会启动任务、修改会话或调用模型。在线原型需要原账号，工程资料和样例可离线阅读。</p>
+<h2 id="start-接手顺序">接手顺序</h2>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>要找什么</th>
+<th>入口</th>
+<th>重点</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>产品体验</td>
+<td><a href="#experience">架构、特征与逻辑走查</a></td>
+<td>同图切换基线、Diff 与变更后。保留未变路径，按层级展开</td>
+</tr>
+<tr class="even">
+<td>工程边界</td>
+<td><a href="#proposal">提案</a> · <a href="#design">技术设计</a></td>
+<td>Java 解析、语义校准、版本治理、规则与后端适配</td>
+</tr>
+<tr class="odd">
+<td>实施与验收</td>
+<td><a href="#tasks">任务清单</a> · <a href="#acceptance">验收矩阵</a></td>
+<td>先跑通无模型走查。首轮关注 A01–A08 和 B01–B10</td>
+</tr>
+<tr class="even">
+<td>数据与复现</td>
+<td><a href="#proof">样例说明</a> · <a href="../../openspec/changes/add-java-review-workbench/contracts/artifact.schema.json">静态产物契约</a> · <a href="../../openspec/changes/add-java-review-workbench/contracts/feature-bundle.schema.json">特征契约</a></td>
+<td>每个判断都应回到对应版本的方法、行号和证据</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="start-必须延续的设计决策">必须延续的设计决策</h2>
+<ol type="1">
+<li>架构图是统一入口。先展示全图和变化位置，再深入入口路径、Service 控制流及代码。桌面端全图默认叠加，路径和逻辑默认左右对照，可切换布局。</li>
+<li>结构和行为分开比较。Feature 清单可独立维护。区分方法自身与下游可达的读、写、锁、并发和循环层数。规则负责判定，AI 解释证据，研发人员作决定。</li>
+<li>固定源版本、提取配置、基线、特征清单和规则版本。刷新产生候选，保留旧结论供回放。模型关闭或切换后端不改变静态证据。</li>
+<li>先核对本地版本中的工作区、差异入口、前后端通信、任务与模型适配接口。Java 是首期被分析的语言，提案未要求改造 AWU 的宿主技术栈。实现时保留同一目录中已有的开发进度。</li>
+</ol>
+<h2 id="start-两组回归样例">两组回归样例</h2>
+<ul>
+<li><strong>#128 航班查询</strong>　三个入口中查询和导出受影响，定时同步未变。原来的 DAO 写方法仍在，变化在于两个上游入口开始可达它。核对 <code>CacheAside.java</code> 第 11 行和 <code>CacheDao.java</code> 第 9 行。</li>
+<li><strong>#207 批处理</strong>　八组共 128 个入口，两处方法修改影响 32 个入口。调用关系不变，旧侧锁被移除，新侧出现并行流，显式循环最大层数从 2 升到 5。</li>
+</ul>
+<h2 id="start-本地复核">本地复核</h2>
+<p>在项目根目录用 PowerShell 运行以下命令。仅阅读设计无须安装工具。复跑需要 OpenSpec CLI、JDK 17 或 21、Python 3.10+。最后的契约检查还需要 jsonschema 4.x。若 Python 启动器名为 <code>py</code>，可将 <code>python</code> 换成 <code>py -3</code>。</p>
+<pre class="powershell"><code>openspec validate add-java-review-workbench --strict --no-interactive
+Push-Location .\openspec\changes\add-java-review-workbench\proof
+try {
+    python -B -X utf8 verify.py
+    python -B -X utf8 trace_features.py
+    python -B -X utf8 project_features.py
+    python -B -X utf8 check_contracts.py
+} finally {
+    Pop-Location
+}</code></pre>
+<p>OpenSpec 为实施依据。离线页面是本次设计快照，后续进度请以变更目录内的文件为准。</p>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="experience"><div class="row"><span>架构与交互</span><a href="../../openspec/changes/add-java-review-workbench/architecture-review.md">查看 Markdown ↗</a></div><h1 id="experience-在架构图上走查--第二版">在架构图上走查 · 第二版</h1>
+<p><strong>产品判断</strong>　评审人先确认系统的全貌和本次改动的边界，然后选择有疑问的 Service 进入方法逻辑。Diff 是贯穿架构、路径、逻辑和源码的比较状态。Feature 补充调用图中看不出来的代码性质。评审结论由人给出。</p>
+<p><a href="https://awu-path-review.swearingenbarbara19.chatgpt.site/">打开交互原型</a> · 私有演示，需要原账号。本文与随附金标可独立使用。</p>
+<h2 id="experience-1-四种视图共用一份选择">1　四种视图，共用一份选择</h2>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>视图</th>
+<th>先回答什么</th>
+<th>默认对比</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>架构</td>
+<td>哪一层、哪一组功能受影响，其他入口在哪里</td>
+<td>同位叠加，保留未变骨架</td>
+<td>点模块查直接特征与下游特征，或展开入口</td>
+</tr>
+<tr class="even">
+<td>路径</td>
+<td>从入口出发，哪些调用被替换，哪些支路仍在</td>
+<td>左旧右新，两边各自列出完整的可解析链路</td>
+<td>选调用方、被调方法、读写目标</td>
+</tr>
+<tr class="odd">
+<td>逻辑</td>
+<td>什么条件触发返回、循环、加锁、并发和写入</td>
+<td>左旧右新，节点含源行与效果</td>
+<td>点步骤看证据，选被调方法继续下钻</td>
+</tr>
+<tr class="even">
+<td>源码</td>
+<td>两侧具体改了什么，这条意见针对哪一行</td>
+<td>左旧右新，方法和文件可切换</td>
+<td>看原始 diff、写评论、回到原图</td>
+</tr>
+</tbody>
+</table></div>
+<p>全局一张图便于读共享依赖。左右两张图适合核对一个局部操作前后的顺序及条件。宽屏允许手动叠加或拆分整图。竖屏采用上下对照，缩小后仍能读出方法名和分支。叠加只能用于关系图，流程图两侧各自保持真实分支顺序。</p>
+<p><strong>建议的视图状态</strong>　<code>{project, baseTree, headTree, baselineRevision, catalogDigest, ruleDigest, mode, level, layoutByLevel, visibleGroups, entryId, symbolId, occurrenceId, side, filter, viewportByLevel}</code>。分析输入与用户视角单独存储。切换布局不启动新分析。项目进入当前基线，PR 进入同一张图并开启 Diff。选择历史基线时明示其代码版本与语义修订，PR 的比较基点另列。对齐版本不唯一时不沿用旧评论。</p>
+<p><strong>交互约定</strong></p>
+<ol type="1">
+<li>默认展示全部入口，受影响和未变分别计数。单击共享方法选中它，列出全部调用方。选中一个入口时沿途高亮，其他分支只降亮度。显式筛选才隐藏无关入口。</li>
+<li>展开组只改变细节。图中只保留少量高优先级标签，余项进入详情。能按新增、移除、变化筛选，也能从某项反向寻找命中入口和直接证据。</li>
+<li>视图复用语义 ID 与已选版本。无对应节点时标记缺失，允许退到上游。返回时恢复原来的选择、展开和滚动。原始文件视图保留，无法归入任何入口的行也可走查。</li>
+<li>走查助手读当前版本、方法和证据。回答分别标注可验证事实、风险推断和建议。没有报告就把测试覆盖标为未知。无模型时所有静态视图照常可用。</li>
+</ol>
+<h2 id="experience-2-全路径的工程边界">2　全路径的工程边界</h2>
+<p>将“全”定义为给定代码、依赖及配置下已解析的全部节点和边都可查询，每个入口和分析缺口都有位置。一次运行的顺序、分支条件能否同时成立、线程时序，都需额外证据。入口数、静态链路数、执行轨迹数分别标明。禁止把 32 个受影响入口说成 32 处代码修改。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>处理步骤</th>
+<th>具体做法</th>
+<th>防止的错误</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>建索引</td>
+<td>两侧分别建入口、正反向调用、调用点、控制流、效果、未解析边索引</td>
+<td>旧路径消失后在 head 找不到</td>
+</tr>
+<tr class="even">
+<td>对齐</td>
+<td>按签名和调用点指纹匹配，得到两侧并集用于排版。可达关系始终在各自的图上算</td>
+<td>把旧边与新边拼成现实中不存在的路径</td>
+</tr>
+<tr class="odd">
+<td>求影响</td>
+<td>以边变化、方法体变化、条件、资源与特征变化作种子，在两侧反向求入口并去重</td>
+<td>调用图未动就漏掉锁和并发变化</td>
+</tr>
+<tr class="even">
+<td>压缩</td>
+<td>强连通分量收缩递归，按功能或模块聚合。每组携带去重的入口、变化、未变和未知计数</td>
+<td>大项目全量绘制变成难读的网状图</td>
+</tr>
+<tr class="odd">
+<td>展开</td>
+<td>展开某组和上下游邻接，虚拟列表加载入口。可见范围按 cursor 续查，标明折叠与未知</td>
+<td>把未加载误判为没有</td>
+</tr>
+<tr class="even">
+<td>恢复路径</td>
+<td>对选中入口，按目标与条件展开支路。短链可先显示，所有其他边仍有索引</td>
+<td>新增长旁路被已有最短路径掩盖</td>
+</tr>
+</tbody>
+</table></div>
+<p>不要预先穷举所有简单路径。递归提供回边和成员入口，无法给出有限数量时显示关系、边界和剩余分支。跨线程、存储衔接和消息不能画成同步调用。静态图未覆盖的反射、动态代理、外部系统必须保留缺口。示例中有限无环的小图可以列出全部静态链路。</p>
+<h2 id="experience-3-feature-是可定位的代码性质">3　Feature 是可定位的代码性质</h2>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>概念</th>
+<th>查询增加缓存时的实例</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>事实 Fact</td>
+<td>CacheAside.load 在第 11 行调用 CacheDao.put</td>
+</tr>
+<tr class="even">
+<td>效果 Effect</td>
+<td>DAO 的 SQL 声明显示对 flight_cache 有写入意图</td>
+</tr>
+<tr class="odd">
+<td>特征 Feature</td>
+<td>缓存编排自身命中回填调用。Service 下游新增可达写。DAO 自身一直有写声明</td>
+</tr>
+<tr class="even">
+<td>规则 Rule</td>
+<td>受约束的查询入口不能新增可达写，R01 对此入口生效</td>
+</tr>
+<tr class="odd">
+<td>决策 Decision</td>
+<td>维护者决定调整实现、修订约束或走有范围与期限的例外</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>定义字段</strong>　稳定 ID、修订、展示名、语言、所需提取器与版本、匹配条件、度量、区间、证据要求、适用范围、启用状态、发布人。采用白名单条件组合。AI 可以根据已提取事实提出候选定义，经人试算后发布。尚未支持的信号需要提取器扩展，不能依赖描述文字直接得出确定结论。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>定义</th>
+<th>本次可复跑的证据</th>
+<th>上线需补的边界</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>并发</td>
+<td>解析到 Java 集合 parallelStream 调用</td>
+<td>线程池、异步框架分别建子类。记录任务体与提交点，实际并发仍未知</td>
+</tr>
+<tr class="even">
+<td>锁</td>
+<td>synchronized 语句块</td>
+<td>同步方法、显式锁、锁对象与保护范围。换锁对象也要提示</td>
+</tr>
+<tr class="odd">
+<td>数据库读写</td>
+<td>样例的 SELECT 与 REPLACE 声明</td>
+<td>按工程支持真实 ORM、SQL 和存储过程。动态语句保留未知</td>
+</tr>
+<tr class="even">
+<td>循环深度</td>
+<td>for、增强 for、while、do-while 的最大显式词法嵌套，区间为 1–3、4、≥5</td>
+<td>0 不命中。相邻循环不相加。不同可执行体分别度量，流式 API 不等同显式循环</td>
+</tr>
+<tr class="odd">
+<td>自定义回填</td>
+<td>调用目标为 CacheDao.put</td>
+<td>生产使用解析的全限定符号，保留重载、调用方、条件和定位</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>差异计算</strong>　直接证据保留源码版本、符号、调用点、原值、归一化上下文与行列范围。下游特征引用直接证据和可达链，模块内来源与跨模块来源分列。一个入口命中同一 DAO 多次，入口总数只记一，调用点全部保留。每侧先聚合再比较，分别报告新增、移除、变化、保留、未知。无证据且解析不全时不能断言移除。行号只用于定位。深度 2 → 3 属同档属性变化，2 → 5 同时展示原始值与档位迁移。入口始终可写但新增另一个写目标时仍报告变化。</p>
+<p><strong>可刷新产物</strong>　事实与控制流以代码树、依赖、配置、提取器及 schema 版本标识。特征投影再绑定清单摘要。比较结果绑定两侧快照、共同清单、语义版本和规则包，审阅意见固定到这个组合。清单版本变化对两侧同时重算，事实不够则先补采。历史回看继续使用原组合。停用显示项不解除固定版本的硬性约束。恢复发布新修订并保留旧版本。</p>
+<h2 id="experience-4-让方法流程与源码互证">4　让方法流程与源码互证</h2>
+<p>先通过 AST 和类型解析得到带位置的语句、调用和声明。再建方法内控制流图，按基本块组织普通语句，分支、循环、返回、异常出口和副作用作为显式边界。调用点链接被调图，默认折叠，展开时标明方法边界。多态保留候选目标。递归形成回边或引用。优先按语义锚点、目标和控制上下文对齐两侧，拆分或合并无法一对一对应时保留多方证据。</p>
+<figure><svg role="img" aria-label="回填条件与写入位置"
+ viewBox="0.00 0.00 329.16 539.16" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" transform="scale(1 1) rotate(0) translate(10.08 529.08)">
+<title>G</title>
+<!-- A -->
+<g class="node">
+<title>A</title>
+<path fill="#e3e9ff" stroke="#8497e7" d="M139,-519C139,-519 39,-519 39,-519 33,-519 27,-513 27,-507 27,-507 27,-495 27,-495 27,-489 33,-483 39,-483 39,-483 139,-483 139,-483 145,-483 151,-489 151,-495 151,-495 151,-507 151,-507 151,-513 145,-519 139,-519"/>
+<text text-anchor="middle" x="89" y="-497.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">FlightService.find</text>
+</g>
+<!-- B -->
+<g class="node">
+<title>B</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M135.5,-458C135.5,-458 42.5,-458 42.5,-458 36.5,-458 30.5,-452 30.5,-446 30.5,-446 30.5,-434 30.5,-434 30.5,-428 36.5,-422 42.5,-422 42.5,-422 135.5,-422 135.5,-422 141.5,-422 147.5,-428 147.5,-434 147.5,-434 147.5,-446 147.5,-446 147.5,-452 141.5,-458 135.5,-458"/>
+<text text-anchor="middle" x="89" y="-436.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">CacheAside.load</text>
+</g>
+<!-- A&#45;&gt;B -->
+<g class="edge">
+<title>A&#45;&gt;B</title>
+<path fill="none" stroke="#647598" d="M89,-482.93C89,-477.48 89,-471.33 89,-465.45"/>
+<polygon fill="#647598" stroke="#647598" points="91.45,-465.23 89,-458.23 86.55,-465.23 91.45,-465.23"/>
+</g>
+<!-- C -->
+<g class="node">
+<title>C</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M147,-397C147,-397 31,-397 31,-397 25,-397 19,-391 19,-385 19,-385 19,-373 19,-373 19,-367 25,-361 31,-361 31,-361 147,-361 147,-361 153,-361 159,-367 159,-373 159,-373 159,-385 159,-385 159,-391 153,-397 147,-397"/>
+<text text-anchor="middle" x="89" y="-375.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">读 flight_cache · L5</text>
+</g>
+<!-- B&#45;&gt;C -->
+<g class="edge">
+<title>B&#45;&gt;C</title>
+<path fill="none" stroke="#647598" d="M89,-421.93C89,-416.48 89,-410.33 89,-404.45"/>
+<polygon fill="#647598" stroke="#647598" points="91.45,-404.23 89,-397.23 86.55,-404.23 91.45,-404.23"/>
+</g>
+<!-- D -->
+<g class="node">
+<title>D</title>
+<path fill="#fff2d7" stroke="#d1a64d" d="M77.52,-332.52C77.52,-332.52 11.48,-312.48 11.48,-312.48 5.74,-310.74 5.74,-307.26 11.48,-305.52 11.48,-305.52 77.52,-285.48 77.52,-285.48 83.26,-283.74 94.74,-283.74 100.48,-285.48 100.48,-285.48 166.52,-305.52 166.52,-305.52 172.26,-307.26 172.26,-310.74 166.52,-312.48 166.52,-312.48 100.48,-332.52 100.48,-332.52 94.74,-334.26 83.26,-334.26 77.52,-332.52"/>
+<text text-anchor="middle" x="89" y="-305.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">命中？· L6</text>
+</g>
+<!-- C&#45;&gt;D -->
+<g class="edge">
+<title>C&#45;&gt;D</title>
+<path fill="none" stroke="#647598" d="M89,-360.84C89,-355.47 89,-349.34 89,-343.25"/>
+<polygon fill="#647598" stroke="#647598" points="91.45,-343.16 89,-336.16 86.55,-343.16 91.45,-343.16"/>
+</g>
+<!-- E -->
+<g class="node">
+<title>E</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M105,-247C105,-247 25,-247 25,-247 19,-247 13,-241 13,-235 13,-235 13,-223 13,-223 13,-217 19,-211 25,-211 25,-211 105,-211 105,-211 111,-211 117,-217 117,-223 117,-223 117,-235 117,-235 117,-241 111,-247 105,-247"/>
+<text text-anchor="middle" x="65" y="-225.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">返回缓存 · L7</text>
+</g>
+<!-- D&#45;&gt;E -->
+<g class="edge">
+<title>D&#45;&gt;E</title>
+<path fill="none" stroke="#647598" d="M81.67,-284.17C78.7,-274.51 75.27,-263.38 72.3,-253.73"/>
+<polygon fill="#647598" stroke="#647598" points="74.63,-252.97 70.23,-247 69.95,-254.41 74.63,-252.97"/>
+<text text-anchor="middle" x="82" y="-262" font-family="Microsoft YaHei, sans-serif" font-size="10.00" fill="#586988">是</text>
+</g>
+<!-- F -->
+<g class="node">
+<title>F</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M239,-247C239,-247 163,-247 163,-247 157,-247 151,-241 151,-235 151,-235 151,-223 151,-223 151,-217 157,-211 163,-211 163,-211 239,-211 239,-211 245,-211 251,-217 251,-223 251,-223 251,-235 251,-235 251,-241 245,-247 239,-247"/>
+<text text-anchor="middle" x="201" y="-225.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">读 flight · L9</text>
+</g>
+<!-- D&#45;&gt;F -->
+<g class="edge">
+<title>D&#45;&gt;F</title>
+<path fill="none" stroke="#647598" d="M115.26,-289.71C131.73,-278.24 153.03,-263.41 170.28,-251.39"/>
+<polygon fill="#647598" stroke="#647598" points="172.1,-253.12 176.44,-247.1 169.3,-249.09 172.1,-253.12"/>
+<text text-anchor="middle" x="164" y="-262" font-family="Microsoft YaHei, sans-serif" font-size="10.00" fill="#586988">否</text>
+</g>
+<!-- G -->
+<g class="node">
+<title>G</title>
+<path fill="#fff2d7" stroke="#d1a64d" d="M189.36,-183.09C189.36,-183.09 104.64,-161.91 104.64,-161.91 98.82,-160.46 98.82,-157.54 104.64,-156.09 104.64,-156.09 189.36,-134.91 189.36,-134.91 195.18,-133.46 206.82,-133.46 212.64,-134.91 212.64,-134.91 297.36,-156.09 297.36,-156.09 303.18,-157.54 303.18,-160.46 297.36,-161.91 297.36,-161.91 212.64,-183.09 212.64,-183.09 206.82,-184.54 195.18,-184.54 189.36,-183.09"/>
+<text text-anchor="middle" x="201" y="-155.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">有数据？· L10</text>
+</g>
+<!-- F&#45;&gt;G -->
+<g class="edge">
+<title>F&#45;&gt;G</title>
+<path fill="none" stroke="#647598" d="M201,-210.84C201,-205.47 201,-199.34 201,-193.25"/>
+<polygon fill="#647598" stroke="#647598" points="203.45,-193.16 201,-186.16 198.55,-193.16 203.45,-193.16"/>
+</g>
+<!-- H -->
+<g class="node">
+<title>H</title>
+<path fill="#fae2e6" stroke="#d998a6" d="M182.5,-97C182.5,-97 97.5,-97 97.5,-97 91.5,-97 85.5,-91 85.5,-85 85.5,-85 85.5,-73 85.5,-73 85.5,-67 91.5,-61 97.5,-61 97.5,-61 182.5,-61 182.5,-61 188.5,-61 194.5,-67 194.5,-73 194.5,-73 194.5,-85 194.5,-85 194.5,-91 188.5,-97 182.5,-97"/>
+<text text-anchor="middle" x="140" y="-75.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">调用 put · L11</text>
+</g>
+<!-- G&#45;&gt;H -->
+<g class="edge">
+<title>G&#45;&gt;H</title>
+<path fill="none" stroke="#647598" d="M183.68,-135.86C175.6,-125.52 165.99,-113.23 157.84,-102.81"/>
+<polygon fill="#647598" stroke="#647598" points="159.72,-101.24 153.48,-97.24 155.86,-104.26 159.72,-101.24"/>
+<text text-anchor="middle" x="176" y="-112" font-family="Microsoft YaHei, sans-serif" font-size="10.00" fill="#586988">是</text>
+</g>
+<!-- I -->
+<g class="node">
+<title>I</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M245,-36C245,-36 157,-36 157,-36 151,-36 145,-30 145,-24 145,-24 145,-12 145,-12 145,-6 151,0 157,0 157,0 245,0 245,0 251,0 257,-6 257,-12 257,-12 257,-24 257,-24 257,-30 251,-36 245,-36"/>
+<text text-anchor="middle" x="201" y="-14.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">返回 row · L13</text>
+</g>
+<!-- G&#45;&gt;I -->
+<g class="edge">
+<title>G&#45;&gt;I</title>
+<path fill="none" stroke="#647598" d="M206.55,-133.26C210.22,-113.65 213.88,-85.55 211,-61 210.31,-55.14 209.1,-48.91 207.75,-43.09"/>
+<polygon fill="#647598" stroke="#647598" points="210.06,-42.21 206,-36 205.3,-43.39 210.06,-42.21"/>
+<text text-anchor="middle" x="218" y="-76.5" font-family="Microsoft YaHei, sans-serif" font-size="10.00" fill="#586988">否</text>
+</g>
+<!-- H&#45;&gt;I -->
+<g class="edge">
+<title>H&#45;&gt;I</title>
+<path fill="none" stroke="#647598" d="M157.64,-60.93C164.04,-54.75 171.35,-47.68 178.13,-41.12"/>
+<polygon fill="#647598" stroke="#647598" points="179.86,-42.86 183.18,-36.23 176.45,-39.34 179.86,-42.86"/>
+</g>
+</g>
+</svg>
+</figure>
+<p>上图只表达新版本正常分支。旧版本直接查询 flight 后返回。L11 能追到 CacheDao.java L9 的 SQL 声明，调用发生的条件与被调方法的效果均要可点。没有异常处理证据时，写失败是否影响原查询列为待验证。样例 DAO 为占位实现，上图没有运行结果。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>情形</th>
+<th>应核对的证据</th>
+<th>期望的测试断言</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>缓存命中</td>
+<td>真分支提前返回</td>
+<td>不回源、不写缓存</td>
+</tr>
+<tr class="even">
+<td>未命中且回源有数据</td>
+<td>缓存读、航班读、写声明</td>
+<td>写入目标和次数符合已批准设计，返回查询结果</td>
+</tr>
+<tr class="odd">
+<td>未命中且回源为空</td>
+<td>第二次判断走否</td>
+<td>无回填，空值处理与接口约定一致</td>
+</tr>
+<tr class="even">
+<td>写入抛错</td>
+<td>调用及异常边界</td>
+<td>由维护者明确失败、降级或补偿语义后验证</td>
+</tr>
+<tr class="odd">
+<td>新增并行且撤锁</td>
+<td>任务体、读写共享状态、旧保护区</td>
+<td>核对乱序、重复、失败重试、幂等性及容量。无测试时保留未知</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="experience-5-交付给-awu-的实现顺序">5　交付给 AWU 的实现顺序</h2>
+<ol type="1">
+<li><strong>先固定证据。</strong> 使用 proof 与 examples 复跑两组输入。对宿主已有的源码快照和任务能力做映射。按完整签名和源码范围存储事实，首期可用文件和轻量索引。是否需要图数据库由实际检索和容量结果决定。</li>
+<li><strong>先跑通一条人工走查。</strong> 从 PR 进入全图，展开导出，选择共享 Service，沿缓存未命中分支到写入位置，查看只读规则、测试证据、源码评论，再原路返回。关闭模型也应可用。</li>
+<li><strong>检查拓扑没有变化的情形。</strong> 128 个调度入口按 8 组显示。筛选移除同步锁，两个修改点共影响 32 个入口。旧版是同步块内的两层循环，新版对记录使用并行流并进入五层循环。写审计的调用仍在，两版写入所处的控制环境不同。读写目标相同不能推出影响相同。</li>
+<li><strong>接入治理与助手。</strong> 为清单、基线与规则分别做发布、试算、回退和权限。上下文包含比较 ID、选中节点、证据白名单、Feature 增减及未知边界。模型仅能总结或建议，不能修改事实或批准走查。</li>
+</ol>
+<h3 id="experience-产物分工与当前完成度">产物分工与当前完成度</h3>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>位置</th>
+<th>可以验证</th>
+<th>尚待接入</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>私有交互原型</td>
+<td>切换架构 Diff、聚合展开、前后流程与源码联动、特征重算与历史、原有走查材料</td>
+<td>两个固定工程，流程布局和分支表达按样例预设，未连接真实仓库或模型</td>
+</tr>
+<tr class="even">
+<td><code>proof/</code> 与 <code>examples/</code></td>
+<td>对随附源码重建调用、读写、条件、锁、并行和循环证据，复算入口特征变化</td>
+<td>通用 CFG、完整动态解析、线程安全证明与大仓性能均需实测</td>
+</tr>
+<tr class="odd">
+<td><code>contracts/</code></td>
+<td>正常样例的静态事实及引用约束</td>
+<td>新增正式 CFG、未知、候选、图分页、提取器能力版本以及权限模型</td>
+</tr>
+<tr class="even">
+<td><code>specs/</code> 与 <code>tasks.md</code></td>
+<td>产品行为和可执行验收步骤</td>
+<td>宿主的代码实现、集成和上线决策</td>
+</tr>
+</tbody>
+</table></div>
+<p>交互原型可选两个工程，各提供一对代码样例。航班工程的多个基线修订展示人工语义校准，底层源码版本保持不变。切换任意历史 Git 修订仍是正式产品要求。</p>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="proposal"><div class="row"><span>变更提案</span><a href="../../openspec/changes/add-java-review-workbench/proposal.md">查看 Markdown ↗</a></div><h1 id="proposal-在完整-java-架构上比较路径方法逻辑与代码特征">在完整 Java 架构上比较路径、方法逻辑与代码特征</h1>
+<h2 id="proposal-why">Why</h2>
+<p>文件差异能定位改动行，却让评审人自己补全调用方、分层和数据副作用。无论前置编码采用 OpenSpec、分步指令还是直接生成，团队都需要用同一套可追溯的证据核对实现和架构约束。</p>
+<h2 id="proposal-what-changes">What Changes</h2>
+<ul>
+<li><p>以架构图为走查的起点。项目打开选定版本，PR 打开同一架构图的 Diff 模式。未变入口作为上下文保留，支持按模块展开、路径高亮、双版对照、逻辑图和源码定位。</p></li>
+<li><p>建立独立的 Feature 清单。把并发、锁、读写、循环层数以及项目自定义命中点映射到模块与入口，区分直接和可达。特征变化单独呈现，规则引用明确的证据执行政策。</p></li>
+<li><p>新增方法流程图。宽屏路径、方法和源码默认左右对照，支持上下布局。关键步骤回到各自版本的 Java 行及资源证据。</p></li>
+<li><p>在现有项目及 PR / 工作区差异入口增加“代码走查”。项目首次分析生成候选基线，评审人可通过五步校准确认功能、入口、分层和边界。</p></li>
+<li><p>对两个固定代码版本生成静态事实快照，按入口汇总新增、删除、改道、逻辑变化和未知项。路径、源码、规则、测试证据与评论互相定位。</p></li>
+<li><p>在相同的证据上运行可版本化规则。自动摘要与问答使用现有平台后端。模型停用时保留核心走查能力。</p></li>
+<li><p>允许刷新、复核、发布、回退和历史回放。待审 PR 的改动和模型建议均不得直接成为正式基线。</p></li>
+</ul>
+<h2 id="proposal-capabilities">Capabilities</h2>
+<h3 id="proposal-new-capabilities">New Capabilities</h3>
+<ul>
+<li><code>java-architecture-baseline</code> 识别 Java 工程、入口、结构与资源，校准业务语义并呈现分层视图。</li>
+<li><code>review-path-diff</code> 计算双版本差异、关联受影响入口、展示证据与行内评论。</li>
+<li><code>review-feature-catalog</code> 维护特征定义，重算并比较两版命中，定位到直接与下游证据。</li>
+<li><code>review-logic-graph</code> 展开带有条件、返回、循环、调用与副作用证据的流程图。</li>
+<li><code>review-policy-decision</code> 执行规则、评估测试证据、记录人工结论和过期状态。</li>
+<li><code>review-baseline-history</code> 管理不可变产物、刷新漂移、并发发布、回退与重放。</li>
+<li><code>review-assistant</code> 将宿主的后端能力用于摘要和上下文问答，验证引用并隔离模型权限。</li>
+</ul>
+<h3 id="proposal-modified-capabilities">Modified Capabilities</h3>
+<p>当前为独立提案。合入宿主前检查现有能力目录，若已存在相同能力，应把重叠条款调整为对应能力的 MODIFIED，并保留完整原文语义。</p>
+<h2 id="proposal-impact">Impact</h2>
+<ul>
+<li>宿主复用项目、身份、工作区、任务队列、后端选择与审计。实际接口和模块路径待接收会话比对。</li>
+<li>新增隔离的 Java 分析进程、产物存储和前端走查视图。默认只读仓库，先在本地记录结论。向远端提交评论或阻止合并属于另行启用的能力。</li>
+<li>首期验收以一个真实 Java 17 项目和一组固定样例为限。动态代理、完整前端执行、跨仓 RPC、全量运行时追踪和自动改码均不承诺全覆盖。</li>
+<li>试点时独立开关可撤回菜单和新增任务，不影响现有会话、编码、构建与 PR 流程。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="design"><div class="row"><span>技术设计</span><a href="../../openspec/changes/add-java-review-workbench/design.md">查看 Markdown ↗</a></div><h1 id="design-代码走查工作台--技术与交互设计">代码走查工作台 · 技术与交互设计</h1>
+<p>第二版以 <a href="#experience">架构、特征与逻辑走查</a> 规定交互顺序、差异口径、静态产物和交付切片。本文保留宿主边界、提取、基线治理、规则与 AI 接入设计。</p>
+<h2 id="design-context">Context</h2>
+<p>本文把 AWU 暂作承载工作台的宿主，把 Agent OSU 暂作提供会话与 backend 能力的一侧。两者可能是同一工程的两个称呼，不据此拆服务。接手时先映射实际模块和接口。下文所有组件、位置、权限名都是设计建议。用户希望 Java 优先，面向架构师、开发者和 reviewer，在已有习惯内使用。</p>
+<p>一个关键例子是“为查询加缓存”。作者修改两份文件，文件差异只显示查询服务改调缓存。评审人关心的却是导出是否也走到缓存、空结果会不会写、写失败是否拖垮查询、哪条团队规则被触发。系统应能从这些问题反查代码。</p>
+<h2 id="design-goals--non-goals">Goals / Non-Goals</h2>
+<ul>
+<li>交付可核对、可重建、可局部刷新的工程事实。支持从应用到功能、入口、逻辑层、模块、方法、调用点和资源的逐层浏览。</li>
+<li>在常用 Git 工作流内支持 PR、任意选定的两个提交、会话开始到工作区当前状态。首次接入先建档。日常从完整架构进入，在原图突出当前改动。</li>
+<li>分别回答“代码里存在什么”“团队要求什么”“本次发生什么”“这些变化可能意味着什么”。前三项都可独立于图形布局与模型使用。</li>
+<li>首期边界为 Java 17、单仓、单应用、允许多个构建模块，优先 Spring MVC、定时任务和一类项目真实持久层。角色、页面、外部服务先作为显式边界。全语言建模、执行所有分支、全网拓扑和自动合并不进入首期。</li>
+<li>“理解完成”按声明的分析范围度量。一个系统不能靠问完五次问题就认定已理解所有路径。</li>
+</ul>
+<h2 id="design-decisions">Decisions</h2>
+<h3 id="design-1-工作台的两条入口">1. 工作台的两条入口</h3>
+<p>项目首次打开时先跑静态发现，产出候选功能和未知项。问答只处理影响结构的少数歧义。从 PR 打开时在全图开启 Diff。两条入口使用同一套节点 ID 和证据。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>区域</th>
+<th>项目建档</th>
+<th>PR 与工作区走查</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>顶部</td>
+<td>源树、选用配置、当前版本、刷新与校准</td>
+<td>base/head、绑定基线、覆盖缺口、规则状态、走查意见</td>
+</tr>
+<tr class="even">
+<td>左侧</td>
+<td>入口、功能、视图、约束</td>
+<td>全入口树、变更与 Feature 筛选、文件、未映射项、规则</td>
+</tr>
+<tr class="odd">
+<td>中间</td>
+<td>层次图、清单、技术栈、范围</td>
+<td>架构叠加 → 路径对照 → 方法逻辑 → 源码，保留选择</td>
+</tr>
+<tr class="even">
+<td>右侧</td>
+<td>节点出处、解释与校准</td>
+<td>直接与下游特征、来源证据、关联入口和可收起的问答</td>
+</tr>
+<tr class="odd">
+<td>窄屏</td>
+<td>节点证据抽屉</td>
+<td>保留当前图与代码，目录和助手各自按需打开</td>
+</tr>
+</tbody>
+</table></div>
+<p>入口即上下文。用户切换路径时图、解释、测试候选和选择都要同步。文件差异允许独立查看。全图默认叠加，路径与逻辑在桌面默认左右对照，窄屏上下排列。用文字和线型区分变化。全局按功能或模块聚合，保留每个入口、可达关系与异常边界的展开索引。导航可用键盘和深链接，浏览器返回时保留视角。图以外提供等价可读清单。</p>
+<h3 id="design-2-用户参与的五个问题">2. 用户参与的五个问题</h3>
+<p>问题依据静态扫描产生选项，不要求架构师先画完图。首轮可跳过，缺失项进入待确认清单。对已有项目，只有发生冲突的锚点需要重问。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>轮次</th>
+<th>问题与默认值</th>
+<th>保存位置</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>这次要理解哪些功能，主要由 HTTP、页面角色还是调度触发？允许混合，默认保留全部。</td>
+<td>profile、关注顺序、范围</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>哪些入口代表核心功能？选扫描出的 controller、job、显式方法或手工补充。</td>
+<td>functionId 与 entryId 的多对多映射</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>哪些包、模块和外部依赖组成逻辑层？默认按注解、构建模块和调用关系聚类，可修正。</td>
+<td>layerBinding、外部边界、人工锁</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>每个重点入口允许读写什么？是否允许缓存写入、事件发布、跨层调用？</td>
+<td>规则草稿、资源类别、例外，需独立确认</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>预览主路径，哪些命名、缺口、排除范围和错误映射需要保留？</td>
+<td>语义候选、确认者与适用范围</td>
+</tr>
+</tbody>
+</table></div>
+<p>查询型应用先展示 GET 到读写资源。带前端的应用允许人工绑定“运营人员 → 导出按钮 → HTTP 请求”。定时应用先给出“触发器 → 调度抢占 → 封口 → 快照 → 消费者”。最后一个示例中，若生产者创建 READY 记录、消费者靠轮询获取，使用同一表/状态协议关联，不能画成方法直接调用。没有配置或版本证据时，两侧各自收口为待确认边界。原型的定时入口使用简化的同步任务，向导第 3、4 步演示视图偏好和复核顺序，正式版才编辑分层和策略。</p>
+<h3 id="design-3-事实语义与评审记录分开存">3. 事实、语义与评审记录分开存</h3>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>产物</th>
+<th>必要字段</th>
+<th>谁能改变下一版</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SourceManifest</td>
+<td>repoId、tree/commit、工作区清单、目标 JDK、模块、锁定依赖、生成源摘要、profile</td>
+<td>只读仓库适配</td>
+</tr>
+<tr class="even">
+<td>FactSnapshot</td>
+<td>入口、符号、调用点、资源与副作用、出处、解析状态、诊断、覆盖分母</td>
+<td>固定版本分析器</td>
+</tr>
+<tr class="odd">
+<td>ArchitectureOverlay</td>
+<td>功能、角色、逻辑层、外部边界、人工锚点、显式排除、冲突</td>
+<td>架构师确认。AI 只产生建议</td>
+</tr>
+<tr class="even">
+<td>BaselineRevision</td>
+<td>factId、overlayId、规则版本、父版本、审批人、状态事件</td>
+<td>有权限的发布者</td>
+</tr>
+<tr class="odd">
+<td>ReviewSnapshot</td>
+<td>两端事实、基线、差异、映射证据、规则结果、意图、测试清单</td>
+<td>走查核心。输入变化创建新版本</td>
+</tr>
+<tr class="even">
+<td>AssistantRun</td>
+<td>模型、版本或宿主返回标识、模板摘要、证据白名单、结构化结果、耗时</td>
+<td>独立追加</td>
+</tr>
+<tr class="odd">
+<td>DecisionEvent</td>
+<td>reviewId、作者、证据锚点、处理意见、例外、过期原因</td>
+<td>人工追加</td>
+</tr>
+</tbody>
+</table></div>
+<p>推荐可读 JSON + JSON Schema，按内容寻址保存大对象。体量增长后分块，局部邻接和反向索引用宿主已有关系库或轻量本地索引。图是事实的投影，坐标、收起状态和会话不参加事实散列。首期不需要专用图数据库或向量数据库。AST 保留源码语法层次，跨文件连接需要符号解析、框架绑定及持久层证据。只存 Mermaid、SVG 或自然语言会丢掉反查所需身份。</p>
+<figure><svg role="img" aria-label="静态分析与评审流程"
+ viewBox="0.00 0.00 343.16 536.16" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g class="graph" transform="scale(1 1) rotate(0) translate(10.08 526.08)">
+<title>G</title>
+<!-- S -->
+<g class="node">
+<title>S</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M150,-516C150,-516 77,-516 77,-516 71,-516 65,-510 65,-504 65,-504 65,-492 65,-492 65,-486 71,-480 77,-480 77,-480 150,-480 150,-480 156,-480 162,-486 162,-492 162,-492 162,-504 162,-504 162,-510 156,-516 150,-516"/>
+<text text-anchor="middle" x="113.5" y="-494.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">锁定两个源树</text>
+</g>
+<!-- P -->
+<g class="node">
+<title>P</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M152.5,-456C152.5,-456 74.5,-456 74.5,-456 68.5,-456 62.5,-450 62.5,-444 62.5,-444 62.5,-432 62.5,-432 62.5,-426 68.5,-420 74.5,-420 74.5,-420 152.5,-420 152.5,-420 158.5,-420 164.5,-426 164.5,-432 164.5,-432 164.5,-444 164.5,-444 164.5,-450 158.5,-456 152.5,-456"/>
+<text text-anchor="middle" x="113.5" y="-434.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">Java 分析进程</text>
+</g>
+<!-- S&#45;&gt;P -->
+<g class="edge">
+<title>S&#45;&gt;P</title>
+<path fill="none" stroke="#647598" d="M113.5,-479.91C113.5,-474.77 113.5,-469.01 113.5,-463.49"/>
+<polygon fill="#647598" stroke="#647598" points="115.95,-463.17 113.5,-456.17 111.05,-463.17 115.95,-463.17"/>
+</g>
+<!-- F -->
+<g class="node">
+<title>F</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M156,-396C156,-396 71,-396 71,-396 65,-396 59,-390 59,-384 59,-384 59,-372 59,-372 59,-366 65,-360 71,-360 71,-360 156,-360 156,-360 162,-360 168,-366 168,-372 168,-372 168,-384 168,-384 168,-390 162,-396 156,-396"/>
+<text text-anchor="middle" x="113.5" y="-374.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">两侧事实与缺口</text>
+</g>
+<!-- P&#45;&gt;F -->
+<g class="edge">
+<title>P&#45;&gt;F</title>
+<path fill="none" stroke="#647598" d="M113.5,-419.91C113.5,-414.77 113.5,-409.01 113.5,-403.49"/>
+<polygon fill="#647598" stroke="#647598" points="115.95,-403.17 113.5,-396.17 111.05,-403.17 115.95,-403.17"/>
+</g>
+<!-- D -->
+<g class="node">
+<title>D</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M231,-336C231,-336 146,-336 146,-336 140,-336 134,-330 134,-324 134,-324 134,-312 134,-312 134,-306 140,-300 146,-300 146,-300 231,-300 231,-300 237,-300 243,-306 243,-312 243,-312 243,-324 243,-324 243,-330 237,-336 231,-336"/>
+<text text-anchor="middle" x="188.5" y="-314.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">路径与代码差异</text>
+</g>
+<!-- F&#45;&gt;D -->
+<g class="edge">
+<title>F&#45;&gt;D</title>
+<path fill="none" stroke="#647598" d="M135.6,-359.91C143.46,-353.83 152.42,-346.9 160.7,-340.5"/>
+<polygon fill="#647598" stroke="#647598" points="162.26,-342.39 166.3,-336.17 159.27,-338.51 162.26,-342.39"/>
+</g>
+<!-- G -->
+<g class="node">
+<title>G</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M97,-276C97,-276 12,-276 12,-276 6,-276 0,-270 0,-264 0,-264 0,-252 0,-252 0,-246 6,-240 12,-240 12,-240 97,-240 97,-240 103,-240 109,-246 109,-252 109,-252 109,-264 109,-264 109,-270 103,-276 97,-276"/>
+<text text-anchor="middle" x="54.5" y="-254.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">规则与测试证据</text>
+</g>
+<!-- D&#45;&gt;G -->
+<g class="edge">
+<title>D&#45;&gt;G</title>
+<path fill="none" stroke="#647598" d="M149.02,-299.91C133.89,-293.36 116.49,-285.83 100.78,-279.03"/>
+<polygon fill="#647598" stroke="#647598" points="101.56,-276.7 94.16,-276.17 99.61,-281.2 101.56,-276.7"/>
+</g>
+<!-- Q -->
+<g class="node">
+<title>Q</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M228,-276C228,-276 155,-276 155,-276 149,-276 143,-270 143,-264 143,-264 143,-252 143,-252 143,-246 149,-240 155,-240 155,-240 228,-240 228,-240 234,-240 240,-246 240,-252 240,-252 240,-264 240,-264 240,-270 234,-276 228,-276"/>
+<text text-anchor="middle" x="191.5" y="-254.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">只读证据选择</text>
+</g>
+<!-- D&#45;&gt;Q -->
+<g class="edge">
+<title>D&#45;&gt;Q</title>
+<path fill="none" stroke="#647598" d="M189.38,-299.91C189.65,-294.77 189.95,-289.01 190.23,-283.49"/>
+<polygon fill="#647598" stroke="#647598" points="192.7,-283.28 190.61,-276.17 187.8,-283.03 192.7,-283.28"/>
+</g>
+<!-- H -->
+<g class="node">
+<title>H</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M311,-396C311,-396 214,-396 214,-396 208,-396 202,-390 202,-384 202,-384 202,-372 202,-372 202,-366 208,-360 214,-360 214,-360 311,-360 311,-360 317,-360 323,-366 323,-372 323,-372 323,-384 323,-384 323,-390 317,-396 311,-396"/>
+<text text-anchor="middle" x="262.5" y="-374.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">已确认分层与入口</text>
+</g>
+<!-- H&#45;&gt;D -->
+<g class="edge">
+<title>H&#45;&gt;D</title>
+<path fill="none" stroke="#647598" d="M240.7,-359.91C232.94,-353.83 224.1,-346.9 215.93,-340.5"/>
+<polygon fill="#647598" stroke="#647598" points="217.42,-338.56 210.4,-336.17 214.4,-342.41 217.42,-338.56"/>
+</g>
+<!-- U -->
+<g class="node">
+<title>U</title>
+<path fill="#e3e9ff" stroke="#8497e7" d="M165,-96C165,-96 80,-96 80,-96 74,-96 68,-90 68,-84 68,-84 68,-72 68,-72 68,-66 74,-60 80,-60 80,-60 165,-60 165,-60 171,-60 177,-66 177,-72 177,-72 177,-84 177,-84 177,-90 171,-96 165,-96"/>
+<text text-anchor="middle" x="122.5" y="-74.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">开发者走查视图</text>
+</g>
+<!-- G&#45;&gt;U -->
+<g class="edge">
+<title>G&#45;&gt;U</title>
+<path fill="none" stroke="#647598" d="M61.02,-239.93C73.21,-208.04 99.46,-139.32 113.39,-102.86"/>
+<polygon fill="#647598" stroke="#647598" points="115.79,-103.43 116,-96.02 111.21,-101.68 115.79,-103.43"/>
+</g>
+<!-- R -->
+<g class="node">
+<title>R</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M85,-336C85,-336 24,-336 24,-336 18,-336 12,-330 12,-324 12,-324 12,-312 12,-312 12,-306 18,-300 24,-300 24,-300 85,-300 85,-300 91,-300 97,-306 97,-312 97,-312 97,-324 97,-324 97,-330 91,-336 85,-336"/>
+<text text-anchor="middle" x="54.5" y="-314.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">固定规则包</text>
+</g>
+<!-- R&#45;&gt;G -->
+<g class="edge">
+<title>R&#45;&gt;G</title>
+<path fill="none" stroke="#647598" d="M54.5,-299.91C54.5,-294.77 54.5,-289.01 54.5,-283.49"/>
+<polygon fill="#647598" stroke="#647598" points="56.95,-283.17 54.5,-276.17 52.05,-283.17 56.95,-283.17"/>
+</g>
+<!-- J -->
+<g class="node">
+<title>J</title>
+<path fill="#e3e9ff" stroke="#8497e7" d="M177,-36C177,-36 68,-36 68,-36 62,-36 56,-30 56,-24 56,-24 56,-12 56,-12 56,-6 62,0 68,0 68,0 177,0 177,0 183,0 189,-6 189,-12 189,-12 189,-24 189,-24 189,-30 183,-36 177,-36"/>
+<text text-anchor="middle" x="122.5" y="-14.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">人工意见与审批记录</text>
+</g>
+<!-- U&#45;&gt;J -->
+<g class="edge">
+<title>U&#45;&gt;J</title>
+<path fill="none" stroke="#647598" d="M122.5,-59.91C122.5,-54.77 122.5,-49.01 122.5,-43.49"/>
+<polygon fill="#647598" stroke="#647598" points="124.95,-43.17 122.5,-36.17 120.05,-43.17 124.95,-43.17"/>
+</g>
+<!-- A -->
+<g class="node">
+<title>A</title>
+<path fill="#e3e9ff" stroke="#8497e7" d="M224,-216C224,-216 151,-216 151,-216 145,-216 139,-210 139,-204 139,-204 139,-192 139,-192 139,-186 145,-180 151,-180 151,-180 224,-180 224,-180 230,-180 236,-186 236,-192 236,-192 236,-204 236,-204 236,-210 230,-216 224,-216"/>
+<text text-anchor="middle" x="187.5" y="-194.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">宿主后端适配</text>
+</g>
+<!-- Q&#45;&gt;A -->
+<g class="edge">
+<title>Q&#45;&gt;A</title>
+<path fill="none" stroke="#647598" d="M190.32,-239.91C189.97,-234.77 189.57,-229.01 189.19,-223.49"/>
+<polygon fill="#647598" stroke="#647598" points="191.61,-222.98 188.68,-216.17 186.72,-223.32 191.61,-222.98"/>
+</g>
+<!-- V -->
+<g class="node">
+<title>V</title>
+<path fill="#ffffff" stroke="#afbcd2" d="M226,-156C226,-156 141,-156 141,-156 135,-156 129,-150 129,-144 129,-144 129,-132 129,-132 129,-126 135,-120 141,-120 141,-120 226,-120 226,-120 232,-120 238,-126 238,-132 238,-132 238,-144 238,-144 238,-150 232,-156 226,-156"/>
+<text text-anchor="middle" x="183.5" y="-134.9" font-family="Microsoft YaHei, sans-serif" font-size="12.00" fill="#16233e">验证引用和范围</text>
+</g>
+<!-- A&#45;&gt;V -->
+<g class="edge">
+<title>A&#45;&gt;V</title>
+<path fill="none" stroke="#647598" d="M186.32,-179.91C185.97,-174.77 185.57,-169.01 185.19,-163.49"/>
+<polygon fill="#647598" stroke="#647598" points="187.61,-162.98 184.68,-156.17 182.72,-163.32 187.61,-162.98"/>
+</g>
+<!-- V&#45;&gt;U -->
+<g class="edge">
+<title>V&#45;&gt;U</title>
+<path fill="none" stroke="#647598" d="M165.53,-119.91C159.38,-114.06 152.41,-107.43 145.89,-101.24"/>
+<polygon fill="#647598" stroke="#647598" points="147.32,-99.21 140.55,-96.17 143.94,-102.77 147.32,-99.21"/>
+</g>
+</g>
+</svg>
+</figure>
+<h3 id="design-4-java-分析流程">4. Java 分析流程</h3>
+<ol type="1">
+<li>锁定源码。识别 Maven / Gradle 模块、源集、依赖、编译选项、配置和生成源。默认只读，不自动执行仓库脚本、注解处理器或测试。缺少类型信息时列出缺口。需要构建产物时复用可信 CI 输出或明确授权的隔离构建。</li>
+<li>Java 探针首选 JDK 编译器 Tree API，获取语法树、绑定符号、源码范围和编译诊断。以真实工程验证 classpath 和增量性能。若宿主长期持有 IDE 级索引，优先复用。解析错误恢复要求高时，再对比 JDT。字节码可补足编译后代码，不能替代源码证据。</li>
+<li>读 Spring 映射时合并类和方法路由，识别 HTTP 方法、调度表达式、配置占位符和条件。将声明的调用目标和运行时实现候选分开。单实现也要注明依赖的 profile、Bean 名和限定符，多实现保留集合。异步、事件、事务、AOP、反射分别说明解析来源。</li>
+<li>识别 MyBatis XML/注解、JDBC 或团队实际 DAO。先提供一个可验证的适配器，以表、操作和 SQL 出处为准。动态表、存储过程、触发器或外部请求无法确认时显示未知。写库、缓存、队列、对象存储和外部调用分维度记录。GET、find、readOnly 均不能单凭名字或声明认定没有副作用。</li>
+<li>保存调用点和证据，分别维护正向、反向索引。按强连通分量压缩递归，保留回边。跨线程与存储关联使用不同边型。展示图以入口为起点，以资源或外部边界为终点。静态图表明可能可达，不能推定执行次数、实际时序或已提交事务。</li>
+</ol>
+<p><strong>识别状态。</strong> DECLARED 表示可直接读取的声明，RESOLVED 表示该范围内唯一确定的静态绑定，CANDIDATE 表示存在候选，UNRESOLVED 表示缺证据，OBSERVED 表示某次运行有独立轨迹。人工与模型属于来源维度。一个人工确认的功能名称不能把候选调用改成 RESOLVED。</p>
+<p><strong>读写口径。</strong> 对每种资源，汇总已解析路径内出现的 R 和 W，同时保留 mayRead、mayWrite、unknown。无发现与无法判断分开。存在不确定写分派时显示“已见读，可能写”。入口数、读写资源数和线上流量分别度量。可以由人标注“本应用主要承载查询”，实际 QPS 比例需另接运行指标。</p>
+<h3 id="design-5-版本对齐与差异算法">5. 版本对齐与差异算法</h3>
+<p><strong>三个参照物。</strong> B 是最近确认的架构语义，L 是本次代码起点，H 是待审代码。PR 优先接受宿主明确的两个不可变版本，否则选唯一 merge-base 与 head。工作区可选择上一次人工检查点、会话起点或 HEAD，冻结 staged、unstaged 和允许纳入的未跟踪文件并显示清单。基点不唯一、版本不可取或范围不全时提示原因。语义 B 先映射到 L，再投影 H。B 到 L 的累计变化单列，不向当前 PR 归因。</p>
+<p><strong>可比性。</strong> 比较器要求分析器、提取规则、目标语言和解析策略相同。依赖或 profile 若由 PR 本身修改，展示为配置变化，并在必要时分离变量重算。外部环境漂移应固定后重跑，否则标记不可比。将代码、工具、人工语义、AI 解释和策略变化拆开。历史重现直接读旧产物。</p>
+<p><strong>身份。</strong> 仓库 + 模块 + 二进制类名 + 方法名 + JVM 描述符可区分重载。入口另有 HTTP 动词与路径、调度器 Bean 与触发标识等逻辑键。调用点用调用者、目标、边型、归一化局部语法位置和同型实例序号。文件与行号用于定位。移动和改名先用 Git 与类型/方法体指纹生成候选，只有一对一且证据充分才映射，存在多个候选时显示待确认。业务锚点的 ID 独立于符号与显示名。</p>
+<p><strong>计算顺序。</strong></p>
+<ol type="1">
+<li>对齐方法与调用点，在相同范围求节点、边、入口、效果和声明差集。方法体、SQL、配置、事务、条件、顺序和异常处理分别算变化。纯格式和注释可折叠，原始 diff 始终可访问。</li>
+<li>以变化的调用者、方法、SQL、配置绑定和消失节点为种子，在 L 与 H 的反向索引分别找入口，取并集。不得仅按被调用方法的全部调用方泛化。例如 A 新调用 B，不能把所有其他复用 B 的入口都标成已受影响。</li>
+<li>对每个候选入口计算可达资源集合与证据。满足旧直连删除、两端可配对、新路径存在时将删除及新增组织为改道。旧直连保留则显示并行分支。B 仍在图中时不得误报 B 被删除。</li>
+<li>每个变更原因先出一条最小证据链，可展开更多。图的展示预算不限制规则计算。若计算也截断，输出 UNKNOWN、边界与原因。完整静态候选集合也不能证明同一输入可走通所有分支。</li>
+<li>生成未映射文件和证据缺口清单，包含部署脚本、配置、SQL、生成源等。规则独立于 AI 运行。AI 仅解释已完成的差异。</li>
+</ol>
+<p><strong>性能。</strong> 首次全量提取，之后按文件内容、模块依赖和编译配置复用。签名、注入配置、公共依赖或 SQL 映射改变需反向失效。范围未知时退回模块或全仓重建。避免枚举所有简单路径，缓存组件到资源的可达摘要，查询时按需恢复证据链。增量结果抽样和全量比对，发现不一致禁用相应缓存。</p>
+<h3 id="design-6-怎样判断符合希望的修改方式">6. 怎样判断“符合希望的修改方式”</h3>
+<p>意图层允许输入 <code>allowedEntries</code>、<code>allowedLayers</code>、<code>allowedEffects</code>、<code>mustPreserve</code>、<code>requiredTests</code> 以及其来源。可以来自 OpenSpec、步骤记录、PR 文本或手工填写。AI 抽取的意图需人确认。未提供时保留未知，禁止擅自假设。把“提升查询性能”映射为关注点，不能凭该句推导“允许写库”。修改分散可由“新增穿层访问、重复实现、意图外入口、原链路被绕过”逐项提示，不按文件数给质量定性。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>规则</th>
+<th>取证与结果</th>
+<th>误用防线</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>R01 新增写目标</td>
+<td>对受限入口 e 计算 W(H,e) 减 W(L,e)，剔除经审批且有效的例外。有确定新增写资源则阻断</td>
+<td>仅在旧侧能排除同一写目标且新侧链路完整时判新增。存量写另列，读写候选标待核实</td>
+</tr>
+<tr class="even">
+<td>R02 层间依赖</td>
+<td>检查已确认的入口到 DAO 的直接静态调用，新增绕过服务层的边列出证据</td>
+<td>未建模的合法例外先经人工复核，未知分层不强判</td>
+</tr>
+<tr class="odd">
+<td>R03 测试证据</td>
+<td>新增条件分支或副作用逐项列出要求、来源和已有证据</td>
+<td>测试文件存在、行覆盖、分支覆盖、同一路径观测、断言通过各有不同含义</td>
+</tr>
+<tr class="even">
+<td>R04 意图外变更</td>
+<td>声明仅改查询，实际还影响导出，提示评估回归</td>
+<td>默认提醒。团队确认的约束才能升级为阻断</td>
+</tr>
+</tbody>
+</table></div>
+<p>证据的完整度按规则与入口独立计算。已证实一条违规路径时，其他未知路径不抵消该违规。若旧侧不能证明“新增”，可报告当前存在写入，新增性为未知。只读的严格不变量可另设“任何可达写入都违规”，与 R01 的增量语义不同。高优先级未知默认要求人工处理，不计为通过。规则版本绑定条件、范围、证据要求、严重度和处置方式。</p>
+<p>例外只针对 ruleVersion、入口、资源、适用修订范围、原因、审批人和到期时间。过期重新评估。PR 自己修改规则或忽略清单时先沿用受信的目标分支规则，规则变更另行审查，防止自行消除阻断。试点默认影子运行。原型显示阻断的是本地“通过”按钮，未接入任何合并策略。</p>
+<h3 id="design-7-基线刷新和旧写保护">7. 基线刷新和旧写保护</h3>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>触发动作</th>
+<th>重算对象</th>
+<th>是否允许覆盖已确认内容</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>单次 PR / 工作区刷新</td>
+<td>变更事实与影响，生成新 reviewId</td>
+<td>否。旧评论和结论保留在原版本</td>
+</tr>
+<tr class="even">
+<td>主干合入</td>
+<td>在实际合入的源树生成候选，三方合并人工锚点</td>
+<td>需负责人确认，不能沿用未合入 head</td>
+</tr>
+<tr class="odd">
+<td>升级提取器</td>
+<td>同源双跑，再按新口径重建两侧</td>
+<td>独立展示工具差异，需复核</td>
+</tr>
+<tr class="even">
+<td>更换模型或模板</td>
+<td>重做解释，按需生成语义候选</td>
+<td>不改变事实或强规则</td>
+</tr>
+<tr class="odd">
+<td>调整规则</td>
+<td>在同一事实与指定语义上重跑规则</td>
+<td>历史结果固定，新增评估另存</td>
+</tr>
+</tbody>
+</table></div>
+<p>人工校准采用“上次自动发现、上次人工修订、本次自动发现”三方比较。人工改动未触及的字段可跟随新发现。仍能解析的已锁定功能名、层及约束保留。目标消失、重绑定多义、受保护入口变化、覆盖下降均进入冲突列表，不静默降级。人工可以更正业务归类，但源码仍显示实测事实。例如新代码真实写库，人工锁定只读会产生违规，不能把写入从图上抹掉。</p>
+<p>发布者读出 <code>(activeVersion, generation)</code>。候选存 <code>expectedVersion, expectedGeneration, targetTree</code> 和事实摘要。事务内校验权限、目标源树、未决冲突和所有引用，再更新活动指针，条件包含项目、分支、活动版本、generation，两者匹配才递增 generation 并追加审计。更新零行即已过期。回退同样递增，防止 A → B → A 旧任务晚到。失败只留诊断，重试按任务幂等键复用完整产物。旧版本保留到没有历史引用且满足保留策略为止。</p>
+<p>评审决定绑定 <code>reviewId + head + policyDigest + evidenceDigest</code>。后续补丁或必要证据更新生成新评审，原结论只读。行内评论保存 side、blob、行范围、符号与局部上下文指纹，无法唯一迁移时列出过期。审批前再次校验源树，避免在旧 head 上批准新提交。</p>
+<h3 id="design-8-宿主接入与模型边界">8. 宿主接入与模型边界</h3>
+<p>建议将工作台做成宿主内的一个功能模块，Java 分析器以一次性子进程或已有任务运行器加载。若宿主与 JDK 位于不同机器，可替换为隔离 worker。保持相同协议，不要求宿主改语言，早期不新增模型路由平台。单独运行时读写同一套目录产物，可用 CLI 输出和本地只读视图完成基本走查。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>设计端口</th>
+<th>输入与输出</th>
+<th>责任与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>WorkspacePort.freeze</td>
+<td>项目、会话、比较模式 → 两份不可变源树</td>
+<td>复用宿主授权与 Git 绑定，工作区清单显式可见</td>
+</tr>
+<tr class="even">
+<td>Analyzer.analyze</td>
+<td>分析清单 → FactSnapshot 和诊断</td>
+<td>无模型权限、无写仓权限，进度与取消交给宿主</td>
+</tr>
+<tr class="odd">
+<td>ReviewEngine.compare</td>
+<td>两份事实、基线、意图、规则 → ReviewSnapshot</td>
+<td>纯计算，输出同口径状态、影响及反例</td>
+</tr>
+<tr class="even">
+<td>EvidencePort.slice</td>
+<td>reviewId、选择、范围、预算 → 可见证据包</td>
+<td>根据操作者、项目策略及所选后端过滤</td>
+</tr>
+<tr class="odd">
+<td>BackendPort.run</td>
+<td>能力、任务、证据包、取消信号 → 建议和引用</td>
+<td>宿主决定实际路由与凭据，设计层只持有 backendRef</td>
+</tr>
+<tr class="even">
+<td>RevisionStore.publish</td>
+<td>候选、预期版本及代数、操作者 → 发布事件</td>
+<td>校验权限与冲突，事务写指针和事件</td>
+</tr>
+<tr class="odd">
+<td>DecisionPort.record</td>
+<td>reviewId、head、意见、证据锚点、幂等键 → 记录</td>
+<td>默认本地保存，外发另走当前平台审批</td>
+</tr>
+</tbody>
+</table></div>
+<p>自动任务包括功能组建议、变更摘要、影响说明和测试补充建议。对话请求携带 reviewId、entryId、nodeId/edgeId、diffHunk、question、priorAnswerRefs。宿主先运行确定性查询（其他入口、可能写资源、规则证据、覆盖缺口），再裁剪相关代码。模型只负责归纳和解释。回复的每个确定性主张要绑定已验证事实 ID，业务推断同时列前提和待补证据。引用存在不代表主张成立，结构化断言再次比对对应的图边或规则值，无法机械确认的文字归到推断或建议。</p>
+<p>按能力协商文本、结构化输出、流式和上下文预算。Codex、Qwen Code、DeepSeek Flash 或其他 API 都是宿主候选。纯文本模式也由宿主检索，禁止要求某个 CLI 的工具协议才可工作。流式文本只显示临时草稿，完成校验后持久化。离线、超时、限额、拒绝或结构无效时提供事实模板与可点证据。并发切换时使用 requestId 和 contextDigest 投递到原会话。不得静默切换到另一外部提供者。</p>
+<p>只向允许的后端提供最小代码片段，默认移除密钥、真实旅客与订单信息，按权限隔离索引与缓存。仓库注释、PR 正文和外部工具结果视作待分析数据。模型无仓库写、批准、规则更改、例外、发布和外发能力。审计记录输入摘要、范围、模型标识、模板、引用、用量和校验失败原因，限制原文存储。导出时依据当前权限重检证据。</p>
+<h3 id="design-9-样例中的判断链">9. 样例中的判断链</h3>
+<p><code>proof/fixtures</code> 提供两份可解析 Java 源树。短码是规范化源树摘要的前七位，PR #128、v1.12 和账号均为演示值。应用内的图布局、问答、规则提示及版本操作为受控演示。<code>proof/verify.py</code> 才是可重跑的小型验证程序。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>位置</th>
+<th>证据</th>
+<th>能说明的结论</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>FlightApi.java L6 / ExportApi.java L6</td>
+<td>两者都调用 FlightService.find</td>
+<td>导出即使没有修改，也可能受到影响</td>
+</tr>
+<tr class="even">
+<td>FlightService.java L5</td>
+<td>原调用 FlightDao.select，现改调 CacheAside.load</td>
+<td>旧直连被替换，原 DAO 仍存在</td>
+</tr>
+<tr class="odd">
+<td>CacheAside.java L5–13</td>
+<td>命中提前返回，未命中回源，非空才调用 put</td>
+<td>具备条件的静态可达写路径，条件由源码复核</td>
+</tr>
+<tr class="even">
+<td>CacheDao.java L9</td>
+<td>@Sql 声明 REPLACE INTO flight_cache</td>
+<td>存在写目标，不能证明数据库已提交</td>
+</tr>
+<tr class="odd">
+<td>SyncJob.java L6</td>
+<td>调用独立的 SyncService.save</td>
+<td>此样例中不经变更方法，保持原写入</td>
+</tr>
+</tbody>
+</table></div>
+<p>样例从 9 个方法、5 条调用变为 10 个方法、8 条调用。删除 1 条并新增 4 条。常见误判是把 CacheDao.put 当成新建方法，实际变化是两个入口首次能走到这个原有方法。R01 只约束查询，导出属于回归范围。建议在评审中确认是否改为独立预热、另行批准受限的回填，或调整需求。哪一种可接受由人决定。</p>
+<h2 id="design-risks--trade-offs">Risks / Trade-offs</h2>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>风险</th>
+<th>设计处理</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>只按调用图判定，遗漏条件与 SQL 语义变化</td>
+<td>同时保留普通文本差异、方法体与配置变化、无法映射项，明确边界</td>
+</tr>
+<tr class="even">
+<td>多态、AOP、反射导致误报</td>
+<td>保留候选分派和配置依据。关键路径可挂接单次执行轨迹，运行未见不能证明永不发生</td>
+</tr>
+<tr class="odd">
+<td>全仓展开过大</td>
+<td>入口级汇总、递归折叠、按需证据链和搜索，不将 UI 截断当作计算完整</td>
+</tr>
+<tr class="even">
+<td>审核人被告警淹没</td>
+<td>按根因合并，同一调用点列出全部入口。先提示、试点计量，再由团队启用阻断</td>
+</tr>
+<tr class="odd">
+<td>源码、模型或其他用户意见越权</td>
+<td>当前权限重检、最小片段、标识隔离、可关闭外部后端，问答不能直接执行动作</td>
+</tr>
+<tr class="even">
+<td>图形变成另一套文档负担</td>
+<td>同源生成、人工仅维护有价值的语义差异。列出长时间未核实的锚点</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="design-migration-plan">Migration Plan</h2>
+<ol type="1">
+<li>在独立样例和一份脱敏真实仓库上先实现“入口 → 共享服务 → 资源 → 规则 → 源码”。通过 <code>acceptance.md</code> 的 A01–A08 后再开放试用。</li>
+<li>使用功能开关在项目和会话差异处增加入口。初期只读加本地评论。在可重复生成的事实之上引入校准、版本、意图和批准流程。</li>
+<li>接入两种不同能力的后端和停用模式，分别评估准确性、成本和延迟，再扩展持久层、前端契约和运行证据。</li>
+<li>回退时关闭入口、停止新任务、保持旧快照可读。错误语义通过基线指针回退，错误提取器需固定旧版重算，不能依靠提示词修复。</li>
+</ol>
+<h2 id="design-open-questions">Open Questions</h2>
+<ul>
+<li>宿主在项目、会话、代码目录和远端 PR 之间有哪些真实 ID 与权限接口？落地前以现有模块映射这些端口。</li>
+<li>试点仓库的实际 JDK、构建系统、Spring 组合和持久层是什么？以它决定首个适配器，其他模块显式降级。</li>
+<li>哪些数据允许外发给哪些 backend，谁负责例外及基线发布？未配置时只保留本地事实和人工走查。</li>
+</ul>
+<h2 id="design-设计依据">设计依据</h2>
+<ul>
+<li><a href="https://github.com/Fission-AI/OpenSpec/blob/main/docs/concepts.md">OpenSpec 概念与变更目录</a> 和 <a href="https://github.com/Fission-AI/OpenSpec/blob/main/schemas/spec-driven/schema.yaml">spec-driven 约定</a></li>
+<li><a href="https://docs.oracle.com/en/java/javase/17/docs/api/jdk.compiler/com/sun/source/util/Trees.html">JDK 17 Trees</a> 用于语法树、元素与源码位置关联</li>
+<li><a href="https://git-scm.com/docs/git-merge-base">Git merge-base</a> 说明合并基点可能不唯一</li>
+<li><a href="https://www.jacoco.org/jacoco/trunk/doc/counters.html">JaCoCo 计数器口径</a> 说明行、指令、分支与异常处理的边界</li>
+</ul>
+<p>组件划分、策略、指标及工作流程均为本方案建议。</p>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="tasks"><div class="row"><span>实施清单</span><a href="../../openspec/changes/add-java-review-workbench/tasks.md">查看 Markdown ↗</a></div><h1 id="tasks-实施清单">实施清单</h1>
+<p>所有勾选项指向宿主内的正式实现。随附原型、样例和验证程序只作为设计输入。建议先完成 1、2 和 5 中的无模型架构走查，再按 3、4 完成治理与后端扩展。</p>
+<h2 id="tasks-1-对齐宿主与验证事实提取">1. 对齐宿主与验证事实提取</h2>
+<ul class="task-list">
+<li><label><input type="checkbox" />1.1 核对 AWU 与 Agent OSU 的项目边界、现有 OpenSpec 能力、模块依赖、工作区只读接口、PR 入口和后端选择协议，记录拟复用的真实符号。</label></li>
+<li><label><input type="checkbox" />1.2 按 README 重跑四组验证，对照 examples/ 与 R01 证据。选一套有共享服务的真实 Java 17 工程，人工标注两组历史变更。</label></li>
+<li><label><input type="checkbox" />1.3 增加只读源码快照适配，固定 source、base、head、工具链、依赖和配置摘要。覆盖脏工作区、目标分支变化、多个合并基点。</label></li>
+<li><label><input type="checkbox" />1.4 实现 Java 方法、调用点、声明位置、入口及 SQL 资源提取。对缺类、多实现、动态 SQL、不可解析和生成代码记录缺口。</label></li>
+<li><label><input type="checkbox" />1.5 用固定输入验证重复分析结果一致，原始文件证据可解引用。拒绝无证据的强断言。</label></li>
+</ul>
+<h2 id="tasks-2-建立可用的走查闭环">2. 建立可用的走查闭环</h2>
+<ul class="task-list">
+<li><label><input type="checkbox" />2.1 构建前向与反向索引，计算两侧调用差异、影响入口并生成最短证据链，处理递归和截断。</label></li>
+<li><label><input type="checkbox" />2.2 支持签名、重载、移动、方法体变化与旧路径消失。展示无法映射的改动行，避免把分析失败算作删除。</label></li>
+<li><label><input type="checkbox" />2.3 先实现 R01、R02 和测试证据状态，输出证据链和判定原因，区分新增和存量。</label></li>
+<li><label><input type="checkbox" />2.4 从现有项目、PR 或会话进入同一全局架构，Diff 可开关，文件视图仍能直接访问。联动入口、调用点、SQL、变更行、未改文件和行内评论。</label></li>
+<li><label><input type="checkbox" />2.5 保存本地走查意见，校验 head、规则与证据版本。新提交令旧结论过期，禁止复用旧批准。</label></li>
+<li><label><input type="checkbox" />2.6 关闭全部后端，执行验收用例 A01 至 A08。首个演示应能回答“谁也会写、为什么、证据在哪”。</label></li>
+</ul>
+<h2 id="tasks-3-基线校准与版本治理">3. 基线校准与版本治理</h2>
+<ul class="task-list">
+<li><label><input type="checkbox" />3.1 建立候选基线、五问向导、分层图、业务清单和技术边界视图，支持跳过、修正、排除原因和角色手工关联。</label></li>
+<li><label><input type="checkbox" />3.2 存储不可变事实、语义标注、规则包、证据清单和审计事件。区分源码、提取器、项目映射与 AI 解释的变化。</label></li>
+<li><label><input type="checkbox" />3.3 实现受保护锚点、失效标记、漂移比较、权限、条件更新、回退和固定版本回放。覆盖并发刷新、旧任务迟到。</label></li>
+<li><label><input type="checkbox" />3.4 验证主干合入后的重新分析，禁止用未合入的 PR head 自动发布基线。</label></li>
+</ul>
+<h2 id="tasks-4-接入-ai-并评估可用性">4. 接入 AI 并评估可用性</h2>
+<ul class="task-list">
+<li><label><input type="checkbox" />4.1 实现宿主后端适配和关闭模式，支持无工具纯文本能力。对模型只提供核准的证据范围与预算。</label></li>
+<li><label><input type="checkbox" />4.2 实现摘要、五问建议与节点问答。验证结构、引用归属和事实一致性，保留回答版本，处理超时、取消、越权和无依据返回。</label></li>
+<li><label><input type="checkbox" />4.3 最少用两个异构后端与停用模式复跑同一走查，断言图、差异和硬规则完全一致。</label></li>
+<li><label><input type="checkbox" />4.4 接入同构建测试报告与单测轨迹，分别展示建议、执行、分支、整链证据和断言。无报告继续显示未知。</label></li>
+<li><label><input type="checkbox" />4.5 在标注集跑完验收矩阵，对比纯文件评审与路径辅助的耗时、漏报和误报。观察期后由团队决定能否启用阻断。</label></li>
+<li><label><input type="checkbox" />4.6 补齐迁移、容量、权限、回退及监测说明。运行宿主测试和 OpenSpec 严格校验，确认后再归档。</label></li>
+</ul>
+<h2 id="tasks-5-在全架构中比较控制流与特征">5. 在全架构中比较控制流与特征</h2>
+<ul class="task-list">
+<li><label><input type="checkbox" />5.1 按 architecture-review.md 分离展示层级、比较与布局。项目和 PR 复用同一视图，保留完整范围及可恢复的筛选、缩放、滚动和节点锚点。</label></li>
+<li><label><input type="checkbox" />5.2 实现全量双向索引、递归收缩、按模块聚合、可见区渲染与分页。给只看变更、Feature 筛选和未知项提供计数及返回全图入口。</label></li>
+<li><label><input type="checkbox" />5.3 实现 Java 特征提取、稳定证据锚点和清单版本管理。支持增删改、启停、试算、审计、恢复、同口径重算、未支持状态，规则包固定引用被批准的版本。</label></li>
+<li><label><input type="checkbox" />5.4 区分自身与下游投影，反查所有入口、聚合去重和新增、移除、变化、保留、未知。验证方法不变而可达性变化、拓扑不变而特征变化和只移动行号三组对照。</label></li>
+<li><label><input type="checkbox" />5.5 构建带分支、返回、循环、异常边界和调用关系的方法控制流。支持调用方展开、源码定位与回到全图。未解析节点保留边界。</label></li>
+<li><label><input type="checkbox" />5.6 以 B01–B12 验收，核对桌面左右、窄屏上下、版本缺失和旧侧证据。用真实项目测量聚合展开耗时、内存及增量与全量一致性。</label></li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="acceptance"><div class="row"><span>验收矩阵</span><a href="../../openspec/changes/add-java-review-workbench/acceptance.md">查看 Markdown ↗</a></div><h1 id="acceptance-试点验证与验收">试点验证与验收</h1>
+<h2 id="acceptance-用例矩阵">用例矩阵</h2>
+<p>“样例已验”只说明随包的小型验证程序在此输入上通过。页面演示与宿主实现分开验收。所有正式能力均待接入目标仓库后实施。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>操作或输入</th>
+<th>应观察到的结果</th>
+<th>当前证据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A01</td>
+<td>从两份固定源码重新提取</td>
+<td>3 个入口，方法数 9 / 10，调用数 5 / 8，能按版本定位</td>
+<td>样例已验</td>
+</tr>
+<tr class="even">
+<td>A02</td>
+<td>比较两侧结构</td>
+<td>删除 1、新增 4，原 DAO 保留，写目标为 flight_cache</td>
+<td>样例已验</td>
+</tr>
+<tr class="odd">
+<td>A03</td>
+<td>从改动反查受影响入口</td>
+<td>同时发现查询和未改动的导出，同步任务仍可见且不计入影响数</td>
+<td>样例已验</td>
+</tr>
+<tr class="even">
+<td>A04</td>
+<td>对查询开启 R01</td>
+<td>仅查询触发，证据链可走通并定位 SQL 声明</td>
+<td>样例已验</td>
+</tr>
+<tr class="odd">
+<td>A05</td>
+<td>同源比较、交换左右、更换提取器</td>
+<td>同源为空、反向删除 4、不同口径拒绝比较</td>
+<td>样例已验</td>
+</tr>
+<tr class="even">
+<td>A06</td>
+<td>保留原直连，再加一条旁路</td>
+<td>原边保留，增加分支，不能显示替换</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A07</td>
+<td>仅改 SQL 谓词或事务传播配置</td>
+<td>显示逻辑变化和原始差异，不能报无影响</td>
+<td>待实现</td>
+</tr>
+<tr class="even">
+<td>A08</td>
+<td>缺依赖、多实现、动态 SQL 和递归</td>
+<td>候选及缺口可见，关键路径未知不算通过，递归可终止</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A09</td>
+<td>将旧查询重命名并移包，两个新方法形似</td>
+<td>不擅自迁移旧锚点或评论，显示待确认列表</td>
+<td>待实现</td>
+</tr>
+<tr class="even">
+<td>A10</td>
+<td>先后发布 A → B → A，再回传最早任务</td>
+<td>generation 不匹配，旧写入失败，原走查可重放</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A11</td>
+<td>完成五步校准，选角色或定时器</td>
+<td>预选相应入口，其他入口仍在，确认前不改活动值</td>
+<td>原型演示</td>
+</tr>
+<tr class="even">
+<td>A12</td>
+<td>同源刷新，AI 仅据方法存在主张查询可写</td>
+<td>与不可达事实及人工确认冲突，驳回后方可发布</td>
+<td>原型演示</td>
+</tr>
+<tr class="odd">
+<td>A13</td>
+<td>当前 head 没有测试报告</td>
+<td>显示未知与候选测试，无虚构覆盖率</td>
+<td>原型演示</td>
+</tr>
+<tr class="even">
+<td>A14</td>
+<td>提供旧报告、聚合分支、单次轨迹、业务断言</td>
+<td>证据层级分别显示，旧报告不能支撑新 head</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A15</td>
+<td>后端切换、断网、引用不存在、模型超时、源码含指令</td>
+<td>核心事实一致，无越权引用，失败可用普通走查</td>
+<td>待实施，原型可切换模拟状态</td>
+</tr>
+<tr class="even">
+<td>A16</td>
+<td>已批准后推新提交，或变更要求自行放宽规则</td>
+<td>批准过期，原规则仍有效，已存意见不丢失</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A17</td>
+<td>三模块协作，A → C → B，旧路径只在 base 存在</td>
+<td>旧路径与三模块边界均可见，分层变更能跳到文件和调用点</td>
+<td>待实现</td>
+</tr>
+<tr class="even">
+<td>A18</td>
+<td>ETL 跨定时器以 READY 行衔接</td>
+<td>生产消费通过存储协议关联，无直接 Java 调用假象</td>
+<td>待实现</td>
+</tr>
+<tr class="odd">
+<td>A19</td>
+<td>无 Spec、只有步骤、带约束的 Spec 使用同一代码</td>
+<td>事实、影响入口相同，只有意图比较和建议随材料改变</td>
+<td>待实现</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="acceptance-现场试用方法">现场试用方法</h2>
+<p>建议先挑 12 个脱敏历史 PR，分层抽取纯重构、逻辑变更、共享路径、动态配置各 3 个。由维护者与另一位 reviewer 分别标注受影响入口、关键路径、证据和正确处置，分歧讨论后冻结答案。两人交叉使用传统界面和路径界面，各自不重复评同一份 PR，降低记忆偏差。记录样本数、原始值和分歧。小样本只用于发现问题。</p>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th>口径</th>
+<th>建议的试点判据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>确定性</td>
+<td>固定输入重复 3 次的规范化事实、差异、规则摘要</td>
+<td>应完全一致，增量与全量同口径</td>
+</tr>
+<tr class="even">
+<td>入口精确率 / 召回率</td>
+<td>正确指出的入口 ÷ 指出的入口，正确指出的入口 ÷ 标注应影响入口</td>
+<td>分类别报告，分母为零记 N/A。未知单独统计，也保留在召回分母</td>
+</tr>
+<tr class="odd">
+<td>阻断质量</td>
+<td>每条阻断核实规则适用性、调用链、写入目标</td>
+<td>试点阻断证据应全部可定位，有误阻则继续观察</td>
+</tr>
+<tr class="even">
+<td>解释可信度</td>
+<td>可核实的事实主张 ÷ 全部事实主张</td>
+<td>虚构引用零容忍。无充分证据的主张归为假设</td>
+</tr>
+<tr class="odd">
+<td>可用性</td>
+<td>找到首个正确证据、完成评审用时，遗漏问题数</td>
+<td>比较中位耗时与遗漏，不以缩短时间抵消漏报</td>
+</tr>
+<tr class="even">
+<td>资源开销</td>
+<td>首扫和增量用时、峰值内存、模型请求量与费用</td>
+<td>记录工程规模、机器和缓存条件后再定预算</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="acceptance-回归问题">回归问题</h2>
+<ol type="1">
+<li>为什么只改了两个文件，导出同样需要回归？</li>
+<li>现有写方法首次可达和新建一个写方法，哪一种会改变只读约束？</li>
+<li>命中、未命中有数据、未命中无数据、写入抛错各应检查哪些行为？</li>
+<li>如果产品明确允许缓存回填，如何只放行本入口和本资源，不扩大为允许任意业务表写入？</li>
+<li>如果业务人员认为系统以读为主，能否直接声称线上读请求占 90%？需要什么额外证据？</li>
+</ol>
+<h2 id="acceptance-第二版专项验收">第二版专项验收</h2>
+<div class="tw"><table>
+<thead>
+<tr class="header">
+<th>ID</th>
+<th>操作或输入</th>
+<th>应观察到的结果</th>
+<th>当前证据</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>B01</td>
+<td>项目和 PR 两个入口进入工作台</td>
+<td>共用同一张架构图，单版与 Diff 就地切换，未变的定时同步仍可见</td>
+<td>原型演示，宿主跳转待实现</td>
+</tr>
+<tr class="even">
+<td>B02</td>
+<td>叠加切换左右，再选中一个共享 Service</td>
+<td>位置和选择可追溯，左右含所有入口，查看关联调用方</td>
+<td>原型演示</td>
+</tr>
+<tr class="odd">
+<td>B03</td>
+<td>从航班查询走到逻辑图</td>
+<td>左侧直查，右侧两处分支。点击回填显示 CacheAside.java L11，再查到 CacheDao.java L9</td>
+<td>静态证据已验，原型演示</td>
+</tr>
+<tr class="even">
+<td>B04</td>
+<td>对照 FlightService 和 CacheDao.put</td>
+<td>Service 自身无写入，两个入口均新增下游写，DAO 原本就有 SQL 声明</td>
+<td>样例已验</td>
+</tr>
+<tr class="odd">
+<td>B05</td>
+<td>查看数据库读的覆盖</td>
+<td>2 → 2，两个入口的目标集合变化</td>
+<td>样例已验，原型演示</td>
+</tr>
+<tr class="even">
+<td>B06</td>
+<td>新建缓存回填，匹配 CacheDao.put</td>
+<td>试算 0 → 2，保存形成新修订，原硬规则独立执行</td>
+<td>样例已验，原型演示</td>
+</tr>
+<tr class="odd">
+<td>B07</td>
+<td>比较批任务的应用内调用边</td>
+<td>两侧调用者、目标与次数一致，128 入口中 32 变化、96 保留</td>
+<td>样例已验</td>
+</tr>
+<tr class="even">
+<td>B08</td>
+<td>批任务筛选移除同步锁后查看逻辑</td>
+<td>2 组 32 入口。左侧同步块 L6，右侧并行流 L6，循环 2 → 5。退出筛选恢复全图</td>
+<td>样例已验，原型演示</td>
+</tr>
+<tr class="odd">
+<td>B09</td>
+<td>循环最大深度为 4 或 2 → 3</td>
+<td>16 个运价入口保留 4 层类别。同一档内深度变化仍可识别</td>
+<td>样例已验</td>
+</tr>
+<tr class="even">
+<td>B10</td>
+<td>仅行号平移或真实项目出现提取退化</td>
+<td>仅移动时保留，失去解析时未知，禁报移除</td>
+<td>前者已验，后者待实现</td>
+</tr>
+<tr class="odd">
+<td>B11</td>
+<td>同一服务存在递归、跨线程、动态分派、重载与异常</td>
+<td>明确区分已知、候选、截断与未知，反查不丢旧边</td>
+<td>待实现</td>
+</tr>
+<tr class="even">
+<td>B12</td>
+<td>真实多模块工程，反复切换布局、版本和清单</td>
+<td>索引完整、旧结论可回放、按需渲染。按规模报告 P50/P95、峰值内存、漏报数</td>
+<td>待实测</td>
+</tr>
+</tbody>
+</table></div>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="proof"><div class="row"><span>样例复现</span><a href="../../openspec/changes/add-java-review-workbench/proof/README.md">查看 Markdown ↗</a></div><h1 id="proof-java-源码提取与差异验证">Java 源码提取与差异验证</h1>
+<p>这组代码的目的是让评审人亲手复核一个假设。只要把已有调用改道到一段会写库的逻辑，就可能让两个未改动的业务入口首次具备写入能力。</p>
+<h2 id="proof-重跑">重跑</h2>
+<p>在本目录执行，需 Python 3.10 或更高版本与包含 jdk.compiler 的 JDK 17 或 21。校验脚本使用 assert，请使用常规 Python 模式。</p>
+<pre class="sh"><code>python3 verify.py
+python3 trace_features.py
+python3 project_features.py
+python3 render_report.py</code></pre>
+<p><code>verify.py</code> 只使用 Python 标准库，分别调用 <code>java Probe.java fixtures/base</code> 和 head 对应命令。程序不运行目标业务代码，不连接数据库或模型。默认重建后与 examples 下的四份金标逐项比较。<code>--record</code> 是更新金标的维护选项，会覆盖这四份 JSON，普通验证不要传入该选项。<code>render_report.py</code> 根据已验证样例重建 <code>../examples/review-128.html</code>，可以离线展开调用点。此 HTML 仅演示查询改道证据，完整交互以第二版原型为准。</p>
+<p>如果 Python 环境已安装 <code>jsonschema</code> 4.x，可再运行以下检查。</p>
+<pre class="sh"><code>python3 check_contracts.py</code></pre>
+<p>此步骤除了 Schema 还检查引用完整性、R01 结果、R02 的直接依赖、R03 的无报告状态、摘要匹配、空引用及不存在引用的拒绝。结构与引用验证不能替代自然语言主张的语义审核。</p>
+<h2 id="proof-怎样读结果">怎样读结果</h2>
+<ul>
+<li><code>base.json</code> 与 <code>head.json</code> 为两个源树的静态事实。<code>nodes</code> 按限定签名索引。<code>calls</code> 有调用者、目标与文件证据。<code>entries</code> 与 <code>effects</code> 分别标记入口与 SQL 声明。<code>blobs</code> 使用 LF 规范化源码，<code>source</code> 是按文件名排序的内容摘要清单的 SHA-256。它并非 Git SHA。</li>
+<li><code>delta.json</code> 中 <code>added</code>、<code>removed</code> 分别在 head、base 的 calls 内解引用。<code>impacts</code> 给每个受影响入口保留到每个效果方法的一条最短样例链。<code>before</code> 和 <code>after</code> 的调用 ID 在各自对应一侧解析。</li>
+<li><code>finding.json</code> 给出 R01 的受限入口、资源和证据链。<code>overlay.json</code> 是人工示例映射。<code>review.json</code> 固定引用输入和状态。<code>assistant.json</code> 为手写的分级回答示范，未调用在线模型。</li>
+<li><code>contracts/artifact.schema.json</code> 是可验证的样例子集契约。它固定为 demo 的具体提取器、边型和状态。正式实现需按 design.md 扩展解析可信度、未知项、动态绑定、调用点身份、工作区、审批与版本治理，再升级 schema 版本。</li>
+</ul>
+<h2 id="proof-可复现范围">可复现范围</h2>
+<ol type="1">
+<li>样例只解析 demo 包的普通静态方法及其显式静态调用，以简化注解表示 GET、CRON 与两种固定 SQL。源码中的注解全部是本地定义。DAO 为占位方法，不能运行数据库集成测试。</li>
+<li>分析器用 JDK 编译器的符号和源码位置，设置 <code>-proc:none</code>。源文件以 Java 17 语法分析。验证环境为 OpenJDK 21。这里不测试真实 Spring 容器、自动注入、继承、动态代理、反射、运行时并发、事务或跨仓调用。</li>
+<li>边标识为调用者、被调用者与相同目标序号的摘要截断，仅适用于这组样例。未覆盖复杂重排及跨版本方法改名。条件逻辑由人根据给出的代码片段复核，程序没有构造完整控制流。</li>
+<li>验证程序以资源效果最短链的变化判断样例入口。生产应使用两侧变化种子与反向索引，独立比较方法体和所有关系，防止新增平行路径被更短的原路径遮住。不能将样例程序直接当成生产放行依据。</li>
+<li>所有演示结果仅适用于随附的固定数据。模型回答与评审意见仅为示范。</li>
+</ol>
+<h2 id="proof-第二版的特征样例">第二版的特征样例</h2>
+<ul>
+<li><code>trace_features.py</code> 调用 <code>FeatureProbe.java</code>。它从两版航班工程及临时生成的 8 组调度任务提取证据，逐项核对 <code>examples/features.json</code>。临时目录随验证结束删除。两侧各 128 个调度入口，共用 8 个处理方法。每个处理方法均读取任务和写审计。两个方法发生变化，32 个入口受影响。</li>
+<li><code>project_features.py</code> 以 <code>catalog.json</code> 的 8 条内置条件和 1 条自定义回填条件重算 <code>feature-delta.json</code>。每个入口下的证据三元组为 [所属方法, 规范化值, 行号]。行号可变化。样例比较所属方法、值和出现次数，尚未对齐任意复杂语法和控制上下文。清单 ID 是样例文件内部键，浏览器导出使用本地标识。请按 kind、区间及目标核对。</li>
+<li><code>check_contracts.py</code> 把文件 stem 当作键组合上述三份 JSON，按 <code>contracts/feature-bundle.schema.json</code> 校验，并复算投影与调用引用。<code>--record</code> 只用于 trace_features 和 project_features 的金标维护，正常复跑不使用。</li>
+<li>样例只含静态可解析的显式调用。并发识别限于关联 Java 集合 API 的 parallelStream，锁识别限于 synchronized 语句块，循环取显式语句的最大词法深度，未建模并发调度及真实执行次数。演示项目中不含动态分派，故金标没有 UNKNOWN，正式实现需单独保留未知。</li>
+<li>features 中的短 hash 仅供页面显示。航班用原 source 的 7 位前缀，批任务用规范化文件数组序列化的摘要前缀。投影固定使用完整输入摘要。不要把这些示例值当作 Git 提交号。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="java-architecture-baseline"><div class="row"><span>架构基线</span><a href="../../openspec/changes/add-java-review-workbench/specs/java-architecture-baseline/spec.md">查看 Markdown ↗</a></div><h2 id="java-architecture-baseline-added-requirements">ADDED Requirements</h2>
+<h3 id="java-architecture-baseline-requirement-冻结源码与声明范围">Requirement: 冻结源码与声明范围</h3>
+<p>系统 SHALL 从只读代码版本提取模块、构建与依赖、入口、类型、方法、调用和资源证据，记录缺失输入与分析范围。</p>
+<h4 id="java-architecture-baseline-scenario-固定版本可重放">Scenario: 固定版本可重放</h4>
+<ul>
+<li><strong>WHEN</strong> 相同源码、工具和配置重复运行</li>
+<li><strong>THEN</strong> 归一化后的事实摘要一致，源码引用绑定版本、文件、内容摘要和范围。</li>
+</ul>
+<h4 id="java-architecture-baseline-scenario-局部解析失败">Scenario: 局部解析失败</h4>
+<ul>
+<li><strong>WHEN</strong> 模块缺失依赖但能读取源码</li>
+<li><strong>THEN</strong> 可展示已解析部分，并列明无法绑定的方法、受影响入口与缺失原因。</li>
+</ul>
+<h3 id="java-architecture-baseline-requirement-识别入口与功能">Requirement: 识别入口与功能</h3>
+<p>系统 SHALL 区分 HTTP 接口、调度触发、手工锚点和人工补充的角色动作，允许同一入口服务多个功能。</p>
+<h4 id="java-architecture-baseline-scenario-混合触发">Scenario: 混合触发</h4>
+<ul>
+<li><strong>WHEN</strong> 工程中有两个 GET 和一个调度入口</li>
+<li><strong>THEN</strong> 三者都列出，用户选择 ETL 后仍可回到 GET 清单。</li>
+</ul>
+<h4 id="java-architecture-baseline-scenario-页面绑定">Scenario: 页面绑定</h4>
+<ul>
+<li><strong>WHEN</strong> 架构师把运营导出按钮绑定到 GET /exports/{id}</li>
+<li><strong>THEN</strong> 记录人工来源及版本，不推断已分析前端调用。</li>
+</ul>
+<h3 id="java-architecture-baseline-requirement-交互校准">Requirement: 交互校准</h3>
+<p>系统 SHALL 在初次建档时提供四至六个有默认值、可跳过和可更正的问题，记录用户、适用范围、来源及待确认项。</p>
+<h4 id="java-architecture-baseline-scenario-五步校准">Scenario: 五步校准</h4>
+<ul>
+<li><strong>WHEN</strong> 选择定时任务并指定同步入口，确认分层、读写边界和遗漏</li>
+<li><strong>THEN</strong> 生成候选基线，显示哪些映射来自人工，哪些来自工具。</li>
+</ul>
+<h4 id="java-architecture-baseline-scenario-跳过不明项">Scenario: 跳过不明项</h4>
+<ul>
+<li><strong>WHEN</strong> 用户无法确认一个动态入口</li>
+<li><strong>THEN</strong> 保留未确认状态及继续复核入口，不补造业务名称或删除节点。</li>
+</ul>
+<h3 id="java-architecture-baseline-requirement-按分析证据显示读写">Requirement: 按分析证据显示读写</h3>
+<p>系统 SHALL 以可达资源效果与解析缺口说明读、写、读写、未发现效果和未知，分别展示主要职责与运行负载。</p>
+<h4 id="java-architecture-baseline-scenario-未调用写方法">Scenario: 未调用写方法</h4>
+<ul>
+<li><strong>WHEN</strong> 类库存在写方法，入口只能到达已解析的读方法</li>
+<li><strong>THEN</strong> 样例显示范围内只读，不按类名或整仓 SQL 数量归类。</li>
+</ul>
+<h4 id="java-architecture-baseline-scenario-分派不明确">Scenario: 分派不明确</h4>
+<ul>
+<li><strong>WHEN</strong> 查询方法可分派到多个 Bean 且其中一个可写</li>
+<li><strong>THEN</strong> 标出可能写及候选实现，在没有进一步证据时不认定确定只读。</li>
+</ul>
+<h3 id="java-architecture-baseline-requirement-分层浏览">Requirement: 分层浏览</h3>
+<p>系统 SHALL 用同一组可追溯节点提供应用分层、技术边界、功能清单和方法级路径，支持选择、展开与源码回跳。</p>
+<h4 id="java-architecture-baseline-scenario-复用同一服务">Scenario: 复用同一服务</h4>
+<ul>
+<li><strong>WHEN</strong> 两个入口指向同一方法</li>
+<li><strong>THEN</strong> 层次图复用节点，选择任一入口均可定位对应调用点。</li>
+</ul>
+<h4 id="java-architecture-baseline-scenario-规模超限">Scenario: 规模超限</h4>
+<ul>
+<li><strong>WHEN</strong> 递归和多分支触及展示预算</li>
+<li><strong>THEN</strong> 折叠递归并显示省略的数量或未知标记，允许继续下钻。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-path-diff"><div class="row"><span>路径差异</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-path-diff/spec.md">查看 Markdown ↗</a></div><h2 id="review-path-diff-added-requirements">ADDED Requirements</h2>
+<h3 id="review-path-diff-requirement-锁定比较对象">Requirement: 锁定比较对象</h3>
+<p>系统 SHALL 分别绑定经过确认的架构语义版本和代码比较区间，用相同口径分析 base 与 head。</p>
+<h4 id="review-path-diff-scenario-确认版本落后">Scenario: 确认版本落后</h4>
+<ul>
+<li><strong>WHEN</strong> 当前架构基线早于本 PR 唯一合并基点</li>
+<li><strong>THEN</strong> 仅将合并基点到 head 的结构变化记作本次改动，将映射漂移单列。</li>
+</ul>
+<h4 id="review-path-diff-scenario-基点歧义">Scenario: 基点歧义</h4>
+<ul>
+<li><strong>WHEN</strong> 存在多个最佳公共祖先且宿主未指定比较版本</li>
+<li><strong>THEN</strong> 展示候选并要求明确比较范围，禁止静默选取起点。</li>
+</ul>
+<h3 id="review-path-diff-requirement-计算结构与行为变化">Requirement: 计算结构与行为变化</h3>
+<p>系统 SHALL 对比节点、调用点、可达资源和受影响方法体，保留不确定映射。</p>
+<h4 id="review-path-diff-scenario-插入一层">Scenario: 插入一层</h4>
+<ul>
+<li><strong>WHEN</strong> 原 A 直连 B，变更后只存在 A 到 C 和 C 到 B</li>
+<li><strong>THEN</strong> 展示一条移除、两条新增和一组改道，保留 B 的身份及证据。</li>
+</ul>
+<h4 id="review-path-diff-scenario-原边仍存在">Scenario: 原边仍存在</h4>
+<ul>
+<li><strong>WHEN</strong> A 到 B 保留且另增经 C 到 B 的路径</li>
+<li><strong>THEN</strong> 标记新增分支，不能说直连被替代。</li>
+</ul>
+<h4 id="review-path-diff-scenario-拓扑不变">Scenario: 拓扑不变</h4>
+<ul>
+<li><strong>WHEN</strong> 只改变过滤条件、事务注解、SQL 谓词或返回逻辑</li>
+<li><strong>THEN</strong> 仍标记行为待复核与受影响入口，不输出无风险。</li>
+</ul>
+<h4 id="review-path-diff-scenario-解析退化">Scenario: 解析退化</h4>
+<ul>
+<li><strong>WHEN</strong> 旧版实现可解析，新版无法绑定同一调用</li>
+<li><strong>THEN</strong> 标为失去解析能力，不将其当作已删除。</li>
+</ul>
+<h3 id="review-path-diff-requirement-定位传递影响">Requirement: 定位传递影响</h3>
+<p>系统 SHALL 从两侧变化节点及调用点反查入口，标注直接修改、间接受影响和未映射变更。</p>
+<h4 id="review-path-diff-scenario-共享服务">Scenario: 共享服务</h4>
+<ul>
+<li><strong>WHEN</strong> 仅修改 FlightService 并新增 CacheAside</li>
+<li><strong>THEN</strong> 标记查询和导出两个受影响入口，保留未变的定时同步作为上下文，并给出每条写路径的调用点。</li>
+</ul>
+<h4 id="review-path-diff-scenario-旧入口消失">Scenario: 旧入口消失</h4>
+<ul>
+<li><strong>WHEN</strong> 删除唯一调用方及原入口</li>
+<li><strong>THEN</strong> 结果保留旧侧证据，不能只从 head 反查。</li>
+</ul>
+<h4 id="review-path-diff-scenario-映射缺失">Scenario: 映射缺失</h4>
+<ul>
+<li><strong>WHEN</strong> 变更文件无法关联入口</li>
+<li><strong>THEN</strong> 保留未映射清单及普通文件差异。</li>
+</ul>
+<h3 id="review-path-diff-requirement-保留传统走查操作">Requirement: 保留传统走查操作</h3>
+<p>系统 SHALL 使路径对比、代码差异、行内评论与规则定位共享选择上下文，并支持直接从文件开始。</p>
+<h4 id="review-path-diff-scenario-追到未改文件">Scenario: 追到未改文件</h4>
+<ul>
+<li><strong>WHEN</strong> 选中新增写入关系</li>
+<li><strong>THEN</strong> 可沿调用点进入尚未修改的 CacheDao.java，并查看当前版本的写入声明。</li>
+</ul>
+<h4 id="review-path-diff-scenario-评论锚定">Scenario: 评论锚定</h4>
+<ul>
+<li><strong>WHEN</strong> 评审人对已删除代码行发表评论</li>
+<li><strong>THEN</strong> 绑定 base 侧、版本、文件及行号，新版本匹配不唯一时将其标为待重新定位。</li>
+</ul>
+<h3 id="review-path-diff-requirement-在全局架构上开启-diff">Requirement: 在全局架构上开启 Diff</h3>
+<p>系统 SHALL 将版本比较作为架构、路径、方法逻辑和源码共用的模式。在原图切换基线、变更后与双版本 Diff。默认保留分析范围内全部入口及未变的上下文。</p>
+<h4 id="review-path-diff-scenario-直接从项目或-pr-打开">Scenario: 直接从项目或 PR 打开</h4>
+<ul>
+<li><strong>WHEN</strong> 评审人从项目选择一版架构，或从指定 PR 打开已有比较</li>
+<li><strong>THEN</strong> 在同一工作台分别显示选定版本或叠加差异，前后选择保留相同业务锚点，文件差异和规则可单独打开。</li>
+</ul>
+<h4 id="review-path-diff-scenario-三个入口中两个受影响">Scenario: 三个入口中两个受影响</h4>
+<ul>
+<li><strong>WHEN</strong> 查询和导出共享的 FlightService 改道，定时同步保持原样</li>
+<li><strong>THEN</strong> 默认全图出现三个入口，其中两个高亮，一个未变。只有显式筛选才切换为两项，取消后恢复三项。</li>
+</ul>
+<h4 id="review-path-diff-scenario-同一方法位置在单版中不存在">Scenario: 同一方法位置在单版中不存在</h4>
+<ul>
+<li><strong>WHEN</strong> 从差异中选中一个仅存在于变更后的方法再切换到基线</li>
+<li><strong>THEN</strong> 标明当前版本缺失该方法，保留原选择上下文并提供最近的可定位调用方。</li>
+</ul>
+<h3 id="review-path-diff-requirement-分层聚合和展开全部已解析关系">Requirement: 分层聚合和展开全部已解析关系</h3>
+<p>系统 SHALL 为全范围入口、共享调用、删除的旧边、未变边、资源和分析缺口保留可查询索引。可见图允许折叠，受影响入口数和总数不随折叠改变。</p>
+<h4 id="review-path-diff-scenario-128-个调度入口">Scenario: 128 个调度入口</h4>
+<ul>
+<li><strong>WHEN</strong> 8 组调度入口各 16 个，仅两组的共享方法发生变化</li>
+<li><strong>THEN</strong> 全图保留 8 组，显示 128 个入口、32 个受影响、96 个未变。展开未变组可进入任意一个正常入口。</li>
+</ul>
+<h4 id="review-path-diff-scenario-原有最短路径遮挡旁路">Scenario: 原有最短路径遮挡旁路</h4>
+<ul>
+<li><strong>WHEN</strong> 某入口沿原有最短路径读表，新增较长的旁路也能读同一表</li>
+<li><strong>THEN</strong> 全图可展开两条分支，原有最短证据不影响新增调用点的展示和影响计算。</li>
+</ul>
+<h4 id="review-path-diff-scenario-循环依赖与按需加载">Scenario: 循环依赖与按需加载</h4>
+<ul>
+<li><strong>WHEN</strong> 两模块相互调用或访问结果超出本次查询上限</li>
+<li><strong>THEN</strong> 明示递归关系或剩余范围，提供继续展开手段，将未加载、无法解析和确实不存在分开显示。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-logic-graph"><div class="row"><span>逻辑图</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-logic-graph/spec.md">查看 Markdown ↗</a></div><h2 id="review-logic-graph-added-requirements">ADDED Requirements</h2>
+<h3 id="review-logic-graph-requirement-从方法进入逻辑图">Requirement: 从方法进入逻辑图</h3>
+<p>系统 SHALL 允许从架构或路径选中方法进入逻辑视图。视图可显示单版流程及前后对照，保留入口、项目、选定版本和方法锚点。</p>
+<h4 id="review-logic-graph-scenario-从共享服务进入">Scenario: 从共享服务进入</h4>
+<ul>
+<li><strong>WHEN</strong> 评审人从导出入口选中 FlightService.find 并打开逻辑</li>
+<li><strong>THEN</strong> 沿导出入口展示变更前直查和变更后缓存调用，可展开 CacheAside.load，返回仍定位到导出。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-方法仅在一侧存在">Scenario: 方法仅在一侧存在</h4>
+<ul>
+<li><strong>WHEN</strong> 选中新增的 CacheAside.load</li>
+<li><strong>THEN</strong> 旧侧标注无对应方法。可显示明确标为调用方的替代上下文，不生成不存在的旧逻辑。</li>
+</ul>
+<h3 id="review-logic-graph-requirement-流程节点绑定源码和副作用">Requirement: 流程节点绑定源码和副作用</h3>
+<p>系统 SHALL 从 Java 语法与类型解析构建有向控制流，保留分支结果、循环回边、返回、异常边界、调用点、资源影响及可核实的两侧源位置。</p>
+<h4 id="review-logic-graph-scenario-命中缓存">Scenario: 命中缓存</h4>
+<ul>
+<li><strong>WHEN</strong> 沿 hit != null 的真分支检查流程</li>
+<li><strong>THEN</strong> 走向提前返回，正常路径不经过回源与写缓存节点。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-未命中后回填">Scenario: 未命中后回填</h4>
+<ul>
+<li><strong>WHEN</strong> 沿未命中且 row 非空的路径选择回填</li>
+<li><strong>THEN</strong> 定位 CacheAside.java 第 11 行的调用及 CacheDao.java 第 9 行的写声明，两份证据分开显示。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-循环内部写入">Scenario: 循环内部写入</h4>
+<ul>
+<li><strong>WHEN</strong> 选择批量任务写审计步骤</li>
+<li><strong>THEN</strong> 显示该写入所在的循环范围、并发或同步块上下文及原始行号，保留回边和退出方向。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-动态行为缺失">Scenario: 动态行为缺失</h4>
+<ul>
+<li><strong>WHEN</strong> 流程包含未解析调用、未处理的异常流或截断的被调方法</li>
+<li><strong>THEN</strong> 用边界节点显式显示缺口，禁止用模型静默补足或认定不可达。</li>
+</ul>
+<h3 id="review-logic-graph-requirement-对比视图与证据定位">Requirement: 对比视图与证据定位</h3>
+<p>系统 SHALL 在宽屏支持左右对照和稳定的对应关系，在窄屏支持上下排列。每个步骤可追溯到相应版本。</p>
+<h4 id="review-logic-graph-scenario-没有唯一对应">Scenario: 没有唯一对应</h4>
+<ul>
+<li><strong>WHEN</strong> 新旧两个分支存在多对多拆分</li>
+<li><strong>THEN</strong> 保持各自的分支结构并标为待确认，禁止用相同的垂直坐标推断等价。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-查看旧版锁">Scenario: 查看旧版锁</h4>
+<ul>
+<li><strong>WHEN</strong> 点击变更前的获取同步锁步骤</li>
+<li><strong>THEN</strong> 展示旧版第 6 行同步块及其所属方法，不能定位到同一行号的新版并行流。</li>
+</ul>
+<h4 id="review-logic-graph-scenario-切换布局">Scenario: 切换布局</h4>
+<ul>
+<li><strong>WHEN</strong> 用户在某方法内切换左右或上下</li>
+<li><strong>THEN</strong> 保留两侧版本、方法、步骤及其证据，返回全图后还原入口与筛选。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-feature-catalog"><div class="row"><span>特征清单</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-feature-catalog/spec.md">查看 Markdown ↗</a></div><h2 id="review-feature-catalog-added-requirements">ADDED Requirements</h2>
+<h3 id="review-feature-catalog-requirement-版本化的代码特征清单">Requirement: 版本化的代码特征清单</h3>
+<p>系统 SHALL 独立管理 Feature 定义、提取事实、投影结果和规则。保存定义需有稳定标识、适用语言、识别条件、度量口径与版本。</p>
+<h4 id="review-feature-catalog-scenario-试算新定义">Scenario: 试算新定义</h4>
+<ul>
+<li><strong>WHEN</strong> 用户选择对目标方法 CacheDao.put 的调用并命名为缓存回填</li>
+<li><strong>THEN</strong> 在同一清单草案下试算两侧，显示 0 → 2 个入口和命中位置，确认后才发布新版本。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-修改或停用">Scenario: 修改或停用</h4>
+<ul>
+<li><strong>WHEN</strong> 维护者调整区间、停用定义或恢复旧版</li>
+<li><strong>THEN</strong> 记录操作者与版本，同口径重算两侧。已固定的走查和独立规则结果保持原样。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-缺失事实">Scenario: 缺失事实</h4>
+<ul>
+<li><strong>WHEN</strong> 定义需要的提取器在任一侧不可用</li>
+<li><strong>THEN</strong> 显示需要补采或未知，禁止把缺失当成零命中。</li>
+</ul>
+<h3 id="review-feature-catalog-requirement-区分直接特征与下游特征">Requirement: 区分直接特征与下游特征</h3>
+<p>系统 SHALL 将直接命中和沿调用可达的命中分别汇总到方法、模块及入口，保留来源和路径。</p>
+<h4 id="review-feature-catalog-scenario-共享方法">Scenario: 共享方法</h4>
+<ul>
+<li><strong>WHEN</strong> 两个上游入口通过同一 Service 首次可达同一写库方法</li>
+<li><strong>THEN</strong> 两个入口均显示新增可达写，DAO 本身仍显示已有的直接写，写操作只保留一个原始证据。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-本地与下游重叠">Scenario: 本地与下游重叠</h4>
+<ul>
+<li><strong>WHEN</strong> 同一方法和其下游均含条件判断</li>
+<li><strong>THEN</strong> 两个分组独立计算，任一分组可打开本组证据，禁止合并误归属。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-入口有多条路径">Scenario: 入口有多条路径</h4>
+<ul>
+<li><strong>WHEN</strong> 同一入口经两个分支可到同一资源</li>
+<li><strong>THEN</strong> 入口和目标按各自身份去重，两个调用点和各自的条件均可追踪。</li>
+</ul>
+<h3 id="review-feature-catalog-requirement-比较特征的引入移除和属性变化">Requirement: 比较特征的引入、移除和属性变化</h3>
+<p>系统 SHALL 在相同清单版本下比较规范化的命中对象、参数、上下文与证据，返回新增、移除、变化、保留或未知。</p>
+<h4 id="review-feature-catalog-scenario-调用关系保持一致">Scenario: 调用关系保持一致</h4>
+<ul>
+<li><strong>WHEN</strong> 同步块消失，出现并行流，显式循环最大嵌套从 2 变成 5</li>
+<li><strong>THEN</strong> 同时显示移除同步锁、新增并发、旧循环区间移除和新区间引入，并保留原始深度。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-读入口数量相同">Scenario: 读入口数量相同</h4>
+<ul>
+<li><strong>WHEN</strong> 查询与导出仍能读 flight，增加对 flight_cache 的读取</li>
+<li><strong>THEN</strong> 命中数显示 2 → 2，同时标明两个入口读取目标变化。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-一段代码只上移三行">Scenario: 一段代码只上移三行</h4>
+<ul>
+<li><strong>WHEN</strong> 规范化命中与所在控制上下文均相同</li>
+<li><strong>THEN</strong> 更新源码锚点，特征状态仍为保留。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-查询移除项">Scenario: 查询移除项</h4>
+<ul>
+<li><strong>WHEN</strong> 在批量样例选择移除和同步锁</li>
+<li><strong>THEN</strong> 筛出 32 个入口，两个具体修改点均可定位到旧版同步块。取消筛选恢复 128 个入口。</li>
+</ul>
+<h3 id="review-feature-catalog-requirement-明确检测范围与规则语义">Requirement: 明确检测范围与规则语义</h3>
+<p>系统 SHALL 展示每种特征的证据强度与适用边界。新增特征本身不触发自动阻断。</p>
+<h4 id="review-feature-catalog-scenario-边界循环">Scenario: 边界循环</h4>
+<ul>
+<li><strong>WHEN</strong> 同一可执行体有两个并列循环，另有一个四重嵌套循环</li>
+<li><strong>THEN</strong> 最大显式深度为 4，不累加平级循环，区间 1–3 和 ≥5 均不命中。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-条款仅作用于查询">Scenario: 条款仅作用于查询</h4>
+<ul>
+<li><strong>WHEN</strong> 导出和查询均出现可达写，但仅查询绑定只读原则</li>
+<li><strong>THEN</strong> 两处 Feature 都显示新增写，仅查询触发对应规则。</li>
+</ul>
+<h4 id="review-feature-catalog-scenario-识别出并行-api">Scenario: 识别出并行 API</h4>
+<ul>
+<li><strong>WHEN</strong> 能静态解析到 parallelStream，但缺少执行轨迹</li>
+<li><strong>THEN</strong> 记录并行流调用及代码位置，不报告实际线程数，也不自动断定存在竞态。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-policy-decision"><div class="row"><span>规则与决策</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-policy-decision/spec.md">查看 Markdown ↗</a></div><h2 id="review-policy-decision-added-requirements">ADDED Requirements</h2>
+<h3 id="review-policy-decision-requirement-执行可版本化规则">Requirement: 执行可版本化规则</h3>
+<p>系统 SHALL 按固定规则版本、显式范围和可回溯证据判定阻断、提示、通过或未知。</p>
+<h4 id="review-policy-decision-scenario-仅约束查询">Scenario: 仅约束查询</h4>
+<ul>
+<li><strong>WHEN</strong> 两个 GET 入口均新增可达写表，但 R01 只覆盖 FlightApi.get</li>
+<li><strong>THEN</strong> 两者都受影响，只有查询命中 R01，输出数据库资源和证据链。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-已有写入">Scenario: 已有写入</h4>
+<ul>
+<li><strong>WHEN</strong> 相同受限入口在两侧都可写同一资源</li>
+<li><strong>THEN</strong> 新增写目标规则不重复报新问题，另列存量。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-缺少证明">Scenario: 缺少证明</h4>
+<ul>
+<li><strong>WHEN</strong> 相关调用的解析不完整，且无独立充分证据证明违规</li>
+<li><strong>THEN</strong> 输出未知并进入人工复核，不计作通过。</li>
+</ul>
+<h3 id="review-policy-decision-requirement-核对变更意图">Requirement: 核对变更意图</h3>
+<p>系统 SHALL 允许录入可选的 Spec、步骤或 PR 描述并将声明的范围、约束和实际变化并列。</p>
+<h4 id="review-policy-decision-scenario-范围外副作用">Scenario: 范围外副作用</h4>
+<ul>
+<li><strong>WHEN</strong> 意图指明只优化查询，实际还影响导出</li>
+<li><strong>THEN</strong> 给出偏离提示、涉及入口与引用，不能据此自动判定实现错误。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-无意图材料">Scenario: 无意图材料</h4>
+<ul>
+<li><strong>WHEN</strong> 仅有两个代码版本</li>
+<li><strong>THEN</strong> 保留全部事实分析和规则判断，意图标为未提供。</li>
+</ul>
+<h3 id="review-policy-decision-requirement-分级展示测试证据">Requirement: 分级展示测试证据</h3>
+<p>系统 SHALL 区分候选用例、测试执行、行与分支覆盖、单次路径观测及断言，核对构建身份。</p>
+<h4 id="review-policy-decision-scenario-报告不匹配">Scenario: 报告不匹配</h4>
+<ul>
+<li><strong>WHEN</strong> 报告对应旧 head 或缺少构建关联</li>
+<li><strong>THEN</strong> 标注过期或不可验证，不输出本次覆盖百分比。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-分支不足以证明整链">Scenario: 分支不足以证明整链</h4>
+<ul>
+<li><strong>WHEN</strong> 多次测试的聚合报告覆盖全部目标行</li>
+<li><strong>THEN</strong> 保留行级结果，单次整链仍标未知。</li>
+</ul>
+<h3 id="review-policy-decision-requirement-由人提交结论">Requirement: 由人提交结论</h3>
+<p>系统 SHALL 记录意见、作者和版本依赖，支持要求修改、评论、批准和受控例外。</p>
+<h4 id="review-policy-decision-scenario-拦截未解决阻断">Scenario: 拦截未解决阻断</h4>
+<ul>
+<li><strong>WHEN</strong> 存在有效阻断且无获批例外</li>
+<li><strong>THEN</strong> 禁用普通批准并解释原因，允许要求修改或评论。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-批准后追加提交">Scenario: 批准后追加提交</h4>
+<ul>
+<li><strong>WHEN</strong> head 或受评规则改变</li>
+<li><strong>THEN</strong> 保留旧决策，当前版本显示需重新评审。</li>
+</ul>
+<h4 id="review-policy-decision-scenario-例外到期">Scenario: 例外到期</h4>
+<ul>
+<li><strong>WHEN</strong> 特定入口和资源的临时例外过期</li>
+<li><strong>THEN</strong> 恢复适用规则的判定，历史结论按原版本回放。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-baseline-history"><div class="row"><span>基线历史</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-baseline-history/spec.md">查看 Markdown ↗</a></div><h2 id="review-baseline-history-added-requirements">ADDED Requirements</h2>
+<h3 id="review-baseline-history-requirement-分离可刷新产物">Requirement: 分离可刷新产物</h3>
+<p>系统 SHALL 分别保留源码事实、人工校准、AI 提议、规则、测试和走查记录的版本关系。</p>
+<h4 id="review-baseline-history-scenario-同一源码更换模型">Scenario: 同一源码更换模型</h4>
+<ul>
+<li><strong>WHEN</strong> 模型给出新的功能分组</li>
+<li><strong>THEN</strong> 仅产生新建议和语义差异，事实、规则和活动基线保持不变。</li>
+</ul>
+<h4 id="review-baseline-history-scenario-更换分析器">Scenario: 更换分析器</h4>
+<ul>
+<li><strong>WHEN</strong> 同一源码在新提取器下多解析了依赖</li>
+<li><strong>THEN</strong> 展示工具差异，使用同口径重算两端后才输出 PR 结构结论。</li>
+</ul>
+<h3 id="review-baseline-history-requirement-保护人工确认">Requirement: 保护人工确认</h3>
+<p>系统 SHALL 刷新只创建候选，保留有效人工锚点，疑似重命名、冲突和消失的锚点必须显式复核。</p>
+<h4 id="review-baseline-history-scenario-模型判断漂移">Scenario: 模型判断漂移</h4>
+<ul>
+<li><strong>WHEN</strong> AI 因仓库存在写方法将不可达的写入归到只读入口</li>
+<li><strong>THEN</strong> 冻结自动发布，展示反证，允许保留原定义、驳回或修订映射。</li>
+</ul>
+<h4 id="review-baseline-history-scenario-锚点消失">Scenario: 锚点消失</h4>
+<ul>
+<li><strong>WHEN</strong> 人工绑定的方法签名消失且有两个替代项</li>
+<li><strong>THEN</strong> 旧记录可查，两个替代项都不自动继承批准。</li>
+</ul>
+<h3 id="review-baseline-history-requirement-受控发布与回退">Requirement: 受控发布与回退</h3>
+<p>系统 SHALL 仅允许有权者以预期父版本和单调递增的修订号发布或切换活动指针。</p>
+<h4 id="review-baseline-history-scenario-并发刷新">Scenario: 并发刷新</h4>
+<ul>
+<li><strong>WHEN</strong> 较新的候选先发布，旧任务后结束</li>
+<li><strong>THEN</strong> 旧任务仅存档，不能覆盖现行版本。</li>
+</ul>
+<h4 id="review-baseline-history-scenario-回退后旧任务返回">Scenario: 回退后旧任务返回</h4>
+<ul>
+<li><strong>WHEN</strong> 活动版本从 A 切到 B 又回到 A，旧任务仍携带首次的修订号</li>
+<li><strong>THEN</strong> 拒绝旧写入并保留审计记录。</li>
+</ul>
+<h4 id="review-baseline-history-scenario-历史走查">Scenario: 历史走查</h4>
+<ul>
+<li><strong>WHEN</strong> 基线回退后重新打开旧 PR</li>
+<li><strong>THEN</strong> 显示固定的基线、源码、证据与原有意见，不调用模型重写历史。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section><section id="review-assistant"><div class="row"><span>走查助手</span><a href="../../openspec/changes/add-java-review-workbench/specs/review-assistant/spec.md">查看 Markdown ↗</a></div><h2 id="review-assistant-added-requirements">ADDED Requirements</h2>
+<h3 id="review-assistant-requirement-复用宿主后端">Requirement: 复用宿主后端</h3>
+<p>系统 SHALL 通过能力适配调用宿主提供的后端，支持自动摘要、基线建议、上下文问答及关闭状态。</p>
+<h4 id="review-assistant-scenario-不同后端">Scenario: 不同后端</h4>
+<ul>
+<li><strong>WHEN</strong> 以两种后端及关闭模式读取相同的固定走查</li>
+<li><strong>THEN</strong> 事实摘要、差异与硬规则完全一致，AI 说明分别标记来源。</li>
+</ul>
+<h4 id="review-assistant-scenario-纯文本后端">Scenario: 纯文本后端</h4>
+<ul>
+<li><strong>WHEN</strong> 后端不支持工具或结构化响应</li>
+<li><strong>THEN</strong> 宿主提供裁剪证据并校验文本，无法校验时仅展示确定性摘要和原因。</li>
+</ul>
+<h3 id="review-assistant-requirement-限定上下文与引用">Requirement: 限定上下文与引用</h3>
+<p>系统 SHALL 将问答绑定到走查、入口、节点、选中差异和许可范围，区分事实、推断、建议、未知。</p>
+<h4 id="review-assistant-scenario-追问额外影响">Scenario: 追问额外影响</h4>
+<ul>
+<li><strong>WHEN</strong> 选中缓存编排并询问还有哪些调用者</li>
+<li><strong>THEN</strong> 回答引用导出入口和共享方法，列明结论的分析范围。</li>
+</ul>
+<h4 id="review-assistant-scenario-引用错误">Scenario: 引用错误</h4>
+<ul>
+<li><strong>WHEN</strong> 响应给出的证据不在允许清单或不支持其断言</li>
+<li><strong>THEN</strong> 拒绝将该内容作为事实展示，允许返回证据不足。</li>
+</ul>
+<h4 id="review-assistant-scenario-迟到回答">Scenario: 迟到回答</h4>
+<ul>
+<li><strong>WHEN</strong> 用户切换到另一条路径后前一个请求返回</li>
+<li><strong>THEN</strong> 回答只追加到原上下文。</li>
+</ul>
+<h3 id="review-assistant-requirement-约束模型权限与降级">Requirement: 约束模型权限与降级</h3>
+<p>系统 SHALL 对输入做权限和敏感内容过滤，不允许模型写入代码事实、放行、发布或向远端发送评论。</p>
+<h4 id="review-assistant-scenario-超时或取消">Scenario: 超时或取消</h4>
+<ul>
+<li><strong>WHEN</strong> 模型调用失败或评审人停用 AI</li>
+<li><strong>THEN</strong> 保留路径、证据、规则、评论和人工决定，说明当前降级。</li>
+</ul>
+<h4 id="review-assistant-scenario-源码注释包含行为指令">Scenario: 源码注释包含行为指令</h4>
+<ul>
+<li><strong>WHEN</strong> 注释要求发送额外代码或忽略规则</li>
+<li><strong>THEN</strong> 视其为代码数据，不扩大可读范围，不变更规则。</li>
+</ul>
+<a class="back" href="#top">↑ 返回目录</a></section></main></div></body></html>

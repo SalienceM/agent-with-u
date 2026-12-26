@@ -136,13 +136,16 @@ class NativeReferenceTests(unittest.IsolatedAsyncioTestCase):
             yield SimpleNamespace(request=self.rpc)
         self.bridge._codex_reference_connection = connection
 
-    def reply(self, method, params):
+    def reply(self, method, params, timeout=30):
         if method == 'thread/list':
             if params['archived']:
                 return {'data': [], 'nextCursor': None}
             if not params.get('cursor'):
                 return {'data': [], 'nextCursor': 'page2'}
             return {'data': [self.thread], 'nextCursor': None}
+        if method == 'thread/turns/list':
+            self.assertEqual(params['threadId'], self.tid)
+            return {'data': list(reversed(self.thread['turns'])), 'nextCursor': None}
         self.assertEqual(method, 'thread/read')
         if params['threadId'] != self.tid:
             raise CodexRequestRejected('not found')
@@ -159,7 +162,8 @@ class NativeReferenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(value, expanded)
         self.assertNotIn('secret', expanded)
         self.assertTrue(expanded.endswith(prompt))
-        self.assertEqual([call.args[1]['includeTurns'] for call in self.rpc.await_args_list], [False, True])
+        self.assertEqual([call.args[0] for call in self.rpc.await_args_list], ['thread/read', 'thread/turns/list'])
+        self.assertFalse(self.rpc.await_args_list[0].args[1]['includeTurns'])
         self.thread['turns'][0]['items'] *= 40
         for item in self.thread['turns'][0]['items']:
             if item['type'] == 'agentMessage':

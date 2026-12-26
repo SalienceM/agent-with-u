@@ -398,7 +398,7 @@ def merge_call_usage(totals: dict, metadata: dict, incoming: Optional[dict]) -> 
 
 
 def finish_call_usage(totals: dict, metadata: dict) -> Optional[dict]:
-    if not any(totals.values()) and not metadata.get("reported"):
+    if not any(totals.values()) and not metadata.get("reported") and not metadata.get("contextCompacted"):
         return None
     result = {**totals, **{key: value for key, value in metadata.items() if not key.startswith("_")}}
     if metadata.get("_mixedCumulative"):

@@ -4,6 +4,7 @@ import { useProjectMergeWorkflow } from '../hooks/useProjectMergeWorkflow';
 import { normalizeRelativeFilePath } from '../utils/fileFocus';
 import type { MergeDiagnostic } from '../types/taskWorkspaces';
 import { ProjectMergeRepair } from './ProjectMergeRepair';
+import { ProjectReviewButton } from './javaReview/ProjectReviewButton';
 
 const labels: Record<string, string> = { preview: '待确认准备', blocked: '需要处理', preparing: '准备中', conflict: '待解决冲突', candidate: '审阅候选', applying: '应用中', succeeded: '已完成', unknown: '结果未知', error: '失败', cancelled: '已取消' };
 const testStates: Record<string, string> = { unknown: '未验证', passed: '有通过记录', failed: '存在失败', stale: '证据已过期' };
@@ -107,6 +108,9 @@ export const ProjectMergePanel: React.FC<Props> = ({ session, executor, onOpenSe
           <span style={tagStyle} title={row.target.branch}>目标：{sides.target} · {row.target.branch || '未知分支'}</span>
           <span style={tagStyle}>{repairBusy ? row.repair?.status === 'running' ? '修复中' : '待核对运行状态' : labels[row.status] || row.status}</span>
           <span style={mutedStyle}>{row.status === 'succeeded' ? '上次变化' : '本次预览的已提交差异'}：{row.files.length} 个文件</span>
+          <ProjectReviewButton session={entrySession} executor={executor} head={row.source.head} base={row.target.head}
+            merge online={online} disabled={busy || c.loading || !c.readReady}
+            origin={'合并请求 · ' + row.source.title + ' → ' + row.target.title + ' · 仅比较记录中的已提交版本'} />
           {syncing && !finished && <span style={mutedStyle}>{row.fastForward ? '可直接快进' : '保留双方提交'}</span>}
         </div>
         <div aria-label="合并方向" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12, marginTop: 16 }}>

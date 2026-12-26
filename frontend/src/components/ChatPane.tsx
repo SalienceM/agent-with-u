@@ -7,6 +7,7 @@ import { backendCatalog } from '../backendCatalog';
 import { mergeSessionRouting, isSessionMetaReady } from '../utils/sessionRouting';
 import type { CurrentUserProfile, FollowUpCapabilities } from '../api';
 import { MessageBubble } from './MessageBubble';
+import { DevelopmentTrialProvider } from './DevelopmentTrials';
 import { BackendHandoffNotice } from './BackendHandoff';
 import { ChatInput, type ChatInputHandle } from './ChatInput';
 import { speechPanelHostStyle } from './SpeechDictation';
@@ -1034,6 +1035,11 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   animMsgCountRef.current = total;
 
   return (
+    <DevelopmentTrialProvider user={currentUser} session={sessionId} executor={activeSession?.execKey || ''}
+      workingDir={activeSession?.workingDir || ''}
+      enabled={isVisible && chat.hydratedSessionId === sessionId && activeSession?.sessionType === 'normal'
+        && !activeSession.isTrashed && !activeSession.isArchived && activeSession.relationKind !== 'review'
+        && !activeSession.codexRemoteHost && activeSession.codexConnectionMode !== 'ssh'}>
     <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: '100%', width: '100%', minWidth: 0, minHeight: 0 }}>
     <div
       className="awu-chat-pane"
@@ -1318,8 +1324,6 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         notificationBellHostRef={notificationBellHostRef}
         speechPanelHost={speechPanelHost}
         isVisible={isVisible}
-        acceptsWalkthroughQuestions={activeSession?.sessionType === 'normal'}
-        walkthroughMessages={chat.hydratedSessionId === sessionId && !chat.isStreaming ? chat.messages : undefined}
         extraTools={sessionId ? <>
           {/* 定时指令：常驻输入工具栏，和附件/模型/更多同一行，不占用聊天区顶部。 */}
           {activeSession?.sessionType === 'normal' && activeSession?.relationKind !== 'review' && !activeSession?.isTrashed && !activeSession?.isArchived &&
@@ -1411,6 +1415,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
     {browserOpen && browser && <SessionBrowserPanel key={browser.view} browser={browser} narrow={isMobile}
       onClose={browser.close} onDetach={browser.detach} windowError={browser.windowError} />}
     </div>
+    </DevelopmentTrialProvider>
   );
 };
 // isMobile 当前未在 pane 内特殊处理(响应式由内部子组件自己处理),保留 prop 备用

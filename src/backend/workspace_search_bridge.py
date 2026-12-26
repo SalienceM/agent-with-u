@@ -9,7 +9,6 @@ from functools import partial
 from .engine_workbench import WorkbenchError, WorkspaceIdentity
 from .loop_control import ID_PATTERN
 from .workspace_search import MAX_RESULTS, git_comparison, search_workspace
-from .workspace_walkthrough import walkthrough_sources
 
 
 class WorkspaceSearchBridge:
@@ -57,19 +56,6 @@ class WorkspaceSearchBridge:
             identity = self._search_identity(session_id, identity_json, request_id)
             authority = getattr(self, '_task_git_authority', lambda sid: None)(session_id)
             return await self._search_owned(identity, request_id, partial(git_comparison, managed=authority), relative)
-        except (ValueError, TypeError, OSError) as error:
-            return self._search_error(error)
-
-    async def _rpc_workspaceWalkthroughSources(self, session_id: str, identity_json: str,
-                                               request_id: str, ref: str, scope_path: str = '',
-                                               comparison_ref: str = '') -> str:
-        self._require_session_access(session_id)
-        try:
-            identity = self._search_identity(session_id, identity_json, request_id)
-            authority = self._task_git_authority(session_id)
-            collect = partial(walkthrough_sources, managed=authority, scope_path=scope_path,
-                              comparison_ref=comparison_ref)
-            return await self._search_owned(identity, request_id, collect, ref)
         except (ValueError, TypeError, OSError) as error:
             return self._search_error(error)
 

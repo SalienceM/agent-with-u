@@ -32,7 +32,9 @@ import { SkillRuntimeDialog } from './components/SkillRuntimeDialog';
 import { WorkbenchTabs } from './components/WorkbenchNavigation';
 import { AppModalVisibilityContext } from './components/AppModalPortal';
 import { uiDensityCss } from './utils/uiDensity';
-import { workbenchReducer, isConversationTab, sessionWorkbenchTab, workbenchSessionId, selectSessionPane, loadWorkbenchSnapshot, saveWorkbenchSnapshot, normalizeWorkbenchSnapshot, type SidebarView, type WorkbenchTab } from './utils/workbench';
+import { workbenchReducer, isConversationTab, sessionWorkbenchTab, workbenchSessionId, reviewWorkbenchTab, workbenchReviewId, spaceTabs, selectSessionPane, loadWorkbenchSnapshot, saveWorkbenchSnapshot, normalizeWorkbenchSnapshot, type SidebarView, type WorkbenchTab } from './utils/workbench';
+import { ReviewWorkspaceContext, reviewTarget, type ReviewTarget } from './components/javaReview/ReviewWorkspaceContext';
+import { ReviewSpace } from './components/javaReview/ReviewSpace';
 import { readSessionWindowRoute } from './utils/sessionWindowRoute';
 import { ScratchPad } from './components/ScratchPad';
 import { AssetPanel } from './components/AssetPanel';
@@ -40,6 +42,8 @@ import { ServerDirPicker } from './components/ServerDirPicker';
 import { LogViewer } from './components/LogViewer';
 import { ConnectionPanel } from './components/ConnectionPanel';
 import { ManualPanel } from './components/ManualPanel';
+import { DesktopTrialDialog, ReturnToStable } from './components/DesktopTrial';
+import { DesktopTrialContext, inDesktopTrial, inSessionDevelopment } from './components/DesktopTrialContext';
 import { SessionWorkbench } from './components/SessionWorkbench';
 import { useWorkbenchExitState } from './hooks/useWorkbenchExitState';
 import { localSessionView, sessionViewKey } from './utils/sessionViewPreference';
@@ -98,7 +102,7 @@ const LAYOUT_SLOTS: Record<Layout, number> = { '1x1': 1, '1x2': 2, '2x2': 4 };
 const LAYOUT_CYCLE: Layout[] = ['1x1', '1x2', '2x2'];
 const LAYOUT_LABEL: Record<Layout, string> = { '1x1': '1×1', '1x2': '1×2', '2x2': '2×2' };
 
-export const App: React.FC = () => {
+export const App: React.FC<{ switchNotice?: string }> = ({ switchNotice }) => {
   useWorkbenchExitState();
   const [backends, setBackends] = useState<any[]>([]);
   const [backendConfigs, setBackendConfigs] = useState<any[]>([]);
@@ -133,10 +137,12 @@ export const App: React.FC = () => {
   const navigationCommitRef = useRef(false);
   const [initialWorkspace] = useState(() => windowRoute ? normalizeWorkbenchSnapshot(null) : loadWorkbenchSnapshot(getCurrentUserProfile()));
   const [workbench, dispatchWorkbench] = useReducer(workbenchReducer, initialWorkspace.workbench);
+  const lastReview = useRef(initialWorkspace.lastReview);
   const mountedSessionIdsRef = useRef(new Set<string>());
-  const [sidebarView, setSidebarView] = useState<SidebarView>('sessions');
-  const chatWorkspaceVisible = isConversationTab(workbench.active);
-  const repoPanelOpen = !chatWorkspaceVisible;
+  const [sidebarView, setSidebarView] = useState<SidebarView>(() => workbenchReviewId(initialWorkspace.workbench.active) ? 'reviews' : 'sessions');
+  const [reviewHost, setReviewHost] = useState<HTMLDivElement | null>(null);
+  const [reviewTargets, setReviewTargets] = useState(() => new Map<string, ReviewTarget & { revision?: number }>());
+  const repoPanelOpen = workbench.active === 'market' || workbench.active === 'library';
   const [skillLibraryRevision, setSkillLibraryRevision] = useState(0);
   const [marketRuntimeNames, setMarketRuntimeNames] = useState<string[]>([]);
   const [marketRuntimeExecKey, setMarketRuntimeExecKey] = useState('');
@@ -158,9 +164,13 @@ export const App: React.FC = () => {
   const [manualLoopMenuOpen, setManualLoopMenuOpen] = useState(false);
   const [manualLoopInspectorOpen, setManualLoopInspectorOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [trialOrigin, setTrialOrigin] = useState<HTMLElement | null>(null);
+  const trialAvailable = !windowRoute && !inDesktopTrial && !inSessionDevelopment;
+  const trialDialog = trialAvailable && trialOrigin && <DesktopTrialDialog key="desktop-trial" origin={trialOrigin} close={() => setTrialOrigin(null)} />;
   const [thoughtsOpen, setThoughtsOpen] = useState(false);
   const [thoughtsDetached, setThoughtsDetached] = useState(false);
   const [fileAttention, setFileAttention] = useState<AttentionContext | null>(null);
+  const [reviewAttention, setReviewAttention] = useState<AttentionContext | null>(null);
   const [surfaceFocus, setSurfaceFocus] = useState<AttentionKind>('session');
   const [repoPanelEditing, setRepoPanelEditing] = useState(false);
   const [newSessionDialogOpen, setNewSessionDialogOpen] = useState(false);
@@ -220,19 +230,26 @@ export const App: React.FC = () => {
   const revealPrivate = useSessionVisibility();
   const [suppressedSessions, setSuppressedSessions] = useState<Set<string>>(new Set());
   const [activeSessionMeta, setActiveSession] = useState<any | null>(null);
-  const desiredActiveSessionId = paneSessions[focusedPaneIdx] ?? null;
+  const desiredActiveSessionId = workbenchReviewId(workbench.active) || paneSessions[focusedPaneIdx] || null;
   const sessionMeta = (id: string) => api.peekSessionMeta(id) || sessions.find(row => row.id === id)
     || (activeSessionMeta?.id === id ? activeSessionMeta : null);
   const visibleNavigation = projectSessionNavigation(workbench, paneSessions, sessionMeta, revealPrivate, suppressedSessions);
+  const visibleTabs = useRef(visibleNavigation.workbench.tabs);
+  visibleTabs.current = visibleNavigation.workbench.tabs;
+  const activeReviewId = workbenchReviewId(visibleNavigation.workbench.active);
+  const reviewSpaceOpen = !!activeReviewId || (sidebarView === 'reviews' && !repoPanelOpen);
+  const tabStrip = { active: visibleNavigation.workbench.active, tabs: spaceTabs(visibleNavigation.workbench.tabs, reviewSpaceOpen) };
+  const chatWorkspaceVisible = !reviewSpaceOpen && isConversationTab(visibleNavigation.workbench.active);
   const visiblePanes = visibleNavigation.panes;
   const visibleSessions = useMemo(() => sessions.filter(row => !row.isTrashed && canShowSession(row, revealPrivate)), [sessions, revealPrivate]);
-  const activeSessionId = visiblePanes[focusedPaneIdx] ?? null;
+  const activeSessionId = reviewSpaceOpen ? activeReviewId : visiblePanes[focusedPaneIdx] || null;
   const activeSession = activeSessionId ? sessionMeta(activeSessionId) : null;
   useEffect(() => {
     if (revealPrivate) return;
-    const hidden = paneSessions.filter((id): id is string => !!id && sessionVisibility(sessionMeta(id)) === 'private');
+    const hidden = [...paneSessions, workbenchReviewId(workbench.active)]
+      .filter((id): id is string => !!id && sessionVisibility(sessionMeta(id)) === 'private');
     if (hidden.length) setSuppressedSessions(previous => hidden.every(id => previous.has(id)) ? previous : new Set([...previous, ...hidden]));
-  }, [revealPrivate, paneSessions, sessions, activeSessionMeta]);
+  }, [revealPrivate, paneSessions, sessions, activeSessionMeta, workbench.active]);
   const activeSessionIdRef = useRef(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
   const visibleSessionIdRef = useRef<string | null>(null);
@@ -252,17 +269,20 @@ export const App: React.FC = () => {
   useEffect(() => onCurrentUserChanged((profile, identityChanged) => {
     setCurrentUser(profile);
     if (!identityChanged) return;
+    setTrialOrigin(null);
+    setReviewTargets(new Map());
     setWindowRouteResolved(!windowRoute);
     setSuppressedSessions(new Set());
     setSessionViews({}); setSessionViewPresence({}); setModeRequest(null); setSessionMenuRequest(null);
     ++sessionRefreshGenerationRef.current;
     navigationCommitRef.current = false;
     const restored = loadWorkbenchSnapshot(profile);
+    lastReview.current = restored.lastReview;
     mountedSessionIdsRef.current.clear();
     dispatchWorkbench({ type: 'restore', state: restored.workbench });
     setMarketRuntimeNames([]);
     setRepoPanelEditing(false);
-    setSidebarView('sessions');
+    setSidebarView(workbenchReviewId(restored.workbench.active) ? 'reviews' : 'sessions');
     for (const session of sessionsRef.current) {
       if (session?.id) clearSessionHistoryCache(session.id);
     }
@@ -283,6 +303,7 @@ export const App: React.FC = () => {
       return;
     }
     navigationCommitRef.current = true;
+    setSidebarView(view => view === 'reviews' ? 'sessions' : view);
     setBackendSwitchRequest(request => request === id ? request : null);
     if (id) setSuppressedSessions(previous => { if (!previous.has(id)) return previous; const next = new Set(previous); next.delete(id); return next; });
     if (id) window.dispatchEvent(new CustomEvent('awu-session-selected', { detail: { session: id } }));
@@ -360,8 +381,8 @@ export const App: React.FC = () => {
 
   // 分屏焦点、启动恢复、会话迁移也走同一个标签账本；列表更新不会重排/打开所有 Session。
   useEffect(() => {
-    dispatchWorkbench({ type: 'syncSessions', sessionIds: paneSessions, focusedSessionId: desiredActiveSessionId });
-  }, [paneSessions, desiredActiveSessionId]);
+    dispatchWorkbench({ type: 'syncSessions', sessionIds: paneSessions, focusedSessionId: paneSessions[focusedPaneIdx] ?? null });
+  }, [paneSessions, focusedPaneIdx]);
 
   useEffect(() => {
     if (!activeSessionId || !chatWorkspaceVisible) return;
@@ -371,8 +392,74 @@ export const App: React.FC = () => {
     });
   }, [activeSessionId, chatWorkspaceVisible]);
 
+  const isMobile = useIsMobile();
+  const showReviewTab = useCallback((session: string) => {
+    navigationCommitRef.current = true;
+    setFileFocusRequest(null);
+    setSuppressedSessions(previous => {
+      if (!previous.has(session)) return previous;
+      const next = new Set(previous); next.delete(session); return next;
+    });
+    dispatchWorkbench({ type: 'open', tab: reviewWorkbenchTab(session) });
+    setSidebarView('reviews');
+    if (isMobile) setSidebarCollapsed(true);
+    setSurfaceFocus('file');
+  }, [isMobile]);
+
+  const openReview = useCallback((request: ReviewTarget) => {
+    const { session, workingDir, executor } = request;
+    const meta = api.peekSessionMeta(session) || sessionsRef.current.find(row => row.id === session);
+    const checked = reviewTarget(meta);
+    const profile = getCurrentUserProfile();
+    if (!checked || checked.session !== session || checked.executor !== executor || checked.workingDir !== workingDir
+      || getSessionExecKey(session) !== executor || (meta.ownerId && meta.ownerId !== profile.userId)
+      || profile.userId !== currentUser.userId || profile.realm !== currentUser.realm || !canShowSession(meta, revealPrivate)
+      || (engineSessionRef.current && engineSessionRef.current !== session)) {
+      setToast({ type: 'error', message: '走查关联的会话或目录已变化，请重新选择。' });
+      return;
+    }
+    setReviewTargets(previous => {
+      const last = previous.get(session);
+      // 仅显式 Git 跳转重新定位比较范围，切换只读试用时保留原有走查。
+      const pinned = !!(request.initialBase || request.initialHead);
+      if (!pinned && last?.executor === executor && last.workingDir === workingDir) {
+        if (!!last.trial === !!request.trial) return previous;
+        return new Map(previous).set(session, { ...last, trial: request.trial });
+      }
+      return new Map(previous).set(session, { ...request, revision: pinned ? (last?.revision || 0) + 1 : 0 });
+    });
+    showReviewTab(session);
+  }, [currentUser.userId, currentUser.realm, revealPrivate, showReviewTab]);
+
+  const changeSidebar = useCallback((view: SidebarView) => {
+    setSidebarView(view);
+    const focused = paneSessions[focusedPaneIdx];
+    const conversation = focused ? sessionWorkbenchTab(focused) : 'chat';
+    if (view !== 'reviews') {
+      if (workbenchReviewId(workbench.active)) {
+        // 回到原有分屏，走查关联的会话不替换之前选中的聊天。
+        navigationCommitRef.current = true;
+        dispatchWorkbench({ type: 'open', tab: conversation });
+        setSurfaceFocus(focused ? 'session' : 'home');
+      }
+      return;
+    }
+    if (!activeReviewId) {
+      const reviews = spaceTabs(visibleTabs.current, true);
+      const previous = lastReview.current && reviewWorkbenchTab(lastReview.current);
+      const resume = previous && reviews.includes(previous) ? previous : reviews[reviews.length - 1];
+      if (resume) return showReviewTab(workbenchReviewId(resume)!);
+    }
+    const target = activeSessionId && reviewTarget(api.peekSessionMeta(activeSessionId)
+      || sessionsRef.current.find(row => row.id === activeSessionId));
+    if (target) openReview(target);
+    else if (repoPanelOpen) dispatchWorkbench({ type: 'open', tab: conversation });
+  }, [activeSessionId, activeReviewId, openReview, showReviewTab, paneSessions, focusedPaneIdx, workbench.active, repoPanelOpen]);
+
   const selectWorkbenchTab = useCallback((tab: WorkbenchTab) => {
     if (engineSessionRef.current && tab !== sessionWorkbenchTab(engineSessionRef.current)) return;
+    const reviewId = workbenchReviewId(tab);
+    if (reviewId) return showReviewTab(reviewId);
     if (isConversationTab(tab)) {
       setSessionInPane(workbenchSessionId(tab));
       setSurfaceFocus(tab === 'chat' ? 'home' : 'session');
@@ -380,30 +467,41 @@ export const App: React.FC = () => {
       navigationCommitRef.current = true;
       dispatchWorkbench({ type: 'open', tab }); setSurfaceFocus('skills');
     }
-  }, [setSessionInPane]);
+  }, [setSessionInPane, showReviewTab]);
 
-  const closeWorkbenchTab = useCallback((tab: WorkbenchTab) => {
+  const closeWorkbenchTab = useCallback((tab: WorkbenchTab, deleted = false) => {
     if (tab === 'library' && repoPanelEditing) {
       setToast({ type: 'info', message: '请先保存或退出技能/提示词编辑，再关闭标签页。切换标签不会丢失草稿。' });
       return;
     }
     navigationCommitRef.current = true;
-    const next = workbenchReducer(workbench, { type: 'close', tab });
     const sid = workbenchSessionId(tab);
+    // 删除会话要同时撤下关联走查，按最终选中的标签恢复分屏。
+    const focused = paneSessions[focusedPaneIdx];
+    const context = { visible: visibleTabs.current, returnTo: focused ? sessionWorkbenchTab(focused) : 'chat' as const };
+    const action = deleted && sid ? { type: 'deleteSession' as const, session: sid, ...context } : { type: 'close' as const, tab, ...context };
+    const next = workbenchReducer(workbench, action);
+    const reviewId = deleted ? sid : workbenchReviewId(tab);
+    if (reviewId) setReviewTargets(previous => {
+      const remaining = new Map(previous); remaining.delete(reviewId); return remaining;
+    });
+    if (next.active !== workbench.active) {
+      if (workbenchReviewId(next.active)) setSidebarView('reviews');
+      else if (reviewId) setSidebarView(view => view === 'reviews' ? 'sessions' : view);
+    }
     if (sid) mountedSessionIdsRef.current.delete(sid);
     const panes = sid ? paneSessions.map(id => id === sid ? null : id) : paneSessions;
     if (next.active !== workbench.active && isConversationTab(next.active)) {
       const selected = selectSessionPane(panes, workbenchSessionId(next.active), focusedPaneIdx, LAYOUT_SLOTS[layout]);
       setPaneSessions(selected.panes); setFocusedPaneIdx(selected.focused);
     } else if (sid) setPaneSessions(panes);
-    dispatchWorkbench({ type: 'close', tab });
+    dispatchWorkbench(action);
   }, [workbench, paneSessions, focusedPaneIdx, layout, repoPanelEditing]);
 
   const { config, updateConfig, resetConfig } = useConfig(currentUser);
   const configRef = useRef(config);
   configRef.current = config;
   const notifiedCompletionKeysRef = useRef<Set<string>>(new Set());
-  const isMobile = useIsMobile();
   const [notificationBellHost, setNotificationBellHost] = useState<HTMLSpanElement | null>(null);
   const openExtensionTab = useCallback((tab: 'library' | 'market') => {
     if (engineSessionRef.current) return;
@@ -459,6 +557,14 @@ export const App: React.FC = () => {
     toastTimerRef.current = setTimeout(() => setToast(null), durationMs);
   }, []);
 
+  useEffect(() => {
+    if (switchNotice) showToast('error', switchNotice, 8000);
+  }, [switchNotice, showToast]);
+  const trialBadge = inSessionDevelopment && !windowRoute
+    ? <ReturnToStable onError={message => showToast('error', message, 7000)} />
+    : inDesktopTrial && <span title="此测试窗口使用独立会话和配置。"
+      style={{ fontSize: 12, fontWeight: 600, flexShrink: 0, padding: '2px 7px', borderRadius: 3, color: 'var(--theme-accent, #68a0ff)', background: 'var(--theme-accent-bg, #4b82f022)' }}>隔离测试</span>;
+
   // ★ completedSessions 持久化到 localStorage
   useEffect(() => {
     try {
@@ -468,7 +574,11 @@ export const App: React.FC = () => {
 
   // 保存完整导航账本，不把未选中的 Tab 丢在刷新边界；只保存当前用户的导航。
   useEffect(() => {
-    saveWorkbenchSnapshot(currentUser, { version: 1, workbench, panes: paneSessions, focused: focusedPaneIdx, layout }, navigationCommitRef.current);
+    const review = workbenchReviewId(workbench.active);
+    if (review) lastReview.current = review;
+    else if (lastReview.current && !workbench.tabs.includes(reviewWorkbenchTab(lastReview.current))) lastReview.current = undefined;
+    saveWorkbenchSnapshot(currentUser, { version: 1, workbench, lastReview: lastReview.current,
+      panes: paneSessions, focused: focusedPaneIdx, layout }, navigationCommitRef.current);
     navigationCommitRef.current = false;
   }, [currentUser.mode, currentUser.userId, currentUser.realm, workbench, paneSessions, focusedPaneIdx, layout]);
   useEffect(() => {
@@ -787,7 +897,7 @@ export const App: React.FC = () => {
         // API 将成功推送与直接回执合并为一个事件。不能清理其它节点的同 ID 会话。
         const current = sessionsRef.current.find(session => session.id === data.sessionId);
         if (current?.execKey === data.execKey) {
-          closeWorkbenchTab(sessionWorkbenchTab(data.sessionId));
+          closeWorkbenchTab(sessionWorkbenchTab(data.sessionId), true);
           clearStreamStateForSession(data.sessionId);
           clearSessionHistoryCache(data.sessionId);
         }
@@ -887,6 +997,13 @@ export const App: React.FC = () => {
       '当前焦点是新建 Session 流程。');
     if (dataPicker) return panel('settings', 'panel:data-import', '数据导入', '正在选择服务器路径',
       '当前焦点是导入路径选择。');
+    if (activeReviewId) {
+      if (reviewAttention?.sessionId === activeReviewId && !reviewTargets.get(activeReviewId)?.trial
+        && reviewAttention.execKey === activeSession?.execKey && reviewAttention.execKey === getSessionExecKey(activeReviewId)
+        && reviewAttention.workingDir === activeSession?.workingDir) return reviewAttention;
+      return panel('file', 'review:' + activeReviewId, '走查空间', activeSession?.workingDir || '',
+        '正在查看关联会话的代码走查。当前未附走查源码。');
+    }
     if (surfaceFocus === 'skills' && repoPanelOpen) return panel('skills', `panel:${workbench.active}`, workbench.active === 'market' ? '扩展市场' : 'Skills 与 Prompts', activeSession?.workingDir || '全局资源库',
       '当前正在扩展工作区浏览市场或编辑 Skills 与 Prompts。具体编辑内容可通过当前编辑器或提问附件补充。');
     if (fileAttention?.sessionId === activeSessionId) return fileAttention;
@@ -896,7 +1013,7 @@ export const App: React.FC = () => {
       '当前正在便签本中工作。便签正文不会在未确认的情况下批量发送给模型。');
     return base;
   }, [
-    activeSession, activeSessionId, sessions, backendManagerOpen, backendManagerExecKey,
+    activeSession, activeSessionId, activeReviewId, reviewAttention, reviewTargets, sessions, backendManagerOpen, backendManagerExecKey,
     activeExecBackends, releaseCenterOpen, settingsOpen, currentUser.displayName, config,
     connPanelOpen, logViewerOpen, manualPanelOpen, newSessionDialogOpen, dataPicker,
     fileAttention, surfaceFocus, repoPanelOpen, workbench.active, assetPanelOpen, scratchPadOpen,
@@ -954,10 +1071,10 @@ export const App: React.FC = () => {
       setThoughtsDetached(true);
       setThoughtsOpen(false);
       thoughtsChannelRef.current?.postMessage({
-        type: 'snapshot', attention: currentAttention, sessionId: activeSessionId || '',
+        type: 'snapshot', ...thoughtsSnapshotRef.current,
       } satisfies ThoughtsWindowMessage);
     }).catch((error: unknown) => setToast({ type: 'error', message: String(error) }));
-  }, [activeSessionId, currentAttention]);
+  }, [activeSessionId]);
 
   // ── 性能：便签本拖拽 handler，onMouseDown 每次渲染都会重新生成，改为 ref 方案 ──
   const scratchPadWidthRef = useRef(scratchPadWidth);
@@ -1454,6 +1571,9 @@ export const App: React.FC = () => {
         height: '100vh', background: theme.bg, color: theme.textMuted, gap: 16,
         fontFamily: 'system-ui, sans-serif',
       }}>
+        {trialDialog}
+        {trialBadge}
+        {toast && <div role="status">{toast.message}</div>}
         <div style={{
           width: 32, height: 32, border: `3px solid ${theme.border}`,
           borderTopColor: theme.accent, borderRadius: '50%',
@@ -1461,6 +1581,8 @@ export const App: React.FC = () => {
         }} />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         <span style={{ fontSize: 14 }}>正在连接后端...</span>
+        {trialAvailable && <button type="button" style={{ ...settingsBtnStyle, color: theme.accent, width: 'auto' }}
+          onClick={event => setTrialOrigin(event.currentTarget)}>试用开发版</button>}
         {connectHint && (
           <div style={{
             fontSize: 12, color: '#888', textAlign: 'center', maxWidth: 420,
@@ -1468,8 +1590,8 @@ export const App: React.FC = () => {
             background: 'rgba(255,255,255,0.04)', borderRadius: 'var(--ui-radius-sm, 2px)', padding: '12px 16px',
           }}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>连接超时？请检查：</div>
-            <div>1. 后端进程是否已启动（<code>python -m src.ws_main</code>）</div>
-            <div>2. 端口 44321 是否可达</div>
+            <div>{inDesktopTrial ? '1. 确认开发版后端已启动' : <>1. 后端进程是否已启动（<code>python -m src.ws_main</code>）</>}</div>
+            <div>{inDesktopTrial ? '2. 检查隔离测试启动器的输出' : '2. 端口 44321 是否可达'}</div>
             <div>3. 浏览器控制台是否有 WebSocket 错误</div>
           </div>
         )}
@@ -1482,6 +1604,7 @@ export const App: React.FC = () => {
     .findIndex((sessionId) => !sessionId);
 
   return (
+    <ReviewWorkspaceContext.Provider value={openReview}>
     <div className="app-root" data-markdown-theme={isLightTheme ? 'light' : 'dark'} style={{
       ...rootStyle,
       background: hasBg ? 'transparent' : theme.bg,
@@ -1530,6 +1653,7 @@ export const App: React.FC = () => {
         : '0 18px 48px rgba(0,0,0,.38)',
       '--ui-surface-hover': isLightTheme ? 'rgba(22,119,255,.055)' : 'rgba(148,163,184,.055)',
     } as React.CSSProperties}>
+      {trialDialog}
       {firstHomePaneIdx >= 0 && chatWorkspaceVisible && (
         <a className="app-skip-link" href={`#home-dashboard-content-${firstHomePaneIdx}`}>
           跳到首页主要内容
@@ -1673,8 +1797,9 @@ export const App: React.FC = () => {
       <div hidden={engineWorkspace} style={{ display: engineWorkspace ? 'none' : 'contents' }}>
       <Sidebar
         view={sidebarView}
-        onViewChange={setSidebarView}
-        activeWorkbenchTab={workbench.active}
+        onViewChange={changeSidebar}
+        reviewHost={setReviewHost}
+        activeWorkbenchTab={visibleNavigation.workbench.active}
         onOpenExtension={openExtensionTab}
         isMobile={isMobile}
         activeSessionId={activeSessionId}
@@ -1738,7 +1863,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      <div onPointerDown={() => setSurfaceFocus(chatWorkspaceVisible ? (activeSessionId ? 'session' : 'home') : 'skills')}
+      <div onPointerDown={() => setSurfaceFocus(activeReviewId ? 'file' : chatWorkspaceVisible ? (activeSessionId ? 'session' : 'home') : 'skills')}
         style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {/* ---- 顶部栏 ---- */}
         <div className="awu-topbar" style={isMobile ? { ...headerStyle, padding: '4px 8px', gap: 2, flexWrap: 'nowrap', alignItems: 'center' } : headerStyle}>
@@ -1766,6 +1891,7 @@ export const App: React.FC = () => {
           >
             {isMobile ? 'AWU' : 'AgentWithU'}
           </button>}
+          {trialBadge}
           {/* ★ Backend connection indicator */}
           {backendConnected === false && (
             <span
@@ -1775,7 +1901,8 @@ export const App: React.FC = () => {
                 background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)',
                 color: '#ef4444',
               }}
-              title="Python backend not running. Sessions and data import/export will not work. Run: python -m src.ws_main"
+              title={inDesktopTrial ? '隔离测试后端离线，请检查启动器。'
+                : 'Python backend not running. Sessions and data import/export will not work. Run: python -m src.ws_main'}
             >
               ⚠ backend offline
             </span>
@@ -1894,7 +2021,8 @@ export const App: React.FC = () => {
               ...(thoughtsOpen || thoughtsDetached ? { background: 'var(--theme-accent-bg)', color: 'var(--theme-accent)' } : {}),
               ...(isMobile ? { minWidth: 44, minHeight: 44 } : {}),
             }}
-            title={thoughtsDetached ? '俺寻思已在独立窗口中，点击聚焦' : '俺寻思 · 跟随当前 Session、文件、框选或面板'}
+            title={thoughtsDetached ? '俺寻思已在独立窗口中，点击聚焦' : activeReviewId && !reviewTargets.get(activeReviewId)?.trial
+              ? '俺寻思 · 跟随走查中选中的代码和调用路径' : '俺寻思 · 跟随当前 Session、文件、框选或面板'}
             aria-label="打开俺寻思注意力助手"
           >
             🤔{!isMobile && <span style={{ marginLeft: 4, fontSize: 11 }}>俺寻思</span>}
@@ -1988,6 +2116,10 @@ export const App: React.FC = () => {
                   setReleaseCenterOpen(true);
                   setMoreMenuOpen(false);
                 }} />
+                {trialAvailable && <TopbarMenuItem icon="◫" label="试用开发版" onClick={() => {
+                  setTrialOrigin(moreMenuRef.current?.querySelector('button') ?? null);
+                  setMoreMenuOpen(false);
+                }} />}
                 <TopbarMenuItem icon="📋" label="后端日志" onClick={() => {
                   setSurfaceFocus('logs');
                   setLogViewerOpen(true);
@@ -2005,10 +2137,28 @@ export const App: React.FC = () => {
 
         {/* ---- Claude 登录状态提示 ---- */}
 
-        {!engineWorkspace && <WorkbenchTabs state={visibleNavigation.workbench} editing={repoPanelEditing}
-          sessions={visibleNavigation.workbench.tabs.map(workbenchSessionId).filter((id): id is string => !!id).map(sessionMeta).filter(Boolean)}
+        {!engineWorkspace && !!tabStrip.tabs.length && <WorkbenchTabs key={reviewSpaceOpen ? 'reviews' : 'sessions'} state={tabStrip} editing={repoPanelEditing}
+          sessions={tabStrip.tabs.map(tab => workbenchSessionId(tab) || workbenchReviewId(tab)).filter((id): id is string => !!id).map(sessionMeta).filter(Boolean)}
           streamingSessions={streamingSessions} completedSessions={completedSessions}
           onSelect={selectWorkbenchTab} onClose={closeWorkbenchTab} onSessionMenu={openSessionMenu} />}
+        {reviewSpaceOpen && !activeReviewId && <div role="status" style={{ margin: 'auto', padding: 16, fontSize: 14, color: 'var(--theme-text-muted)' }}>
+          请在走查空间选择关联会话
+        </div>}
+        {workbench.tabs.map(tab => {
+          const session = workbenchReviewId(tab);
+          if (!session) return null;
+          const meta = sessionMeta(session);
+          const checked = reviewTarget(meta);
+          const requested = reviewTargets.get(session) || checked;
+          const target = checked && checked.executor === getSessionExecKey(session)
+            && (!meta.ownerId || meta.ownerId === currentUser.userId)
+            && requested?.executor === checked.executor && requested.workingDir === checked.workingDir ? requested : undefined;
+          const key = JSON.stringify([currentUser.userId, currentUser.realm, session, target?.executor, target?.workingDir,
+            reviewTargets.get(session)?.revision || 0]);
+          return <ReviewSpace key={key} session={session} owner={currentUser.userId} target={target}
+            onAttentionChange={activeReviewId === session && (thoughtsOpen || thoughtsDetached) ? setReviewAttention : undefined}
+            active={activeReviewId === session} directoryHost={reviewHost} close={() => closeWorkbenchTab(tab)} />;
+        })}
         {workbench.tabs.includes('library') && <section id="workbench-panel-library" role="tabpanel" aria-labelledby="workbench-tab-library"
           hidden={workbench.active !== 'library'} style={{ display: workbench.active === 'library' ? 'flex' : 'none', flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <RepoPanel open={workbench.active === 'library'} embedded revision={skillLibraryRevision} workingDir=""
@@ -2053,6 +2203,7 @@ export const App: React.FC = () => {
               minHeight: 0,
               background: 'var(--theme-border)',
             }}>
+              <DesktopTrialContext.Provider value={trialAvailable && isTauri() ? setTrialOrigin : null}>
               {openedSessionIds.filter(sid => mountedSessionIdsRef.current.has(sid)).map(sid => {
                 const idx = visiblePanes.indexOf(sid);
                 const placed = engineWorkspace ? sid === activeSessionId : idx >= 0 && idx < slotCount;
@@ -2116,6 +2267,7 @@ export const App: React.FC = () => {
                   </AppModalVisibilityContext.Provider>
                 </div>;
               })}
+              </DesktopTrialContext.Provider>
               {!engineWorkspace && Array.from({ length: slotCount }).map((_, idx) => visiblePanes[idx] ? null : (
                 <div key={`empty-slot-${idx}`} onPointerDown={() => {
                   navigationCommitRef.current = true;
@@ -2394,6 +2546,7 @@ export const App: React.FC = () => {
       )}
       <style>{`@keyframes toastIn { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:translateY(0) } }`}</style>
     </div>
+    </ReviewWorkspaceContext.Provider>
   );
 };
 
@@ -2570,6 +2723,8 @@ const moreMenuStyle: React.CSSProperties = {
   right: 0,
   width: 220,
   maxWidth: 'calc(100vw - 24px)',
+  maxHeight: 'calc(100dvh - 78px)',
+  overflowY: 'auto',
   padding: 5,
   borderRadius: 'var(--ui-radius-sm, 2px)',
   border: '1px solid var(--theme-border)',

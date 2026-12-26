@@ -19,6 +19,7 @@ tools/engine-native-documents/target/
 frontend/.home-test-dist/
 frontend/dist/
 .qa/
+/trial-previews/*.awu-trial.html
 frontend/public/vendor/pdfjs/
 frontend/public/vendor/docx-preview/
 frontend/public/vendor/mermaid/
@@ -40,3 +41,5 @@ installer/_staging/
 .agents
 .qwen
 .agentwithu-kit-runs/
+/AWU-2.2-Review-V2.zip
+/AWU-2.2-Review-V2/

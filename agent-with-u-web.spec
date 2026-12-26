@@ -9,6 +9,7 @@ from scripts.package_policy import FROZEN_EXCLUDES, validate_analysis
 
 datas = [("frontend/dist", "frontend_dist")]
 datas += [("tools/engine-providers/" + name, "engine-providers") for name in RESOURCES]
+datas += [('src/backend/java_review/Analyzer.java', 'src/backend/java_review')]
 binaries = []
 _hdata, _hbinary, _himports = collect_harness()
 datas += _hdata

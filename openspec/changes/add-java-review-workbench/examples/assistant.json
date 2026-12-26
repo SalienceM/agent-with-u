@@ -1,0 +1,43 @@
+{
+  "schema": "assistant/1",
+  "requestId": "sample-001",
+  "reviewId": "demo-128-r1",
+  "backendRef": "demo-offline",
+  "template": "summary/1",
+  "entry": "demo.FlightApi#get(java.lang.String)",
+  "claims": [
+    {
+      "kind": "FACT",
+      "text": "航班查询新增了可达的 flight_cache 写目标。",
+      "refs": [
+        "head/calls/C-189478592843",
+        "head/calls/C-f4e3304ffec1",
+        "head/calls/C-471ac19d9b18",
+        "head/effects/demo.CacheDao#put(demo.Flight)"
+      ]
+    },
+    {
+      "kind": "INFERENCE",
+      "text": "若回填异常向上抛出，导出也可能失败。",
+      "refs": [
+        "head/calls/C-35a7cf1e82d4",
+        "head/calls/C-471ac19d9b18"
+      ]
+    },
+    {
+      "kind": "UNKNOWN",
+      "text": "未提供与当前构建匹配的测试报告。",
+      "refs": [
+        "review/tests"
+      ]
+    },
+    {
+      "kind": "ADVICE",
+      "text": "补充命中、未命中有结果、空结果及回填异常场景。",
+      "refs": [
+        "review/tests",
+        "head/nodes/demo.CacheAside#load(java.lang.String)"
+      ]
+    }
+  ]
+}

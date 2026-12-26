@@ -531,6 +531,7 @@ class CodexRemoteTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(instance.host)
         self.assertIn("app-server", " ".join(instance.launch_command))
         self.assertEqual(instance.requests[0][0], "thread/resume")
+        self.assertIs(instance.requests[0][1]["excludeTurns"], True)
         self.assertNotIn("serviceTier", instance.requests[0][1])
         self.assertNotIn("serviceTier", instance.requests[1][1])
         self.assertEqual(instance.requests[1][1]["serviceTierForTurn"], "priority")

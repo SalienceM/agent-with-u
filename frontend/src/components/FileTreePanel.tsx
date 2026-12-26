@@ -21,6 +21,7 @@ import { api, isTauri, getCurrentUserProfile, getSessionExecKey, onCurrentUserCh
 import { markdownToHtml } from '../utils/markdown';
 import { buildStandaloneMarkdownHtml, markdownHtmlFilename } from '../utils/markdownExport';
 import { GitPanel } from './GitPanel';
+import { ReviewWorkspaceContext, reviewTarget } from './javaReview/ReviewWorkspaceContext';
 import { WorkbenchFileCommands } from './WorkbenchFileCommands';
 import { WorkbenchButton, WorkbenchIcon, WorkbenchOverflow, WorkbenchPopover } from './WorkbenchChrome';
 import { filePanelGit, filePanelFeedback, filePanelComparison, type FilePanelFeedback } from '../utils/filePanelPresentation';
@@ -528,7 +529,8 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const [diffPanelAllFiles, setDiffPanelAllFiles] = useState<string[]>([]); // 所有变更文件（用于上/下一个切换）
 
   // ── ★ Git Log 面板 ──
-  const [gitLogView, setGitLogView] = useState<'history' | 'walkthrough' | null>(null);
+  const [gitLogOpen, setGitLogOpen] = useState(false);
+  const openReviewWorkspace = React.useContext(ReviewWorkspaceContext);
   const gitLogTrigger = useRef<HTMLElement | null>(null);
 
   // ── Stash 管理 ──
@@ -552,7 +554,7 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const [documentOwner, setDocumentOwner] = useState(() => getCurrentUserProfile().userId);
   const [draftRecoveryOpen, setDraftRecoveryOpen] = useState(false);
   useEffect(() => onCurrentUserChanged((profile, changed) => {
-    if (changed) { setDocumentOwner(profile.userId); setPreview(null); setDraftRecoveryOpen(false); setGitLogView(null); }
+    if (changed) { setDocumentOwner(profile.userId); setPreview(null); setDraftRecoveryOpen(false); setGitLogOpen(false); }
   }), []);
   const previewRequestRef = useRef(0);
   const previewScope = JSON.stringify([documentOwner, execKey, sessionId, workingDir]);
@@ -2864,12 +2866,27 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
   const visibleFeedback = feedbackRows[0];
   const directoryName = workingDir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || workingDir || '工作目录';
   const gitActionDisabled = !gitAvailable || !gitStatusReady || !!gitError || !sessionOnline || windowFrozen;
-  const openGitLogView = (view: 'history' | 'walkthrough', button: HTMLElement) => {
+  const openGitLogView = (button: HTMLElement) => {
     gitLogTrigger.current = tool?.anchor?.isConnected ? tool.anchor : button;
-    setTool(null); setGitLogView(view);
+    setTool(null); setGitLogOpen(true);
+  };
+  const openJavaReview = (initialBase?: string) => {
+    if (!openReviewWorkspace || !sessionId || !execKey || gitActionDisabled || !isVisible) return;
+    const meta = api.peekSessionMeta(sessionId);
+    const owner = getCurrentUserProfile().userId, target = reviewTarget(meta);
+    if (owner !== cacheOwner.current || target?.session !== sessionId || target.workingDir !== workingDir
+      || target.executor !== execKey || (meta.ownerId && meta.ownerId !== owner) || getSessionExecKey(sessionId) !== execKey) {
+      if (gitLogOpen) closeGitLogView();
+      setTool(null);
+      setMsg({ kind: 'err', text: '会话或工作目录已变化，请重新打开 Git 工作区。' });
+      return;
+    }
+    // 跳转工作区时由新标签接管焦点，不能再把焦点拉回 Git 触发按钮。
+    setTool(null); setGitLogOpen(false);
+    openReviewWorkspace({ ...target, initialBase });
   };
   const closeGitLogView = () => {
-    setGitLogView(null);
+    setGitLogOpen(false);
     requestAnimationFrame(() => {
       const target = gitLogTrigger.current;
       if (target?.isConnected && target.getClientRects().length && !target.closest('[hidden],[inert]')) target.focus();
@@ -2886,8 +2903,9 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
           <button style={{ ...gitMiniBtn, fontWeight: 600 }} disabled={gitActionDisabled}
             onClick={() => setGitModalOpen(true)} title="提交变更">✅ 提交</button>
           <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={handleStashPush}>📦 Stash</button>
-          <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={e => openGitLogView('history', e.currentTarget)}>历史</button>
-          {sessionId && execKey && <button style={gitMiniBtn} disabled={windowFrozen} onClick={e => openGitLogView('walkthrough', e.currentTarget)}>Java 代码走查</button>}
+          <button style={gitMiniBtn} disabled={gitActionDisabled} onClick={e => openGitLogView(e.currentTarget)}>历史</button>
+          {sessionId && execKey && <button style={gitMiniBtn} disabled={gitActionDisabled || !openReviewWorkspace}
+            onClick={() => openJavaReview()}>Java 架构走查</button>}
         </div>
         <button style={localDirButtonStyle} disabled={gitActionDisabled} onClick={() => setStashExpanded(value => !value)}>{stashExpanded ? '收起 Stash' : `查看 Stash (${stashes.length})`}</button>
         {stashExpanded && <div className="ftp-stash-list" style={stashListStyle} aria-busy={stashesLoading}>
@@ -2973,8 +2991,6 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
         {gitError && <div role="alert">{gitError}</div>}
         {!gitLoading && !gitError && gitDetected && !gitAvailable && <div role="status">此目录未启用 Git</div>}
         {gitAvailable && gitWorkspaceContent}
-        {!gitAvailable && sessionId && execKey && !sessionOnline && <button style={gitMiniBtn} disabled={windowFrozen}
-          onClick={e => openGitLogView('walkthrough', e.currentTarget)}>本设备代码走查</button>}
         {msg && <div role={msg.kind === 'err' ? 'alert' : 'status'} style={{ overflowWrap: 'anywhere', fontSize: 12 }}>{msg.text}</div>}
       </div> : <>
       {/* 紧凑身份行：所有低频工具按需展开，始终保留触屏/键盘入口。 */}
@@ -3087,8 +3103,6 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
         openSignal={tool?.kind === 'more' ? tool.id : undefined} width={310}>{close => <div style={toolBodyStyle}>
           {isRemote && <WorkbenchButton icon="files" className="awu-wb-menu-action" onClick={() => { const anchor = tool?.anchor; close(); if (anchor) openTool('sync', anchor); }}>本机副本与同步</WorkbenchButton>}
           {gitAvailable && <WorkbenchButton icon="diff" className="awu-wb-menu-action" onClick={() => { const anchor = tool?.anchor; close(); if (anchor) openTool('git', anchor); }}>Git · {gitPresentation.label || '状态'}</WorkbenchButton>}
-          {!gitAvailable && sessionId && execKey && <WorkbenchButton icon="diff" className="awu-wb-menu-action"
-            onClick={e => { close(); openGitLogView('walkthrough', e.currentTarget); }}>本设备代码走查</WorkbenchButton>}
           <WorkbenchButton icon="restore" className="awu-wb-menu-action" onClick={() => { close(); setDraftRecoveryOpen(true); }}>本设备草稿</WorkbenchButton>
           <WorkbenchButton className="awu-wb-menu-action" onClick={() => { close(); setExpanded({}); }}>全部折叠</WorkbenchButton>
           {gitPresentation.state === 'absent' && <span style={toolMutedStyle}>此目录未启用 Git</span>}
@@ -3420,10 +3434,10 @@ const FileTreePanelContent: React.FC<Props & { viewKey: string }> = ({ sessionId
       </>}
 
       {/* ★ Git Log 面板 */}
-      {gitLogView && (gitAvailable || gitLogView === 'walkthrough') && (
+      {gitLogOpen && gitAvailable && (
         <GitPanel
+          onOpenReview={openReviewWorkspace && !gitActionDisabled ? openJavaReview : undefined}
           sessionId={sessionId}
-          initialWalkthrough={gitLogView === 'walkthrough'}
           online={sessionOnline}
           workingDir={workingDir}
           execKey={execKey}

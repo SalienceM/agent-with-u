@@ -16,6 +16,7 @@ class UpdateBarrierTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.bridge = BridgeWS.__new__(BridgeWS)
+        self.bridge._session_store = SimpleNamespace(get_meta=lambda sid: {'isTrashed': False}, list=lambda: [])
         self.bridge._update_manager = UpdateManager(Path(self.tmp.name))
         self.bridge._loop_states = {}
 
@@ -39,7 +40,16 @@ class UpdateBarrierTests(unittest.IsolatedAsyncioTestCase):
             self.bridge._queue_workspace_kit_run("s", "k", {}, trigger="manual", owner="human")
         with self.assertRaises(RuntimeError):
             await self.bridge._dispatch("terminalCreate", [])
+        with self.assertRaises(RuntimeError):
+            await self.bridge._dispatch("javaReview", [])
         self.assertFalse(self.bridge._schedule_loop_iteration("s"))
+
+    async def test_java_review_blocks_update_until_finished(self):
+        self.bridge._java_reviews = {"scope": object()}
+        with self.assertRaises(JournalError):
+            self.bridge._begin_update_handoff("request", "own")
+        self.bridge._java_reviews.clear()
+        self.assertEqual([], self.bridge._update_busy_reasons("own"))
 
     async def test_managed_unknown_and_other_kit_are_blockers(self):
         self.bridge._engineering_activities = {"lease": object()}

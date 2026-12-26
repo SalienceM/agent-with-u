@@ -46,6 +46,20 @@ export class ComposerDrafts {
   snapshot = (): number => this.version;
   private changed(): void { this.version++; this.listeners.forEach(fn => fn()); }
   get(scope: string): ComposerDraft | undefined { return this.entries.get(scope); }
+  /** 仅保留仍在编辑的内容；不交接已清空输入的撤销历史或转换缓存。 */
+  activeDrafts(): [string, ComposerDraft][] {
+    return [...this.entries].filter(([, row]) => row.text || row.textAttachments.length || row.images.length
+      || row.references.length || row.review.roles.length || row.review.targetIds.length || row.review.newContext || row.review.receipt);
+  }
+  restoreDrafts(rows: ReadonlyMap<string, ComposerDraft>): void {
+    if (!rows.size) return;
+    for (const key of rows.keys()) if (this.entries.has(key)) throw new Error('输入框已有新内容，未覆盖当前草稿。');
+    for (const [key, row] of rows) {
+      this.entries.set(key, row);
+      this.version = Math.max(this.version, row.revision);
+    }
+    this.changed();
+  }
   ensure(scope: string): ComposerDraft {
     if (!this.entries.has(scope)) this.entries.set(scope, { text: '', textAttachments: [], images: [], revision: ++this.version,
       references: [], review: { roles: [], targetIds: [], newContext: false }, selections: {}, activeBlock: 'main', keepLongText: false });
@@ -57,7 +71,7 @@ export class ComposerDrafts {
     if (!rows.has(id)) rows.set(id, { undo: [], redo: [] });
     return rows.get(id)!;
   }
-  update(scope: string, next: Content, remember = true): ComposerDraft {
+  update(scope: string, next: Content, remember = true, transformBefore?: ComposerDraft): ComposerDraft {
     const old = this.ensure(scope);
     if (sameContent(old, next)) return old;
     if (remember) for (const [id, content] of [['main', old.text], ...old.textAttachments.map(x => [x.id, x.content])]) {
@@ -72,12 +86,20 @@ export class ComposerDrafts {
     const ids = new Set(['main', ...next.textAttachments.map(item => item.id)]);
     const row = { ...old, ...copyContent(next), revision: this.version + 1,
       selections: Object.fromEntries(Object.entries(old.selections).filter(([id]) => ids.has(id))), activeBlock: ids.has(old.activeBlock) ? old.activeBlock : 'main' };
+    // 通知前一并提交转换记录，让只订阅“能否撤销”的按钮读到同一次编辑。
+    if (transformBefore) this.transforms.set(scope, { before: transformBefore, after: row.revision });
+    else this.transforms.delete(scope);
     this.entries.set(scope, row); this.changed(); return row;
   }
   select(scope: string, id: string, selection: ComposerSelection): void {
     const row = this.ensure(scope); row.selections[id] = { ...selection };
   }
-  activate(scope: string, id: string): void { this.ensure(scope).activeBlock = id; this.changed(); }
+  activate(scope: string, id: string): void {
+    const draft = this.ensure(scope);
+    if (draft.activeBlock === id) return;
+    this.entries.set(scope, { ...draft, activeBlock: id });
+    this.changed();
+  }
   edit(scope: string, id: string, value: string): void {
     const row = this.ensure(scope);
     this.update(scope, id === 'main' ? { ...row, text: value } : { ...row, textAttachments: row.textAttachments.map(x => x.id === id ? { ...x, content: value, size: value.length } : x) });
@@ -107,19 +129,17 @@ export class ComposerDrafts {
     if (pasted) before.text = row.text.slice(0, start) + attachment.content + row.text.slice(end);
     before.keepLongText = true;
     before.selections.main = { start: start + attachment.content.length, end: start + attachment.content.length, scrollTop: row.selections.main?.scrollTop || 0 };
-    const next = this.update(scope, { ...row, text: row.text.slice(0, start) + row.text.slice(end), textAttachments: [...row.textAttachments, attachment] });
+    const next = this.update(scope, { ...row, text: row.text.slice(0, start) + row.text.slice(end), textAttachments: [...row.textAttachments, attachment] }, true, before);
     next.selections.main = { start, end: start, scrollTop: 0 };
-    this.transforms.set(scope, { before, after: next.revision });
   }
   restore(scope: string, id: string): void {
     const row = this.ensure(scope), block = row.textAttachments.find(x => x.id === id);
     if (!block) return;
     const before = { ...row, ...copyContent(row), selections: { ...row.selections } }, selection = row.selections.main;
     const start = Math.min(row.text.length, selection?.start ?? row.text.length), end = Math.min(row.text.length, selection?.end ?? start);
-    const next = this.update(scope, { ...row, text: row.text.slice(0, start) + block.content + row.text.slice(end), textAttachments: row.textAttachments.filter(x => x.id !== id) });
+    const next = this.update(scope, { ...row, text: row.text.slice(0, start) + block.content + row.text.slice(end), textAttachments: row.textAttachments.filter(x => x.id !== id) }, true, before);
     next.keepLongText = true; next.activeBlock = 'main';
     next.selections.main = { start: start + block.content.length, end: start + block.content.length, scrollTop: selection?.scrollTop || 0 };
-    this.transforms.set(scope, { before, after: next.revision });
   }
   canUndoTransform(scope: string): boolean { const txn = this.transforms.get(scope); return !!txn && txn.after === this.entries.get(scope)?.revision; }
   undoTransform(scope: string): boolean {

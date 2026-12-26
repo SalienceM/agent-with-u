@@ -3,17 +3,15 @@
  * 专注查看提交历史，不涉及提交操作
  * v2: 支持按日期筛选 + 点击文件查看 diff 详情（双窗口对比）
  */
-import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api, getPreviewIdentity, onCurrentUserChanged } from '../api';
 import { DiffViewer } from './DiffViewer';
 import { AppModalPortal } from './AppModalPortal';
 import type { GitLogCommit } from '../types/git';
 
-const CodeWalkthroughDialog = lazy(() => import('./CodeWalkthroughDialog').then(module => ({ default: module.CodeWalkthroughDialog })));
-
 interface Props {
   sessionId?: string;
-  initialWalkthrough?: boolean;
+  onOpenReview?: (base?: string) => void;
   online?: boolean;
   workingDir: string;
   execKey?: string;
@@ -64,10 +62,8 @@ export const GitPanel: React.FC<Props> = props => {
 };
 
 const GitPanelContent: React.FC<Props> = ({
-  workingDir, sessionId, execKey, execLabel, open, onClose, initialWalkthrough, online = true,
+  workingDir, execKey, execLabel, open, onClose, online = true, sessionId, onOpenReview,
 }) => {
-  const [walkOpen, setWalkOpen] = useState(!!initialWalkthrough);
-  const walkTrigger = useRef<HTMLButtonElement>(null);
   const [log, setLog] = useState<GitLogCommit[]>([]);
   const [logError, setLogError] = useState('');
   const logRequest = useRef(0);
@@ -177,23 +173,11 @@ const GitPanelContent: React.FC<Props> = ({
 
   if (!open) return null;
 
-  const closeWalk = () => {
-    if (initialWalkthrough) { onClose(); return; }
-    setWalkOpen(false);
-    requestAnimationFrame(() => {
-      const target = walkTrigger.current;
-      if (target?.isConnected && target.getClientRects().length) target.focus();
-    });
-  };
+  const validBase = !selectedCommit || /^[a-f\d]{40}([a-f\d]{24})?$/i.test(selectedCommit.hash);
+
   return (
-    <>
-    {walkOpen && sessionId && execKey && <Suspense fallback={<AppModalPortal><div style={overlayStyle} role="status">
-      <button style={footerBtnStyle} onClick={closeWalk}>关闭 · 正在打开代码走查…</button>
-    </div></AppModalPortal>}><CodeWalkthroughDialog sessionId={sessionId} execKey={execKey} workingDir={workingDir} commits={log}
-      initialCommit={selectedCommit?.hash} online={online} loadingCommits={logLoading} logError={logError} hasMore={logHasMore}
-      onLoadMore={loadMore} onRefresh={() => void loadLog(0, false)} onClose={closeWalk} /></Suspense>}
     <AppModalPortal>
-      <div style={{ ...overlayStyle, display: walkOpen ? 'none' : 'flex' }} onClick={onClose}>
+      <div style={overlayStyle} onClick={onClose}>
         <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
         {/* 顶栏 */}
         <div style={headerStyle}>
@@ -361,7 +345,10 @@ const GitPanelContent: React.FC<Props> = ({
             {(sinceDate || untilDate) && <span> · {sinceDate || '…'} ~ {untilDate || '…'}</span>}
           </span>
           <div style={{ flex: 1 }} />
-          {sessionId && execKey && <button ref={walkTrigger} onClick={() => setWalkOpen(true)} style={footerBtnStyle}>Java 代码走查</button>}
+          {sessionId && execKey && <button disabled={!online || !onOpenReview || !validBase}
+            title={validBase ? '在走查空间中打开' : '请先核对完整提交哈希'}
+            onClick={() => onOpenReview?.(selectedCommit?.hash)}
+            style={footerBtnStyle}>Java 架构走查</button>}
           <button onClick={() => loadLog(0, false)} style={footerBtnStyle}>刷新</button>
         </div>
 
@@ -370,7 +357,6 @@ const GitPanelContent: React.FC<Props> = ({
         </div>
       </div>
     </AppModalPortal>
-    </>
   );
 };
 

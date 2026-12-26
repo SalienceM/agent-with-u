@@ -1148,6 +1148,9 @@ class UpdateManager:
         return self._save_state({"phase": "error", "applyFailed": True, "message": "无法启动更新助手", "error": str(message)[:2000]})
 
     def prepare_apply(self, request_id: str = "", stage_request_id: str = "") -> dict[str, Any]:
+        # 试用实例未绑定正式版 sidecar，不能让源码执行端改走独立安装助手。
+        if paths.desktop_trial():
+            raise UpdateError("开发版不支持安装更新，请重启开发版以加载最新源码。")
         try:
             return self._prepare_apply(request_id, stage_request_id)
         finally:

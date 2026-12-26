@@ -5,6 +5,9 @@ import asyncio
 import json
 import time
 import hashlib
+import re
+import sqlite3
+import zlib
 from typing import Any
 
 from .aside_inspection import InspectionError, QueryBudget, QueryIdentity, budget_error, clean_inspection
@@ -106,6 +109,9 @@ class AsideInspectionBridge:
         job = getattr(self, '_inspection_jobs', {}).get(key)
         runner = None
         backend = None
+        review_coverage = None
+        review_workspace = None
+        review_scope = ''
         terminal, terminal_message, error_code = 'done', '回答完成', ''
 
         def publish(phase: str, message: str) -> None:
@@ -114,7 +120,8 @@ class AsideInspectionBridge:
             job['sequence'] += 1
             turn.inspection = clean_inspection({'requestId': turn_id, 'phase': phase, 'message': message,
                 'sequence': job['sequence'], 'sampledAt': sampled_at, 'updatedAt': time.time(),
-                'errorCode': error_code, 'sources': runner.queries.sources if runner else []})
+                'errorCode': error_code, 'sources': runner.queries.sources if runner else [],
+                'reviewCoverage': review_coverage})
             turn.updated_at = time.time()
             if loop:
                 self._loop_save(state)
@@ -145,7 +152,26 @@ class AsideInspectionBridge:
                                   backend_id=self._inspection_backend_id(current, loop))
                 if self._inspection_config_revision(identity.backend_id) != job['configRevision']:
                     raise InspectionError('identity_changed', 'Backend 配置已变化，请重新提问。')
+                if review_workspace is not None:
+                    try:
+                        self._java_guard(review_workspace, review_scope)
+                    except (OSError, ValueError):
+                        raise InspectionError('identity_changed', '走查所属工作区已变化，请重新打开报告。') from None
             validate()
+            # 读取其他参考资料之前固定报告归属，禁止从提问、模型参数或历史答复选择快照。
+            if turn.context_key.startswith('java-review:'):
+                from .java_review.bridge import _read_only
+                rid = turn.context_key.removeprefix('java-review:')
+                if (turn.context_kind != 'file' or not re.fullmatch('[a-f0-9]{64}', rid)
+                        or not attention or attention.get('key') != turn.context_key or _read_only()):
+                    raise InspectionError('unavailable', '走查上下文不可用，请重新打开报告。')
+                identity.file_root()
+                try:
+                    review_workspace = self._workbench_identity(sid)
+                    review_scope = self._java_scope(review_workspace)
+                except (OSError, ValueError):
+                    raise InspectionError('identity_changed', '无法确认走查工作区，请重新打开报告。') from None
+                validate()
             from .text_only import TEXT_ONLY_BACKENDS, send_text_only
             def runtime_read() -> dict:
                 return runtime_evidence(session, self._loop_state(sid) if loop else None,
@@ -177,7 +203,7 @@ class AsideInspectionBridge:
             if job['cancelled']:
                 runner.cancel()
                 raise asyncio.CancelledError()
-            async def reference(awaitable: Any) -> str:
+            async def reference(awaitable: Any) -> Any:
                 # 参考资料读盘也归本请求拥有：取消等待不遗忘 to_thread 的真实结束。
                 task = asyncio.create_task(awaitable)
                 query.pending.add(task)
@@ -202,6 +228,8 @@ class AsideInspectionBridge:
             except InspectionError as exc:
                 if exc.reason != 'answer_reserve':
                     raise
+                # Windows 的事件循环计时器可能先于单调时钟边界触发。进入收尾后不能重新开始查询。
+                query.budget.exhausted = 'answer_reserve'
                 reference_status = ('未能在本次读取时限内取得 Codex 会话资料。' if operation == 'codex_session_reference'
                                     else '参考资料未完整取得，不能声称已核验手册或注册事实。')
                 query.sources.append({'operation': operation, 'status': 'limit',
@@ -218,6 +246,17 @@ class AsideInspectionBridge:
                 'sessionConstraints': str(session.constraints or '')[:12000]}
             if codex_context:
                 context['codexSessionReferences'] = codex_context
+            if review_workspace is not None:
+                from .java_review.inspection import review_evidence
+                from .java_review.store import ReviewStore
+                publish('reading', '正在核对走查快照、变更清单和增删行')
+                try:
+                    validate()
+                    store = ReviewStore(review_scope, identity.owner, sid)
+                    context['review'], review_coverage = await reference(
+                        asyncio.to_thread(review_evidence, store, rid, query.budget))
+                except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, zlib.error):
+                    raise InspectionError('unavailable', '无法核对这份走查快照。请重新打开报告，未使用当前工作树代替。') from None
             await runner.run(context, turn.question)
         except asyncio.CancelledError:
             terminal, terminal_message = 'cancelled', '本次旁路已停止'

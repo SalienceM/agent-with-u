@@ -43,6 +43,7 @@ from ..types import (
     new_id,
 )
 from .session_store import SessionStore
+from .context_compaction import API_BACKENDS, CLAUDE_BACKENDS, bounded_history, compact_claude
 from .sync_scan_rules import ScanRules
 from .backends import (
     create_backend, ModelBackend, StreamDelta, PermissionRequest,
@@ -748,7 +749,7 @@ def _codex_visible_messages(
         remaining_chars -= len(message.content)
         visible_reversed.append(message)
     visible = list(reversed(visible_reversed))
-    return visible, latest_item_id, truncated or len(visible) < original_count
+    return visible, latest_item_id, bool(thread.get("_historyTruncated")) or truncated or len(visible) < original_count
 
 
 def _codex_message_equivalent(native: ChatMessage, local: ChatMessage) -> bool:
@@ -792,6 +793,7 @@ from .workbench_stream import WorkbenchStreamBridge
 from .workspace_terminals import TerminalBridge
 from .workspace_languages import LanguageBridge
 from .workspace_search_bridge import WorkspaceSearchBridge
+from .java_review.bridge import JavaReviewBridge
 from .loop_execution_environment import EnvironmentPause, normalize_environment
 from .loop_decisions import DecisionFacts, decide_next, digest as loop_digest
 from .loop_task_source import source_summary, reconcile, snapshot_fresh
@@ -815,7 +817,7 @@ from .loop_milestones import (MILESTONE_INSTRUCTIONS, register_plan, review_mile
                               milestone_progress, inherit_plan)
 
 
-class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
+class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoffBridge, KitSshConnectionsBridge, SessionHistoryBridge, SessionCollaborationBridge, HarnessImageBridge, KitUpdateBridge, KitRunApprovalBridge, AimeinBridge, AsideInspectionBridge, LoopStartupBridge, LoopOpenSpecBridge, LoopSourceBridge, LoopEnvironmentBridge, LoopTaskBlockerBridge, LoopControlBridge, EngineWorkbenchBridge, WorkspaceDocumentBridge, SyncReviewBridge, DirectoryTransferBridge, WorkspaceSearchBridge, JavaReviewBridge, WorkbenchWindowBridge, WorkbenchStreamBridge, TerminalBridge, LanguageBridge):
     """WebSocket bridge，业务逻辑与 Bridge（Qt）完全相同，去掉 Qt 依赖。"""
 
     def __init__(self, cli_path: Optional[str] = None, auth_guard: Optional["AuthGuard"] = None):
@@ -877,6 +879,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         # 一个 session 理论上只有一个任务；这里仍用 set 兜住历史竞态，直到所有
         # 已启动任务真正退出前都保持 busy。
         self._chat_turn_tasks: dict[str, set[asyncio.Task]] = {}
+        self._context_compactions: dict[str, asyncio.Task] = {}
         # 实验性实时语音对话：TTS 小片段必须后台合成，不能占住当前客户端的
         # RPC 读取循环，否则一段 Edge TTS 尚未完成时，打断/取消请求也进不来。
         # 每个 stream 都有独立 seq，前端可在并发完成乱序时仍按原顺序播放。
@@ -2042,7 +2045,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             'reviewStatus', 'reviewTargets', 'reviewSnapshot', 'reviewSummarize', 'userInteractionList', 'userInteractionRespond',
             'taskWorkspaceInspect', 'taskWorkspacePlan', 'taskWorkspaceStatus', 'projectBufferReply', 'projectBufferState',
             'projectBranchGraph', 'projectBranchStatus', 'projectMergeDiscover', 'projectMergeOperations', 'projectMergeInspect', 'projectMergePreview', 'projectMergeVerify', 'projectMergeStatus', 'projectMergeRepairRead', 'projectMergeRepairPermission', 'taskWorkspaceCleanupPlan', 'projectBufferStatus'}
-        independent_methods = collaboration_independent | {'workspaceWalkthroughSources', 'listCodexSessionRefs', 'sessionBrowser', 'codexModelCatalog', 'codexSessionModelCatalog', 'codexSessionRateLimits', 'codexChildDetail', 'codexChildControl',
+        independent_methods = collaboration_independent | {'javaReview', 'listCodexSessionRefs', 'sessionBrowser', 'codexModelCatalog', 'codexSessionModelCatalog', 'codexSessionRateLimits', 'codexChildDetail', 'codexChildControl',
             'loopControlGet', 'releaseStatus', 'loadSession', 'loadSessionMessages'}
 
         async def reply(req: dict) -> None:
@@ -4082,7 +4085,8 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
                 or getattr(self, '_loop_environment_orphans', {}).get(session_id)):
             raise ValueError('环境检查尚未退出，不能并发启动对话写调用。')
 
-    def _start_chat_turn(self, payload_json: str, *, sequence: bool = False, image_submission=None, composer_submission: str = '') -> asyncio.Task:
+    def _start_chat_turn(self, payload_json: str, *, sequence: bool = False, compact: bool = False,
+                         image_submission=None, composer_submission: str = '') -> asyncio.Task:
         """同一事件循环内原子登记主 turn；序列与手动发送共享防并发边界。"""
         self._require_update_work_allowed()
         session_id = ""
@@ -4103,7 +4107,12 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             if reservations is not None:
                 reservations.pop(session_id, None)
 
-        if sequence:
+        if compact:
+            if not session_id or not selected:
+                raise ValueError("会话未找到")
+            self._active_sessions[session_id] = selected
+            task = asyncio.create_task(self._compact_session_context(selected))
+        elif sequence:
             from .sequence_scheduler import dispatch_sequence_message
             task = asyncio.ensure_future(dispatch_sequence_message(self, payload_json, image_submission=image_submission))
         elif image_submission is not None:
@@ -4144,6 +4153,10 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             scheduler.pause(session_id)
             if self._active_chat_turn_tasks(session_id):
                 scheduler.interrupted.add(session_id)
+        compacting = getattr(self, "_context_compactions", {}).get(session_id)
+        if compacting:
+            compacting.cancel()
+            return None
         session = self._active_sessions.get(session_id)
         if session:
             from .deepseek_harness_worker import stop_session
@@ -4164,6 +4177,8 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             session = self._session_store.load(session_id)
         if not session:
             return json.dumps({"success": False, "error": "会话未找到"}, ensure_ascii=False)
+        if session_id in getattr(self, "_context_compactions", {}):
+            return json.dumps({"success": False, "error": "上下文压缩中"})
         if self._has_native_session_activity(session_id):
             return json.dumps({"success": False, "error": "Harness 进程退出未确认，不能清空原生关联"}, ensure_ascii=False)
         config = next((item for item in getattr(self, "_backend_configs", []) if item.id == session.backend_id), None)
@@ -4184,6 +4199,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
             removed=len(session.messages),
         )
         session.messages = []
+        session.history_compact_through = None
         session.agent_session_id = None
         session.updated_at = time.time()
         self._active_sessions[session_id] = session
@@ -4217,6 +4233,71 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         except Exception as exc:
             return json.dumps({"status": "error", "message": str(exc)}, ensure_ascii=False)
 
+    async def _compact_session_context(self, session: Session) -> bool:
+        sid = session.id
+        identity = (session.backend_id, session.agent_session_id, session.model_override)
+        event = {"sessionId": sid, "type": "context_compaction_failed", "historyPreserved": True}
+        tasks = getattr(self, "_context_compactions", None)
+        if tasks is None:
+            tasks = self._context_compactions = {}
+        if sid in tasks:
+            return False
+        tasks[sid] = asyncio.current_task()
+        try:
+            if self._loop_is_running(sid) or self._loop_has_active_call(sid) or self._loop_control_reserved(sid):
+                raise ValueError("会话仍在运行，未压缩")
+            self._require_agent_execution_enabled()
+            if not session.messages and not session.agent_session_id:
+                event.update(type="context_compaction_skipped", message="当前会话没有需要压缩的历史。")
+                return True
+            backend = self._get_backend(session.backend_id)
+            if not backend.config.enabled:
+                raise ValueError("当前后端未启用。")
+            kind = backend.config.type
+            label = "已完成原生上下文压缩，聊天记录已保留。"
+            if kind == BackendType.CODEX_OFFICIAL:
+                await backend.compact_context(session)
+            elif kind in CLAUDE_BACKENDS:
+                await asyncio.wait_for(compact_claude(backend, session), timeout=420)
+            elif kind in API_BACKENDS:
+                history = [m for m in session.messages if m.role in {"user", "assistant"}
+                           and (m.content or m.images or m.text_attachments)]
+                if len(history) <= 2:
+                    event.update(type="context_compaction_skipped", message="当前只有最近一轮，发送时会自动限制历史长度。")
+                    return True
+                cutoff = history[-3].id
+                if session.history_compact_through == cutoff:
+                    event.update(type="context_compaction_skipped", message="早期历史已经折叠。")
+                    return True
+                session.history_compact_through = cutoff
+                label = "下次发送时将折叠早期对话，保留最近两条及完整聊天记录。"
+            elif kind in {BackendType.QWEN_CODE_CLI, BackendType.DEEPSEEK_HARNESS}:
+                event.update(type="context_compaction_skipped", message="该运行时由后端自动压缩，当前接口不支持手动触发。未删除历史。")
+                return True
+            else:
+                raise ValueError("此后端不支持上下文压缩。")
+            if (self._active_sessions.get(sid) is not session
+                    or identity != (session.backend_id, session.agent_session_id, session.model_override)):
+                raise ValueError("会话已切换，未覆盖当前会话。")
+            summary = record_context_event(session, event_type="manual_compaction",
+                                           event_id="manual-compact:" + new_id(), label=label)
+            session.updated_at = time.time()
+            self._session_store.save(session, async_=True)
+            event.update(type="session_compacted", message=label, summary=session.meta_dict(), tokenUsage=summary)
+            return True
+        except asyncio.CancelledError:
+            event["message"] = "压缩已中止，未删除聊天记录。"
+            raise
+        except (ValueError, asyncio.TimeoutError) as exc:
+            event["message"] = (str(exc) if type(exc) is ValueError else "") or "压缩未确认，请检查连接和后端状态。"
+            return False
+        except Exception:
+            event["message"] = "原生压缩未确认，请检查模型连接、线程占用和后端版本。聊天记录已保留。"
+            return False
+        finally:
+            tasks.pop(sid, None)
+            self._emit_session_updated(event)
+
     def _rpc_executeCommand(self, payload_json: str) -> str:
         payload = json.loads(payload_json)
         command = payload.get("command", "")
@@ -4224,35 +4305,16 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         if self._loop_control_reserved(session_id):
             return self._control_error('handoff_busy')
 
-        if command == "compact":
-            session = self._active_sessions.get(session_id)
-            if not session:
-                return json.dumps({"status": "error", "message": "会话未找到"})
-            if len(session.messages) <= 6:
-                return json.dumps({"status": "skip", "message": "消息数量较少，无需压缩"})
-            keep_count = 6
-            removed = len(session.messages) - keep_count
-            note = ChatMessage(id=new_id(), role="assistant",
-                               content=f"[已压缩 {removed} 条早期消息]", timestamp=time.time())
-            # 先建立旧会话台账再删除消息，累计 Token 才不会随 /compact 一起消失。
-            ensure_session_ledger(session)
-            token_summary = record_context_event(
-                session,
-                event_type="manual_compaction",
-                event_id=f"manual-compact:{note.id}",
-                label="手动压缩聊天历史",
-                removed=removed,
-            )
-            session.messages = [note] + session.messages[-keep_count:]
-            session.updated_at = time.time()
-            self._session_store.save(session, async_=True)
-            self._emit_session_updated({
-                "type": "session_compacted",
-                "sessionId": session_id,
-                "summary": session.meta_dict(),
-                "tokenUsage": token_summary,
-            })
-            return json.dumps({"status": "ok", "removed": removed, "remaining": len(session.messages)})
+        if session_id in getattr(self, "_context_compactions", {}):
+            return json.dumps({"status": "error", "message": "正在压缩上下文，请稍后再试。"})
+        if command in {"compact", "compact_context"}:
+            try:
+                # Use the normal exclusive turn registry; never hold the socket dispatcher.
+                self._start_chat_turn(json.dumps({"sessionId": session_id, "content": "/compact",
+                                                  "backendId": payload.get("backendId")}), compact=True)
+            except ValueError as exc:
+                return json.dumps({"status": "error", "message": str(exc)}, ensure_ascii=False)
+            return json.dumps({"status": "started", "message": "已开始压缩上下文，聊天记录保留。"}, ensure_ascii=False)
 
         elif command == "clear":
             session = self._active_sessions.get(session_id)
@@ -4266,6 +4328,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
                     removed=len(session.messages),
                 )
                 session.messages = []
+                session.history_compact_through = None
                 session.updated_at = time.time()
                 self._session_store.save(session, async_=True)
                 self._emit_session_updated({
@@ -4309,13 +4372,7 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
     @staticmethod
     def _default_workspace_root() -> "Path":  # type: ignore[name-defined]
         """Return the base dir that mirrors the log location (platform-aware)."""
-        import os as _os
-        from pathlib import Path as _Path
-        if sys.platform == "win32":
-            base = _Path(_os.environ.get("APPDATA", _Path.home())) / "AgentWithU"
-        else:
-            base = _Path.home() / ".agent-with-u"
-        return base / "workspaces"
+        return paths.runtime_root() / "workspaces"
 
     def _resolve_working_dir(self, working_dir: str) -> str:
         """
@@ -4349,6 +4406,8 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
         except Exception as e:
             print(f"[BridgeWS] Failed to create default workspace {target}: {e}",
                   file=sys.stderr, flush=True)
+            if paths.desktop_trial():
+                raise RuntimeError("开发版无法创建独立工作目录") from e
             # 兜底：返回原始值，让下游自己处理
             return raw or "."
 
@@ -5248,6 +5307,9 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
 
     def _session_destroy_busy_reason(self, session_id: str) -> str:
         """销毁前只接受完全空闲的 Session，避免任务仍持有目录句柄。"""
+        if any(job.identity.sessionId == session_id for jobs in ('_java_reviews', '_java_assistants')
+               for job in getattr(self, jobs, {}).values()):
+            return "Session 正在生成 Java 走查证据"
         reviews = getattr(self, '_role_review_runtime_state', {})
         if any(session_id in pair and key in reviews.get('tasks', {}) and not reviews['tasks'][key].done()
                for key, pair in reviews.get('sessions', {}).items()):
@@ -5489,6 +5551,9 @@ class BridgeWS(CodexSessionReferenceBridge, SessionBrowserBridge, BackendHandoff
                 asyncio.ensure_future(self._close_kit_terminal(terminal_key, emit=False))
         self._kit_states.pop(sid, None)
         self._kit_store.delete(sid)
+        if owner_id:
+            from .java_review.store import purge_session
+            purge_session(owner_id, sid)
         ok = self._session_store.delete(sid)
         if ok:
             self._emit_session_updated(
@@ -18465,63 +18530,33 @@ except urllib.error.URLError as e:
                 self._emit_delta(delta)
 
             try:
-                has_agent_session = bool(session.agent_session_id)
-                need_compress = len(session.messages) > 10 and not has_agent_session
+                kind = getattr(getattr(backend, "config", None), "type", None)
                 send_content = current_content
-
-                if iteration == 0:
-                    if need_compress:
-                        record_context_event(
-                            session,
-                            event_type="history_summary",
-                            event_id=f"history-summary:{assistant_msg.id}",
-                            label="发送前将早期消息折叠为摘要",
-                            removed=max(0, len(session.messages) - 8),
-                        )
-                        compressed = compress_messages(session.messages[:-1], keep_recent=6)
-                        send_content = (
-                            f"以下是之前对话的摘要，供你参考：\n\n{compressed}"
-                            f"\n\n---\n\n请继续回答用户的问题：\n{current_content}"
-                        )
-                    msgs_for_backend = session.messages[:-1]
-                else:
-                    if retry_state["without_session"]:
-                        # ★ session 过期重建：无论消息数量，始终把历史注入新 session
-                        # 这样第三方 API（dashscope 等）也能保持多轮对话上下文
-                        prior_msgs = session.messages[:-1]
-                        if prior_msgs:
-                            history_str = compress_messages(prior_msgs, keep_recent=6)
-                            send_content = (
-                                f"以下是之前对话的历史记录，请在此基础上继续：\n\n"
-                                f"{history_str}\n\n"
-                                f"---\n\n{current_content}"
-                            )
-                            print(f"[bridge_ws] Session 过期重建，注入 {len(prior_msgs)} 条历史消息",
-                                  file=sys.stderr, flush=True)
-                    elif need_compress:
-                        compressed = compress_messages(session.messages[:-1], keep_recent=6)
-                        send_content = (
-                            f"以下是之前对话的摘要，供你参考：\n\n{compressed}"
-                            f"\n\n---\n\n请继续回答用户的问题：\n{current_content}"
-                        )
-                    msgs_for_backend = list(session.messages[:-1])
+                # The current submission already travels as content + images. The placeholder
+                # and user bubble must not appear a second time in the history projection.
+                msgs_for_backend = []
+                legacy_history = (kind == BackendType.CODEX_OFFICIAL and not session.codex_connection_mode
+                                  and not backend.app_server_default_enabled() and not backend._native_resume_enabled())
+                if kind in API_BACKENDS or not session.agent_session_id or legacy_history:
+                    history = session.messages[:-1]
                     if all_text:
-                        msgs_for_backend.append(ChatMessage(id=new_id(), role="assistant", content="".join(all_text)))
-                    msgs_for_backend.append(ChatMessage(id=new_id(), role="user", content=current_content))
-
-                # 历史消息中的文本附件在模型边界展开；当前用户消息已通过
-                # ``send_content`` 展开，跳过它可避免 API backend 重复携带一遍大正文。
-                current_user_id = (
-                    session.messages[-2].id
-                    if len(session.messages) >= 2 and session.messages[-2].role == "user"
-                    else ""
-                )
-                msgs_for_backend = [
-                    replace(message, content=_message_content_for_model(message))
-                    if message.text_attachments and message.id != current_user_id
-                    else message
-                    for message in msgs_for_backend
-                ]
+                        history.append(ChatMessage(id=new_id(), role="assistant", content="".join(all_text)))
+                    elif history and history[-1].role == "user":
+                        history.pop()
+                    projected, folded = bounded_history(history, _message_content_for_model,
+                                                       session.history_compact_through)
+                    if folded and iteration == 0:
+                        record_context_event(session, event_type="history_summary",
+                            event_id=f"history-summary:{assistant_msg.id}",
+                            label="发送前折叠早期历史，保留本地聊天记录", removed=folded)
+                    if kind in API_BACKENDS or kind == BackendType.CODEX_OFFICIAL:
+                        msgs_for_backend = projected
+                    elif projected and (folded or retry_count or len(history) >= 10):
+                        # Fresh CLI sessions consume only the prompt, never a second history array.
+                        excerpt = "\n".join(f"[{m.role}] {m.content}" for m in projected if m.role != "system")
+                        send_content = f"先前对话（仅作参考）：\n{excerpt}\n\n当前请求：\n{current_content}"
+                    else:
+                        msgs_for_backend = projected
 
                 # ★ 日志：记录 constraints（实际注入由各个 backend 的 send_message 处理，避免重复注入）
                 harness_turn = getattr(getattr(backend, "config", None), "type", None) == BackendType.DEEPSEEK_HARNESS

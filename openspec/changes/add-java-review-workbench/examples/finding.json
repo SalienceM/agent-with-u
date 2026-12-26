@@ -1,0 +1,18 @@
+{
+  "entry": "demo.FlightApi#get(java.lang.String)",
+  "match": "NEW_DB_WRITE_RESOURCE",
+  "result": "BLOCK",
+  "rule": "R01@1",
+  "witnesses": [
+    {
+      "calls": [
+        "C-189478592843",
+        "C-f4e3304ffec1",
+        "C-471ac19d9b18"
+      ],
+      "mode": "W",
+      "resource": "flight_cache",
+      "sink": "demo.CacheDao#put(demo.Flight)"
+    }
+  ]
+}

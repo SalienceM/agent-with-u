@@ -51,6 +51,8 @@ def check_components(*, resources: bool = True, web: bool = False) -> dict[str, 
         failures.extend(check_schedule_timezones())
         base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
         directory = base / ("engine-providers" if getattr(sys, "frozen", False) else "tools/engine-providers")
+        if not (base / "src/backend/java_review/Analyzer.java").is_file():
+            failures.append("resource:java-review-analyzer")
         for name in RESOURCES:
             try:
                 with (directory / name).open("rb") as source:

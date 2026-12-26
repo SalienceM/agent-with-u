@@ -1,7 +1,10 @@
 import asyncio
 import copy
+import hashlib
 import json
+import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +13,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from src.backend.base import StreamDelta
 from src.backend.bridge_ws import BridgeWS
 from src.backend.chat_extras_store import ChatAside, ChatExtras
+from src.backend.java_review.store import ReviewStore
 from src.backend.loop_store import AsideTurn, LoopState
 from src.backend.text_only import TEXT_ONLY_BACKENDS
 from src.types import Session
@@ -45,6 +49,100 @@ class AsideBridgeTests(unittest.IsolatedAsyncioTestCase):
 
     def submit(self, loop=False, question='查询当前目录 openspec 任务进度'):
         return json.loads((self.bridge._rpc_loopAsk if loop else self.bridge._rpc_chatAsk)('s', question))
+
+    def prepare_review(self) -> dict:
+        env = patch.dict(os.environ, {'AGENT_WITH_U_DATA_ROOT': str(self.root / 'data'), 'AWU_JAVA_REVIEW_READ_ONLY': '0'})
+        env.start()
+        self.addCleanup(env.stop)
+        b = self.bridge
+        b._session_store.get_meta.return_value = self.session.meta_dict()
+        workspace = b._workbench_identity('s')
+        store = ReviewStore(b._java_scope(workspace), workspace.ownerId, 's')
+        rid = 'a' * 64
+        def snapshot(value: str) -> dict:
+            files = {f'demo/Price{i}.java': f'price = {value} + {i};'.encode() for i in range(29)}
+            return {'commit': 'b' * 40, 'ref': 'WORKTREE' if value == 'newPrice' else 'HEAD',
+                    'files': files, 'manifest': {p: {'sha256': hashlib.sha256(raw).hexdigest(), 'size': len(raw)}
+                                                for p, raw in files.items()}}
+        store.reserve('req', 'fingerprint')
+        store.publish({'reviewId': rid, 'base': {'methods': []}, 'head': {'methods': []}, 'entries': []},
+                      snapshot('oldPrice'), snapshot('newPrice'), 'req', threading.Event())
+        (self.root / 'demo').mkdir()
+        (self.root / 'demo/Price0.java').write_text('LIVE-CHECKOUT')
+        return {'key': 'java-review:' + rid, 'kind': 'file', 'content': '界面片段', 'total': 9999}
+
+    async def test_review_snapshot_reaches_first_inference_and_only_coverage_is_saved(self):
+        attention = self.prepare_review()
+        for loop in (False, True):
+            with patch('src.backend.text_only.send_text_only', side_effect=self.answer) as model:
+                ask = self.bridge._rpc_loopAsk if loop else self.bridge._rpc_chatAsk
+                ask('s', '概括本次变更', '', json.dumps(attention))
+                await self.bridge._inspection_jobs[self.bridge._inspection_key('s', loop)]['task']
+            turn = (self.state if loop else self.extras).asides[-1]
+            self.assertEqual(turn.status, 'done', turn.answer)
+            model.assert_called_once()
+            payload = json.loads(model.call_args.kwargs['content'])
+            self.assertEqual(payload['budget']['operations'], 23)
+            self.assertEqual(payload['context']['review']['total'], 29)
+            self.assertIn('oldPrice + 28', str(payload))
+            self.assertIn('newPrice + 0', str(payload))
+            self.assertNotIn('LIVE-CHECKOUT', str(payload))
+            saved = turn.to_dict()
+            self.assertEqual(saved['inspection']['reviewCoverage']['provided'], 29)
+            self.assertNotIn('newPrice', str(saved))
+            self.assertNotIn('界面片段', str(saved))
+
+    async def test_review_missing_trash_or_ssh_do_not_fall_back_to_live_sources(self):
+        attention = self.prepare_review()
+        for case in ('missing', 'trash', 'ssh'):
+            requested = dict(attention, key='java-review:' + 'f' * 64) if case == 'missing' else attention
+            self.bridge._session_store.get_meta.return_value['isTrashed'] = case == 'trash'
+            self.session.codex_connection_mode = 'ssh' if case == 'ssh' else ''
+            with patch('src.backend.text_only.send_text_only', side_effect=self.answer) as model:
+                self.bridge._rpc_chatAsk('s', '变更', '', json.dumps(requested))
+                await self.bridge._inspection_jobs['s:chataside']['task']
+            turn = self.extras.asides[-1]
+            self.assertEqual(turn.status, 'error')
+            self.assertNotIn('reviewCoverage', turn.inspection)
+            model.assert_not_called()
+
+    async def test_review_guard_rejects_late_model_answer_after_repository_change(self):
+        attention = self.prepare_review()
+        async def replace(backend, **kwargs):
+            (self.root / '.git').mkdir()
+            await self.answer(backend, **kwargs)
+        with patch('src.backend.text_only.send_text_only', side_effect=replace):
+            self.bridge._rpc_chatAsk('s', '变更', '', json.dumps(attention))
+            await self.bridge._inspection_jobs['s:chataside']['task']
+        self.assertEqual(self.extras.asides[-1].inspection['errorCode'], 'identity_changed')
+        self.assertNotIn('1/2', self.extras.asides[-1].answer)
+
+    async def test_stopping_review_waits_for_snapshot_reader_and_never_starts_model(self):
+        attention = self.prepare_review()
+        entered, release = threading.Event(), threading.Event()
+
+        def slow(store, rid, budget):
+            entered.set()
+            release.wait(5)
+            budget.check_discovery()
+
+        with patch('src.backend.java_review.inspection.review_evidence', side_effect=slow), \
+                patch('src.backend.text_only.send_text_only', side_effect=self.answer) as model:
+            self.bridge._rpc_chatAsk('s', '变更', '', json.dumps(attention))
+            job = self.bridge._inspection_jobs['s:chataside']
+            try:
+                self.assertTrue(await asyncio.to_thread(entered.wait, 2))
+                self.bridge._rpc_chatAsideAbort('s')
+                await job['task']
+                self.assertEqual(self.extras.asides[-1].inspection['phase'], 'unknown')
+                self.assertEqual(self.submit()['status'], 'error')
+            finally:
+                release.set()
+            await job['cleanup']
+            self.assertEqual(self.extras.asides[-1].status, 'cancelled')
+            self.assertNotIn('reviewCoverage', self.extras.asides[-1].inspection)
+            self.assertFalse(self.bridge._inspection_jobs)
+            model.assert_not_called()
 
     async def answer(self, backend, **kwargs):
         self.assertNotIn('agent_session_id', kwargs)
@@ -337,10 +435,11 @@ class AsideBridgeTests(unittest.IsolatedAsyncioTestCase):
     async def test_reference_preparation_also_reserves_answer_window(self):
         from src.backend.aside_inspection import QueryBudget
         async def delayed_reference(*args):
-            await asyncio.sleep(.12)
+            await asyncio.sleep(.25)
             return 'LATE REFERENCE BODY'
         self.bridge._skill_reference_content.side_effect = delayed_reference
-        with patch('src.backend.aside_bridge.QueryBudget', side_effect=lambda **kw: QueryBudget(seconds=.15, **kw)), \
+        # 模拟已用掉 119.9 秒，留 100 ms 取资料，保留真实的 60 秒回答窗口，避免依赖 Windows 定时精度。
+        with patch('src.backend.aside_bridge.QueryBudget', side_effect=lambda started: QueryBudget(started=started - 119.9)), \
                 patch('src.backend.text_only.send_text_only', side_effect=self.answer) as generate:
             self.submit(question='@SKILL:example 查接入方法')
             await self.bridge._inspection_jobs['s:chataside']['task']
@@ -350,6 +449,14 @@ class AsideBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('未完整取得', payload['context']['referenceStatus'])
         self.assertNotIn('LATE REFERENCE BODY', str(payload))
         self.assertEqual(self.extras.asides[-1].status, 'done')
+
+    async def test_reference_timeout_cannot_reopen_discovery_even_if_clock_has_slack(self):
+        self.bridge._skill_reference_content.side_effect = asyncio.TimeoutError()
+        with patch('src.backend.text_only.send_text_only', side_effect=self.answer) as generate:
+            self.submit(question='@SKILL:example 查接入方法')
+            await self.bridge._inspection_jobs['s:chataside']['task']
+        generate.assert_called_once()
+        self.assertEqual(json.loads(generate.call_args.kwargs['content'])['finishReason'], 'answer_reserve')
 
 
 if __name__ == '__main__':

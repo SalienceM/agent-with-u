@@ -142,6 +142,43 @@ class CodexEventIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(''.join(d.text for d in deltas if d.type == 'text_delta'), 'ROOT_FINAL')
         self.assertTrue(result['success'])
 
+    async def test_existing_tool_updates_do_not_split_a_later_streaming_message(self):
+        for kind in ('commandExecution', 'mcpToolCall', 'dynamicToolCall', 'fileChange', 'webSearch'):
+            with self.subTest(kind=kind):
+                tool = {'id': 't', 'type': kind}
+                start = event('item/started', item=tool)
+                result, deltas, _ = await self.run_events([
+                    start, text('正在'), start, text('检查'), event('item/completed', item=tool),
+                    item_done('正在检查。'), completed(),
+                ])
+                self.assertTrue(result['success'])
+                self.assertEqual([d.type for d in deltas if d.type.startswith('tool_')],
+                                 ['tool_start', 'tool_result'])
+                self.assertEqual(''.join(d.text for d in deltas if d.type == 'text_delta'), '正在检查。')
+
+    async def test_pending_message_does_not_close_visible_text_until_it_emits(self):
+        later = event('item/started', item={'type': 'agentMessage', 'id': 'b', 'text': ''})
+        result, deltas, _ = await self.run_events([
+            text('前'), later, text('', item='b'), text('一'), item_done('前一句'),
+            item_done('下一句', item='b'), completed(),
+        ])
+        self.assertTrue(result['success'])
+        self.assertEqual(''.join(d.text for d in deltas if d.type == 'text_delta'), '前一句下一句')
+
+    async def test_out_of_order_text_still_fails_after_new_tool_or_other_visible_message(self):
+        for boundary in (
+            event('item/completed', item={'id': 'new', 'type': 'commandExecution'}),
+            collab('new', 'spawnAgent', 'completed', {'child': 'running'}),
+            text('NEXT', item='b'),
+        ):
+            for late in (text('LATE'), item_done('ROOTLATE')):
+                with self.subTest(boundary=boundary, late=late):
+                    result, deltas, _ = await self.run_events([text('ROOT'), boundary, late, completed()])
+                    self.assertFalse(result['success'])
+                    self.assertIn('text_order_conflict', result['error'])
+                    self.assertIn('先核对进度，再继续', result['error'])
+                    self.assertNotIn('LATE', ''.join(d.text for d in deltas if d.type == 'text_delta'))
+
     async def test_interrupted_is_not_success(self):
         result, deltas, _ = await self.run_events([text('PARTIAL'), completed('interrupted')])
         self.assertIs(result.get('success'), False)

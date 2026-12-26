@@ -5,8 +5,6 @@ import { SpeechDictation } from './SpeechDictation';
 import { TextAttachmentPreview } from './TextAttachmentPreview';
 import { ComposerEditor, ComposerTransformUndo } from './ComposerEditor';
 import { composerDrafts, validateComposerMeta } from '../utils/composerDrafts';
-import { registerWalkthroughComposer, type WalkthroughMessage } from '../utils/walkthroughQuestion';
-import { samePreviewIdentity } from '../utils/previewLifecycle';
 import { useClipboardImage } from '../hooks/useClipboardImage';
 import { useFollowupSuggestion } from '../hooks/useFollowupSuggestion';
 import { FollowupSettings } from './FollowupSettings';
@@ -17,17 +15,18 @@ import type { ImageAttachment } from '../hooks/useClipboardImage';
 import type { TextAttachment, TextAttachmentSource } from '../types/attachments';
 import { SLASH_COMMANDS } from '../hooks/useChat';
 import type { SlashCommand } from '../hooks/useChat';
-import { api, isTauri, onCurrentUserChanged, getExecutors, getCurrentUserProfile, getPreviewIdentity, getSessionExecKey, harnessImageScope, harnessImageSubmissions, composerSubmissions } from '../api';
+import { api, isTauri, onCurrentUserChanged, getExecutors, getCurrentUserProfile, getSessionExecKey, harnessImageScope, harnessImageSubmissions, composerSubmissions } from '../api';
 import { ComposerSubmissionStatus } from './ComposerSubmissionStatus';
 import { RoleLibrary } from './RoleLibrary';
 import { WorkflowButton, WorkflowIcon, WorkflowPopover, WorkflowOverflowContext } from './WorkflowControls';
+import { DevelopmentTrialContext } from './DevelopmentTrials';
 import { SessionHistory } from './SessionHistory';
 import { BackendHandoffDialog } from './BackendHandoff';
 import { imageReceiptLabel, type ChatSendResult, type ImageDraftContext } from '../utils/harnessImageSubmission';
 import { handoffParticipants, handoffScope } from '../utils/workbenchHandoffState';
 import { isSkillCommand, slashQuery, skillInvocation, suggestedSlashCommand, type SkillInvocation, type SkillCommand } from '../utils/skillCommands';
 import { RealtimeVoiceBar } from './RealtimeVoiceBar';
-import { AppModalPortal, WorkbenchInteractionContext } from './AppModalPortal';
+import { AppModalPortal } from './AppModalPortal';
 import type { RealtimeVoiceInteractionMode } from '../utils/realtimeVoice';
 import { uuid } from '../utils/uuid';
 import { inputHistoryStore, normalizeInputHistory } from '../utils/inputHistory';
@@ -114,12 +113,16 @@ function readImageAttachment(file: File): Promise<ImageAttachment> {
   });
 }
 
+// WebView2 等支持内容自适应时交给浏览器布局，避免每次输入后改两次高度并同步读取 scrollHeight。
+const nativeTextareaSizing = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
 // ── 注入全局样式（focus glow）────────────────────────────────────────────────
 if (typeof document !== 'undefined' && !document.getElementById('chat-input-css')) {
   const s = document.createElement('style');
   s.id = 'chat-input-css';
   s.textContent = `
     .chat-textarea {
+      field-sizing: content;
+      box-sizing: border-box;
       transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
     .chat-textarea:focus {
@@ -169,8 +172,6 @@ interface Props {
   historyKey?: string | null;
   historySeed?: readonly string[];
   workingDir?: string;
-  acceptsWalkthroughQuestions?: boolean;
-  walkthroughMessages?: readonly WalkthroughMessage[];
   skipPermissions?: boolean;
   onSkipPermissionsChange?: (enabled: boolean) => void;
   isMobile?: boolean;
@@ -255,7 +256,7 @@ const ToolbarBtn: React.FC<ToolbarBtnProps> = ({ icon, title, active, onClick, l
 };
 
 const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
-  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, extraTools, isStreaming, backends, activeBackendId, sessionId, workingDir, acceptsWalkthroughQuestions = false, walkthroughMessages, historyKey = null, historySeed,
+  onSend, onAbort, onReviewSubmitted, onOpenOpinions, workflowTools, extraTools, isStreaming, backends, activeBackendId, sessionId, workingDir, historyKey = null, historySeed,
   skipPermissions = true, onSkipPermissionsChange,
   isMobile = false,
   onQueueTask, seqCount = 0, canSteer = false, steerAttachments = false,
@@ -281,7 +282,6 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   realtimeVoice,
 }, forwardedRef) => {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const workbenchFrozen = React.useContext(WorkbenchInteractionContext);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const attachmentNoticeTimerRef = useRef<number | null>(null);
   // 把 textarea ref 传给 useClipboardImage,这样多 pane 场景下只有聚焦
@@ -297,6 +297,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const packHelpId = useId();
   const moreToolsTriggerRef = useRef<HTMLButtonElement>(null);
+  const openTrial = React.useContext(DevelopmentTrialContext);
   const [workflowMenuContainer, setWorkflowMenuContainer] = useState<HTMLDivElement | null>(null);
   const [suggestionMenuContainer, setSuggestionMenuContainer] = useState<HTMLDivElement | null>(null);
   const closeMoreTools = useCallback(() => setMoreToolsOpen(false), []);
@@ -404,6 +405,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   const textareaHeightCappedRef = useRef(false);
 
   const scheduleTextareaResize = useCallback((force = false) => {
+    if (nativeTextareaSizing) return;
     if (!force && textareaHeightCappedRef.current) return;
     if (resizeFrameRef.current !== null) return;
     resizeFrameRef.current = window.requestAnimationFrame(() => {
@@ -606,38 +608,6 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     draftRevisionRef.current = row.revision;
     textareaHeightCappedRef.current = false; scheduleTextareaResize(true);
   }, [scheduleTextareaResize]);
-
-  const activeBackend = useMemo(() => backends.find(b => b.id === activeBackendId), [backends, activeBackendId]);
-  const walkRuntime = [activeBackend?.label || activeBackend?.name || activeBackendId,
-    activeBackend && formatRuntimeLabel(activeBackend, sessionRuntime)].filter(Boolean).join(' · ');
-  useLayoutEffect(() => {
-    if (!acceptsWalkthroughQuestions || !isVisible || !isFocused || workbenchFrozen || !sessionId || !execKey || !workingDir) return;
-    let owner: ReturnType<typeof getPreviewIdentity>;
-    try { owner = getPreviewIdentity(); } catch { return; }
-    const current = () => {
-      try { return draftKey === draftKeyRef.current && samePreviewIdentity(owner, getPreviewIdentity()); }
-      catch { return false; }
-    };
-    return registerWalkthroughComposer({ sessionId, execKey, workingDir, messages: () => current() ? walkthroughMessages : undefined,
-      runtimeLabel: () => current() ? walkRuntime : '', append(evidence) {
-      const el = ref.current;
-      let currentOwner: typeof owner;
-      try { currentOwner = getPreviewIdentity(); } catch { return { ok: false, reason: '当前用户身份无法确认。' }; }
-      if (!el || draftKey !== draftKeyRef.current || !samePreviewIdentity(owner, currentOwner)) {
-        return { ok: false, reason: '对话所属工作区或用户已切换，请重新打开走查。' };
-      }
-      if (editorOpenRef.current || composingRef.current) return { ok: false, reason: '输入框正在展开编辑或输入法合成，请完成编辑后再添加证据。' };
-      if (composerDrafts.get(draftKey)?.review.roles.length) return { ok: false, reason: '输入框当前正在编写角色评议，请先返回普通对话。' };
-      const current = el.value;
-      const separator = !current || current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n';
-      el.setRangeText(separator + evidence, current.length, current.length, 'preserve');
-      histIdxRef.current = -1; setHistIdx(-1); draftRef.current = el.value;
-      saveSessionDraft(el.value);
-      scheduleTextareaResize(true);
-      return { ok: true };
-    } });
-  }, [acceptsWalkthroughQuestions, isVisible, isFocused, workbenchFrozen, sessionId, execKey, workingDir,
-    draftKey, saveSessionDraft, scheduleTextareaResize, walkthroughMessages, walkRuntime]);
 
   const openComposer = useCallback((id = 'main') => {
     saveSessionDraft(ref.current?.value || '');
@@ -866,7 +836,10 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
         if (row.composerMeta !== undefined) {
           const meta = row.composerMeta;
           draft.selections = meta.selections; draft.activeBlock = meta.activeBlock; draft.keepLongText = meta.keepLongText; draft.references = meta.references;
-          if (meta.review) draft.review = meta.review;
+          if (meta.review) {
+            composerDrafts.setReview(draftKeyRef.current, meta.review);
+            draftRevisionRef.current = draft.revision;
+          }
         }
         composerSubmissions.adopt(imageScopeRef.current, row.composerRequests, { content: row.text, textAttachments: draft.textAttachments, images: draft.images }, draft.revision);
       },
@@ -943,6 +916,7 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
   // ═══════════════════════════════════════
   //  ★ 图像尺寸选择器（DashScope 图像 backend）
   // ═══════════════════════════════════════
+  const activeBackend = useMemo(() => backends.find(b => b.id === activeBackendId), [backends, activeBackendId]);
   const isImageBackend = activeBackend?.type === 'dashscope-image';
   const runtimeConfigurable = isRuntimeConfigurableBackend(activeBackend);
   const [showRuntimePicker, setShowRuntimePicker] = useState(false);
@@ -1503,9 +1477,6 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
     followupRef.current.dismiss();
     composingRef.current = true;
   }, []);
-  const handleCompositionEnd = useCallback(() => {
-    composingRef.current = false;
-  }, []);
 
   const handleTextPaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (composingRef.current) return;
@@ -1554,9 +1525,11 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
 
     const inputType = (event.nativeEvent as InputEvent).inputType || '';
     scheduleTextareaResize(inputType.startsWith('delete'));
+    // 拼音候选变化只保存草稿，确认文字后再查角色、文件和命令，不能改写合成中的 @SE。
+    if (composingRef.current || (event.nativeEvent as InputEvent).isComposing) return;
 
     let cursor = el.selectionStart ?? text.length;
-    if (!composingRef.current && roleReviewRef.current.onInput(text, cursor)) {
+    if (roleReviewRef.current.onInput(text, cursor)) {
       setShowCommands(false); setShowFilePicker(false); setShowSessionPicker(false); return;
     }
     const lastAt = text.slice(0, cursor).lastIndexOf('@');
@@ -1640,6 +1613,11 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
       setShowCommands(false);
     }
   }, [applyComposerDraft, loadFileDirectory, saveSessionDraft, scheduleTextareaResize]);
+
+  const handleCompositionEnd = useCallback((event: React.CompositionEvent<HTMLTextAreaElement>) => {
+    composingRef.current = false;
+    handleInput(event);
+  }, [handleInput]);
 
   // ── 点击选择命令 ──
   const handleSelectCommand = useCallback((cmd: SlashCommand) => {
@@ -1985,6 +1963,8 @@ const ChatInputInner = forwardRef<ChatInputHandle, Props>(({
             </details>
             <section aria-label="会话设置" style={composerMenuSectionStyle}>
               <div style={composerMenuHeadingStyle}>会话设置</div>
+              {openTrial && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="spark" aria-haspopup="dialog"
+                onClick={() => { setMoreToolsOpen(false); openTrial({ kind: 'menu' }, moreToolsTriggerRef.current); }}>试用新版</WorkflowButton>}
               {onOpenSessionBrowser && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="expand"
                 onClick={() => { setMoreToolsOpen(false); onOpenSessionBrowser(); }}>会话浏览器</WorkflowButton>}
               {backendHandoffEnabled && <WorkflowButton tone="quiet" style={composerMenuActionStyle} icon="branch"

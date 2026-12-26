@@ -253,12 +253,9 @@ def _git_prefix(root: str, budget: SearchBudget, managed: dict | None) -> list[s
         '-c', 'protocol.allow=never', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0']
 
 
-def _git_capture(root: str, command: list[str], budget: SearchBudget, *,
-                 input_data: bytes | None = None, max_bytes: int | None = None) -> bytes:
+def _git_capture(root: str, command: list[str], budget: SearchBudget) -> bytes:
     budget.check()
-    limit = MAX_GIT_BYTES if max_bytes is None else max_bytes
-    proc = subprocess.Popen(command, cwd=root, env=_git_environment(),
-        stdin=subprocess.DEVNULL if input_data is None else subprocess.PIPE,
+    proc = subprocess.Popen(command, cwd=root, env=_git_environment(), stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     chunks: queue.Queue[bytes | None] = queue.Queue(maxsize=4)
@@ -279,16 +276,6 @@ def _git_capture(root: str, command: list[str], budget: SearchBudget, *,
             proc.stdout.close()
     reader = threading.Thread(target=capture, daemon=True, name='awu-git-read')
     reader.start()
-    def feed() -> None:
-        try:
-            with proc.stdin as stream:
-                stream.write(input_data)
-        except OSError:
-            pass  # 取消/提前退出时管道可能已关闭，调用方仍会检查退出状态和回执。
-    writer = None
-    if input_data is not None:
-        writer = threading.Thread(target=feed, daemon=True, name='awu-git-object-ids')
-        writer.start()
     output = bytearray()
     try:
         while True:
@@ -299,7 +286,7 @@ def _git_capture(root: str, command: list[str], budget: SearchBudget, *,
                 continue
             if block is None:
                 break
-            if len(output) + len(block) > limit:
+            if len(output) + len(block) > MAX_GIT_BYTES:
                 raise WorkbenchError('git_output_limit')
             output.extend(block)
         while proc.poll() is None:
@@ -318,9 +305,7 @@ def _git_capture(root: str, command: list[str], budget: SearchBudget, *,
             UNCONFIRMED_GIT.append(proc)
             raise WorkbenchError('git_cleanup_unconfirmed')
         reader.join(timeout=2)
-        if writer is not None:
-            writer.join(timeout=2)
-        if reader.is_alive() or writer is not None and writer.is_alive():
+        if reader.is_alive():
             raise WorkbenchError('git_cleanup_unconfirmed')
 
 

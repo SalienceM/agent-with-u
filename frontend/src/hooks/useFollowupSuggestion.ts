@@ -22,8 +22,10 @@ export function useFollowupSuggestion(session: string, executor: string, draftKe
       && !row?.references.length && !row?.review.roles.length && !interactionIndex.count(executor, session);
   }, [draftKey, executor, session]);
   const dismiss = useCallback(() => {
-    const id = guard.current.invalidate(); refresh(v => v + 1);
-    if (id) void api.followupSuggestionDismiss(session, executor, id).catch(() => {});
+    const id = guard.current.invalidate();
+    if (!id) return;
+    refresh(v => v + 1);
+    void api.followupSuggestionDismiss(session, executor, id).catch(() => {});
   }, [session, executor]);
   useEffect(() => {
     let alive = true;

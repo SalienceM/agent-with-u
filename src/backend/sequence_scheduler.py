@@ -23,6 +23,8 @@ async def dispatch_sequence_message(bridge: BridgeWS, payload_json: str, *, imag
             raise ValueError("序列中的应用命令不接收附件，请拆为单独消息")
         if text.lower() != command:
             raise ValueError(f"{command} 不接收参数，请检查序列内容")
+        if command == "/compact":
+            return await bridge._compact_session_context(session)
         if command == "/new":
             result = json.loads(bridge._rpc_clearSessionContext(sid))
             return result.get("success") is True

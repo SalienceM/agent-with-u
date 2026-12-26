@@ -20,6 +20,9 @@ class DocumentReadTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.fixture.__exit__, None, None, None)
         self.session = self.fixture.session()
         self.bridge = BridgeWS.__new__(BridgeWS)
+        self.bridge._session_store = self.fixture.session_store()
+        self.bridge._session_store.save(self.session, async_=False)
+        self.bridge._loop_environment_executor = lambda: 'document-read-fixture'
         self.bridge._active_sessions = {self.session.id: self.session}
 
     async def asyncSetUp(self):

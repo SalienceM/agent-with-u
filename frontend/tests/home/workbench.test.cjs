@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { workbenchReducer, initialWorkbench, selectSessionPane, sessionWorkbenchTab, workbenchSessionId, isConversationTab } = require('../../.home-test-dist/utils/workbench.js');
+const { workbenchReducer, initialWorkbench, selectSessionPane, sessionWorkbenchTab, workbenchSessionId,
+  reviewWorkbenchTab, workbenchReviewId, isConversationTab, spaceTabs } = require('../../.home-test-dist/utils/workbench.js');
 const { filterMarketItems, marketVersion } = require('../../.home-test-dist/utils/skillMarketView.js');
 const { normalizeWorkbenchSnapshot, workbenchStorageKey, loadWorkbenchSnapshot, saveWorkbenchSnapshot } = require('../../.home-test-dist/utils/workbench.js');
 
@@ -91,6 +92,66 @@ test('Session tabs reuse ids, keep opening order and close only the selected vie
   assert.equal(state.active, 'session:a');
   assert.equal(workbenchReducer(state, { type: 'close', tab: 'session:a' }).active, 'chat');
   assert.deepEqual(workbenchReducer(state, { type: 'reset' }), initialWorkbench);
+});
+
+test('closing a review stays with other reviews, even when its owning chat is open', () => {
+  let state = initialWorkbench;
+  for (const tab of ['session:a', 'session:b', reviewWorkbenchTab('a'), reviewWorkbenchTab('b'), reviewWorkbenchTab('a')]) {
+    state = workbenchReducer(state, { type: 'open', tab });
+  }
+  assert.deepEqual(state.tabs, ['chat', 'session:a', 'session:b', 'review:a', 'review:b']);
+  assert.equal(workbenchReviewId(state.active), 'a');
+  assert.equal(workbenchSessionId(state.active), null);
+  assert.equal(workbenchReviewId('session:a'), null);
+  assert.equal(isConversationTab(state.active), false);
+  assert.equal(workbenchReducer(state, { type: 'close', tab: 'review:a' }).active, 'review:b');
+  assert.equal(workbenchReducer(state, { type: 'close', tab: 'review:b' }).active, 'review:a');
+  const standalone = workbenchReducer(state, { type: 'close', tab: 'session:a' });
+  assert.equal(standalone.active, 'review:a');
+  assert.equal(workbenchReducer(standalone, { type: 'close', tab: 'review:a' }).active, 'review:b');
+  const removed = workbenchReducer(state, { type: 'deleteSession', session: 'a' });
+  assert.deepEqual(removed, { tabs: ['chat', 'session:b', 'review:b'], active: 'review:b' });
+  assert.deepEqual(workbenchReducer(standalone, { type: 'deleteSession', session: 'a' }),
+    { tabs: ['chat', 'session:b', 'review:b'], active: 'review:b' });
+});
+
+test('interleaved tabs close within the visible group and the last review restores the focused split', () => {
+  const tabs = ['chat', 'session:a', 'review:b', 'library', 'review:secret', 'session:b', 'review:c'];
+  const visible = tabs.filter(tab => tab !== 'review:secret');
+  assert.deepEqual(spaceTabs(visible, true), ['review:b', 'review:c']);
+  assert.deepEqual(spaceTabs(visible, false), ['chat', 'session:a', 'library', 'session:b']);
+  const close = (active, group = tabs) => workbenchReducer({ tabs: group, active }, {
+    type: 'close', tab: active, visible: visible.filter(tab => group.includes(tab)), returnTo: 'session:a',
+  });
+  assert.equal(close('session:b').active, 'library');
+  assert.equal(close('review:c').active, 'review:b');
+  const next = close('review:b');
+  assert.equal(next.active, 'review:c');
+  const final = close('review:c', next.tabs);
+  assert.equal(final.active, 'session:a');
+  assert.ok(final.tabs.includes('review:secret'));
+});
+
+test('reviews survive split focus changes and migrate ids without following same-directory renewal', () => {
+  const original = { tabs: ['chat', 'session:a', 'review:a', 'review:b'], active: 'review:a' };
+  const synced = workbenchReducer(original, { type: 'syncSessions', sessionIds: ['a', 'b'], focusedSessionId: 'b' });
+  assert.equal(synced.active, 'review:a');
+  const migrated = workbenchReducer(synced, { type: 'migrateSessions', ids: { a: 'next', b: 'next' } });
+  assert.deepEqual(migrated, { tabs: ['chat', 'session:next', 'review:next'], active: 'review:next' });
+  const renewed = workbenchReducer(original, { type: 'renewSession', source: 'a', session: 'other' });
+  assert.deepEqual(renewed, { tabs: ['chat', 'session:other', 'review:a', 'review:b'], active: 'session:other' });
+});
+
+test('only valid review IDs roundtrip without adding chats or changing the split view', () => {
+  const raw = { version: 1, layout: '1x2', focused: 1, panes: ['a', 'b', null, null],
+    workbench: { tabs: ['chat', 'session:a', 'session:b', 'review:s', 'review:s', 'review:', 'review:../src', 'review:' + 's'.repeat(129)],
+      active: 'review:s', file: 'secret.java', report: 'not navigation' } };
+  const saved = normalizeWorkbenchSnapshot(raw);
+  assert.deepEqual(saved, { ...raw, workbench: { tabs: ['chat', 'session:a', 'session:b', 'review:s'], active: 'review:s' } });
+  assert.deepEqual(normalizeWorkbenchSnapshot(JSON.parse(JSON.stringify(saved))), saved);
+  assert.equal(normalizeWorkbenchSnapshot({ ...raw, lastReview: 's' }).lastReview, 's');
+  assert.equal(normalizeWorkbenchSnapshot({ ...raw, lastReview: 'a' }).lastReview, undefined);
+  assert.equal(normalizeWorkbenchSnapshot({ ...raw, lastReview: '../src' }).lastReview, undefined);
 });
 
 test('split focus restores Session tabs without stealing extension focus; migration preserves tabs', () => {

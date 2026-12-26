@@ -495,6 +495,7 @@ class KitUpdateBridge:
                 reasons.append(label)
         for name in ("_loop_running", "_loop_active_backends", "_loop_environment_checks", "_loop_environment_requests",
                      "_loop_environment_orphans", "_loop_startup_jobs", "_engineering_activities", "_inspection_jobs",
+                     "_java_reviews", "_java_assistants",
                      "_aside_running", "_chat_aside_running", "_destroying_sessions"):
             if getattr(self, name, None):
                 reasons.append("有受管工作、写入或未确认退出")
